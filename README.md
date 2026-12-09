@@ -397,5 +397,5 @@ PyRTKLIB/
 RTKLIB: BSD 2-Clause, Copyright (c) 2007-2020 T. Takasu and rtklibexplorer
 contributors (see `LICENSE.md`). Each ported module repeats the
 original copyright notice. Icons in `src/pyrtklib/ui/resources` come from
-PyGPSClient (BSD 3-Clause, Copyright 2020-2026 semuadmin), see
+PyGPSClient (BSD 3-Clause, Copyright 2020-2026 semuadmin (Steve Smith)), see
 `resources/LICENSE_PyGPSClient.txt`.
