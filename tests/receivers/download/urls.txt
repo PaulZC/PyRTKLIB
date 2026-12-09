@@ -1,0 +1,10 @@
+# test list
+OBS     http://127.0.0.1:8765/%Y/%n/%s%n0.%yo.gz     xx/%Y
+OBSD    "http://127.0.0.1:8765/%Y/%n/%S%n0.%yd"  "dir with space"
+NAV     http://127.0.0.1:8765/%Y/brdc%n0.%yn  # nav
+SEQ     http://127.0.0.1:8765/seq/f%N_%{HOME}_%{NOPE_X}.txt
+BAD     xyz://foo/bar%n.txt
+DUP     http://127.0.0.1:8765/%Y/brdc%n0.%yn
+FTP     ftp://127.0.0.1:1/a/b_%n.txt
+   NOPATH
+VERYLONGTYPENAMEEXCEEDING32CHARACTERS_ABCDEF http://127.0.0.1:8765/x.txt

@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+
+# files converted from the example RTCM log
+examples/*.obs
+examples/*.nav
+examples/*.?nav
+examples/*.sbs
+
+# public IGS/CODE products used to generate the example (download them, see examples/synth_rtcm/README.md)
+examples/products/

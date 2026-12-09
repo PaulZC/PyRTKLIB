@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyrtklib"
+version = "0.2.0"
+description = "Python port of RTKLIB (rtklibexplorer 2.5.1) with a PyGPSClient-style tkinter UI"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "BSD-2-Clause" }
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: BSD License",
+    "Topic :: Scientific/Engineering :: GIS",
+]
+dependencies = ["Pillow>=9.0", "numpy>=1.24"]
+
+[project.optional-dependencies]
+serial = ["pyserial>=3.5"]
+
+[project.scripts]
+pyrtkconv = "pyrtklib.rtkconv_cli:main"
+pyrnx2rtkp = "pyrtklib.rnx2rtkp_cli:main"
+pyconvbin = "pyrtklib.convbin_cli:main"
+pystr2str = "pyrtklib.str2str_cli:main"
+pyrtkrcv = "pyrtklib.rtkrcv_cli:main"
+pypos2kml = "pyrtklib.pos2kml_cli:main"
+pyrtkget-cli = "pyrtklib.rtkget_cli:main"
+
+[project.gui-scripts]
+pyrtklib = "pyrtklib.__main__:main"
+pyrtkconv-gui = "pyrtklib.__main__:rtkconv"
+pyrtkpost = "pyrtklib.__main__:rtkpost"
+pyrtkplot = "pyrtklib.__main__:rtkplot"
+pyrtknavi = "pyrtklib.__main__:rtknavi"
+pystrsvr = "pyrtklib.__main__:strsvr"
+pyrtkget = "pyrtklib.__main__:rtkget"
+pyntripbrows = "pyrtklib.__main__:ntripbrows"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"pyrtklib.ui" = ["resources/*.png", "resources/*.txt"]
+"pyrtklib.rtklib" = ["data/*.f32", "data/*.txt"]
