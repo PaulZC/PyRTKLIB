@@ -67,7 +67,12 @@
 | RTKGET | ui/rtkget_dialog.py, rtkget_cli.py | backend identical to C download.c |
 | NTRIP browser | ui/ntrip_dialog.py | tested against a local caster; Qt map view (needs WebEngine) not provided |
 
-C builds used for comparison: `NFREQ=3 NEXOBS=3` (MAXSAT=208), the same
-sizes as the Python port. Values that depend on processing speed differ
+C builds used for comparison: `NFREQ=6 NEXOBS=3` (MAXSAT=208), the same
+sizes as the Python port. NFREQ=6 is what the rtklibexplorer RTKCONV and
+RTKPLOT builds use (`rtkconv.cbproj`), so every signal those keep is kept
+here too. The environment variable `PYRTKLIB_NFREQ` (1 to 6) sets another
+value, as the C compile-time define does. Compare positioning against C
+built with `-O0`: gcc's optimised builds round some covariance values
+differently in the last printed digit, whatever the NFREQ. Values that depend on processing speed differ
 between C and Python, and only those: run time, CPU time, how far a fast
 file replay has got.

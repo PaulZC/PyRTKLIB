@@ -13,3 +13,6 @@ examples/*.sbs
 
 # public IGS/CODE products used to generate the example (download them, see examples/synth_rtcm/README.md)
 examples/products/
+
+# RTKLIB trace files
+*.trace

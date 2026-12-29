@@ -15,7 +15,7 @@ _**Ported by Claude.** All Paul did was point it in the right direction..._
 | RTKLIB tool | Python | How it was checked |
 |---|---|---|
 | RTKLAUNCH | launcher window (`python -m pyrtklib`) | |
-| RTKCONV | window + `convert` command | RINEX output identical to the RTKCONV-EX output for a real RTCM 3 log, apart from the date and log-path lines |
+| RTKCONV | window + `convert` command | All RTKCONV input formats: RTCM 2/3, every receiver raw format and RINEX. RINEX output identical to the RTKCONV-EX output for a real RTCM 3 log, apart from the date and log-path lines. Receiver logs use the same decoders and convrnx as `convbin` |
 | convbin | `convbin` command | RTCM 3, RINEX and the RTKLIB sample receiver logs (u-blox, NovAtel, Hemisphere, Javad): output identical to C convbin (RINEX 2.11 and 3.04, masks, `-y`, `-te`, `-ti`). The one exception is a long observer name, which C convbin 2.5.1 copies past the end of its buffer |
 | RTKPOST | window | same results as rnx2rtkp |
 | rnx2rtkp | `rnx2rtkp` command | all 25 tests of the RTKLIB `rnx2rtkp` makefile byte-identical to C (single, DGPS, kinematic, static, PPP, `.stat` files) |
@@ -161,15 +161,45 @@ line. Exit status is 0 on
 success and 1 on error. The Windows examples below use the venv Python.
 Without the venv, `python` works the same way.
 
-### convert: RTCM 3 to RINEX with the RTKCONV defaults
+### convert: RTCM, receiver raw data or RINEX to RINEX with the RTKCONV defaults
 
 ```
 python -m pyrtklib convert examples/Stonehenge_20260620_235942UTC_24h_30s_MSM4.rtcm3 -tr "2026/06/20 23:59:42"
 python -m pyrtklib convert in.rtcm3 -o out.obs -n out.nav -v 2.11 -y RS
+python -m pyrtklib convert rover.ubx --sbas            # also writes rover.sbs
+python -m pyrtklib convert log.dat -f "Septentrio SBF" -ro -EPHALL
 ```
 
-* `-tr` is the approximate start time of the log (GPST). RTCM 3 carries no
-  date, so the converter needs it. The default is now.
+* The input format comes from the file extension, as RTKCONV's Auto
+  setting does it:
+
+  | Extension | Format |
+  |---|---|
+  | `.rtcm2` | RTCM 2 |
+  | `.rtcm3` | RTCM 3 |
+  | `.gps` | NovAtel |
+  | `.ubx` | u-blox |
+  | `.sbp` | Swift SBP |
+  | `.bin` | Hemisphere |
+  | `.jps` | Javad |
+  | `.bnx` or `.binex` | BINEX |
+  | `.rt17` | Trimble RT17 |
+  | `.sbf` | Septentrio |
+  | `.unc` | Unicore |
+  | `.obs`, `.nav`, `.rnx`, `.yyo`, `.yyn` and so on | RINEX |
+
+  PyRTKLIB also takes `.stq` as SkyTraq, and `.rtcm`, `.rtc` and `.rt3` as
+  RTCM 3.
+* `-f` sets the format instead. Give either a window name, such as
+  `"u-blox UBX"` or `"NVS BINR"`, or a convbin name: rtcm2, rtcm3, nov, ubx,
+  sbp, hemis, stq, javad, nvs, binex, rt17, sbf, unicore or rinex. NVS has
+  no Auto extension, so it always needs `-f`.
+* `-tr` is the approximate start time of the log (GPST). It is used only for
+  RTCM 2, RTCM 3 and Trimble RT17, which carry no full date, and is ignored
+  for every other format, as in RTKCONV. The default is now.
+* `-ro` passes receiver options to the decoder, for example `-EPHALL` or
+  `-TADJ=1`. `--sbas` also writes the SBAS log (`.sbs`); it is not
+  available for RINEX input.
 * Other options: `-ts`/`-te` (time window), `-ti` (interval),
   `--sepnav` (separate nav file per system), `--quiet`.
 * The output matches the RTKCONV window.
@@ -335,7 +365,7 @@ postpos(gtime_t(), gtime_t(), 0.0, 0.0, popt, sopt, fopt,
 ```
 
 ```python
-from pyrtklib.rtklib.convrnx import convrnx            # RTCM 3 -> RINEX
+from pyrtklib.rtklib.convrnx import convrnx            # RTCM/raw/RINEX -> RINEX
 from pyrtklib.rtkconv_cli import default_rnxopt
 from pyrtklib.rtklib.rtklib_h import STRFMT_RTCM3
 convrnx(STRFMT_RTCM3, default_rnxopt(), "in.rtcm3", ["in.obs", "in.nav"] + [""] * 7)
@@ -385,11 +415,24 @@ PyRTKLIB/
 
 ## Notes
 
+* The RTKCONV window offers every input format of the C window: Auto,
+  RTCM 2, RTCM 3, all receiver raw formats and RINEX. Auto detects the
+  format from the file extension, as `convert` does. The approximate log
+  start time is enabled only for RTCM 2, RTCM 3 and RT17. The SBAS log
+  output is disabled for RINEX input. Receiver options (for example
+  `-EPHALL`) are set in Options.
 * The RTKCONV window keeps the GLONASS frequency channel numbers found in
   the scan pass (`rnxopt_t.keepfcn`, on by default). That makes it match the
   RTKCONV-EX 2.5.0 executable that produced the reference file. `convbin`
   turns this off by default, which makes it match the C convbin 2.5.1.
-* For C comparisons, RTKLIB was built with `NFREQ=3`, `NEXOBS=3`,
+* PyRTKLIB keeps 6 frequencies plus 3 extra signals per satellite
+  (`NFREQ=6`, `NEXOBS=3`), as rtklibexplorer's own RTKCONV and RTKPLOT
+  builds do. So signals such as Galileo E6 and BeiDou B1C from u-blox
+  receivers reach the RINEX output. To match a C build with another value,
+  set the environment variable `PYRTKLIB_NFREQ`, for example
+  `set PYRTKLIB_NFREQ=4` (the rtklibexplorer convbin, rnx2rtkp and RTKPOST
+  builds use 4).
+* For C comparisons, RTKLIB was built with `NFREQ=6`, `NEXOBS=3` and
   `MAXSAT=208`, as the Python port uses.
 
 ## Licences

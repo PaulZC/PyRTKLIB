@@ -12,7 +12,7 @@ side.
 RTKLIB=/path/to/RTKLIB-2.5.1 ./build.sh        # binaries go to $WORK (default /tmp/pyrtklib_fz)
 ```
 
-The C code is built with `common/cflags` (`NFREQ=3`, `NEXOBS=3`, all
+The C code is built with `common/cflags` (`NFREQ=6`, `NEXOBS=3`, all
 systems), the sizes the Python port uses.
 
 ## Receiver raw formats (`raw/`)

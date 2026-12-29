@@ -15,7 +15,7 @@ Options (raw.opt): -EPHALL -AUX1 -AUX2 -GL1W -GL1L -GL2L -RL1P -RL2C -JL1L
 -JL1Z -CL1P -GALINAV -GALFNAV -NO_MEAS2 -NO_MEAS3 -RCVSTDS
 
 The Meas3 decoder keeps its reference epoch in a byte image laid out exactly
-as the C sbf_t structure (NFREQ=3, NEXOBS=3), so that the C code's
+as the C sbf_t structure (for the NFREQ and NEXOBS in use), so that the C code's
 out-of-range indexing (signal index -1 and so on) gives the same results.
 
 Copyright (C) 2013 Fabrizio Tappero, 2015 Jens Reimann, rtklibexplorer
@@ -112,22 +112,37 @@ ID_GEOIONODELAY = 5933
 ID_EXTEVENT = 5924
 ID_RXSETUP = 5902
 
-# C memory layout (NFREQ=3, NEXOBS=3) -----------------------------------------
-_OBSD_SIZE = 248
-_OBSD_OFF = {"freq": (18, "B"), "LLI": (19, "B"), "code": (25, "B"), "L": (32, "d"),
-             "P": (80, "d"), "D": (128, "f"), "SNR": (152, "f"), "Lstd": (176, "f"),
-             "Pstd": (200, "f")}
+# C memory layout (x86-64 / Win64, any NFREQ and NEXOBS) -----------------------
+def _al(n, a):
+    return (n + a - 1) // a * a
+
+
+# obsd_t: time(16) sat rcv freq LLI[NF] code[NF] | L[NF] P[NF] D[NF] SNR[NF]
+# Lstd[NF] Pstd[NF] | 24 bytes of further members
+_O_LLI = 19
+_O_CODE = _O_LLI + _NF
+_O_L = _al(_O_CODE + _NF, 8)
+_O_P = _O_L + 8 * _NF
+_O_D = _O_P + 8 * _NF
+_O_SNR = _O_D + 4 * _NF
+_O_LSTD = _O_SNR + 4 * _NF
+_O_PSTD = _O_LSTD + 4 * _NF
+_OBSD_SIZE = _al(_O_PSTD + 4 * _NF, 8) + 24
+_OBSD_OFF = {"freq": (18, "B"), "LLI": (_O_LLI, "B"), "code": (_O_CODE, "B"),
+             "L": (_O_L, "d"), "P": (_O_P, "d"), "D": (_O_D, "f"), "SNR": (_O_SNR, "f"),
+             "Lstd": (_O_LSTD, "f"), "Pstd": (_O_PSTD, "f")}
 _SZ = {"B": 1, "b": 1, "H": 2, "h": 2, "I": 4, "i": 4, "q": 8, "Q": 8, "d": 8, "f": 4}
-_REF = 8208                      # offsetof(sbf_t, meas3_refEpoch)
+_NSV = 7 * 64                    # MEAS3_SYS_MAX * MEAS3_SAT_MAX
+_REF = 16 + 2048 * 4             # offsetof(sbf_t, meas3_refEpoch)
 _REF_OBS = _REF + 8              # obsData[7][64]
-_REF_SIGIDX = _REF + 111112      # signalIdx[7][64][16]
-_REF_SLAVE = _REF + 118280       # slaveSignalMask[7][64]
-_REF_PRRATE = _REF + 120072      # prRate[7][64]
-_REF_LOCKT = _REF + 120968       # lockt[7][64][NF]
-_REF_HDR = _REF + 134408         # constellationHeader[7][32]
-_REF_SIZE = 134632
-_FREQ_ASSIGN = 142840            # meas3_freqAssignment[7][64][16]
-_SBF_SIZE = 150008
+_REF_SIGIDX = _REF_OBS + _NSV * _OBSD_SIZE   # signalIdx[7][64][16]
+_REF_SLAVE = _REF_SIGIDX + _NSV * 16         # slaveSignalMask[7][64]
+_REF_PRRATE = _REF_SLAVE + _NSV * 4          # prRate[7][64]
+_REF_LOCKT = _REF_PRRATE + _NSV * 2          # lockt[7][64][NF]
+_REF_HDR = _REF_LOCKT + _NSV * _NF * 5       # (after halfc[7][64][NF]) constellationHeader[7][32]
+_REF_SIZE = _al(_REF_HDR + 7 * 32 - _REF, 8)
+_FREQ_ASSIGN = _REF + _REF_SIZE              # meas3_freqAssignment[7][64][16]
+_SBF_SIZE = _FREQ_ASSIGN + _NSV * 16
 
 
 class sbf_t:
@@ -176,28 +191,28 @@ def _obsd_pack(d) -> bytearray:
     struct.pack_into("<qdBBB", b, 0, d.time.time, d.time.sec, d.sat & 0xFF, d.rcv & 0xFF,
                      d.freq & 0xFF)
     for i in range(_NF):
-        b[19 + i] = d.LLI[i] & 0xFF
-        b[25 + i] = d.code[i] & 0xFF
-        struct.pack_into("<d", b, 32 + 8 * i, d.L[i])
-        struct.pack_into("<d", b, 80 + 8 * i, d.P[i])
-        struct.pack_into("<f", b, 128 + 4 * i, d.D[i])
-        struct.pack_into("<f", b, 152 + 4 * i, d.SNR[i])
-        struct.pack_into("<f", b, 176 + 4 * i, d.Lstd[i])
-        struct.pack_into("<f", b, 200 + 4 * i, d.Pstd[i])
+        b[_O_LLI + i] = d.LLI[i] & 0xFF
+        b[_O_CODE + i] = d.code[i] & 0xFF
+        struct.pack_into("<d", b, _O_L + 8 * i, d.L[i])
+        struct.pack_into("<d", b, _O_P + 8 * i, d.P[i])
+        struct.pack_into("<f", b, _O_D + 4 * i, d.D[i])
+        struct.pack_into("<f", b, _O_SNR + 4 * i, d.SNR[i])
+        struct.pack_into("<f", b, _O_LSTD + 4 * i, d.Lstd[i])
+        struct.pack_into("<f", b, _O_PSTD + 4 * i, d.Pstd[i])
     return b
 
 
 def _obsd_unpack(d, b):
     d.freq = b[18]
     for i in range(_NF):
-        d.LLI[i] = b[19 + i]
-        d.code[i] = b[25 + i]
-        d.L[i] = struct.unpack_from("<d", b, 32 + 8 * i)[0]
-        d.P[i] = struct.unpack_from("<d", b, 80 + 8 * i)[0]
-        d.D[i] = struct.unpack_from("<f", b, 128 + 4 * i)[0]
-        d.SNR[i] = struct.unpack_from("<f", b, 152 + 4 * i)[0]
-        d.Lstd[i] = struct.unpack_from("<f", b, 176 + 4 * i)[0]
-        d.Pstd[i] = struct.unpack_from("<f", b, 200 + 4 * i)[0]
+        d.LLI[i] = b[_O_LLI + i]
+        d.code[i] = b[_O_CODE + i]
+        d.L[i] = struct.unpack_from("<d", b, _O_L + 8 * i)[0]
+        d.P[i] = struct.unpack_from("<d", b, _O_P + 8 * i)[0]
+        d.D[i] = struct.unpack_from("<f", b, _O_D + 4 * i)[0]
+        d.SNR[i] = struct.unpack_from("<f", b, _O_SNR + 4 * i)[0]
+        d.Lstd[i] = struct.unpack_from("<f", b, _O_LSTD + 4 * i)[0]
+        d.Pstd[i] = struct.unpack_from("<f", b, _O_PSTD + 4 * i)[0]
 
 
 def oget(d, fld, i):

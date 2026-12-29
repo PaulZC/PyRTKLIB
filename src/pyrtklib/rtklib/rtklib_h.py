@@ -5,7 +5,7 @@ Python port of rtklib.h (rtklibexplorer RTKLIB 2.5.1 "demo5"/EX):
 constants and data structures.
 
 Build-time options replicate the rtklibexplorer Windows/Qt builds:
-ENAGLO ENAQZS ENACMP ENAGAL ENAIRN, NFREQ=3, NEXOBS=3.
+ENAGLO ENAQZS ENACMP ENAGAL ENAIRN, NFREQ=6 (env PYRTKLIB_NFREQ), NEXOBS=3.
 
 C structs are represented by Python classes using ``__slots__``.
 Fixed-size C arrays are represented by Python lists of the same length so
@@ -19,6 +19,7 @@ Python port for PyRTKLIB.
 # pylint: disable=invalid-name,too-many-instance-attributes,too-few-public-methods
 
 import copy
+import os as _os
 
 # constants -----------------------------------------------------------------
 VER_RTKLIB = "EX"
@@ -94,7 +95,14 @@ TSYS_QZS = 4
 TSYS_CMP = 5
 TSYS_IRN = 6
 
-NFREQ = 3
+# NFREQ: 6 as the rtklibexplorer RTKCONV and RTKPLOT builds (rtkconv.cbproj
+# NFREQ=6). The environment variable PYRTKLIB_NFREQ (1-6) overrides it, as
+# the C compile-time define does, e.g. 3 to match a C build with NFREQ=3.
+NFREQ = 6
+try:
+    NFREQ = min(max(int(_os.environ.get("PYRTKLIB_NFREQ", NFREQ)), 1), 6)
+except ValueError:
+    pass
 NFREQGLO = 2
 NEXOBS = 3
 NFE = NFREQ + NEXOBS

@@ -905,9 +905,9 @@ def time2epoch(t: gtime_t) -> list:
         float(1970 + tdiv(days, 1461) * 4 + mon // 12),
         float(mon % 12 + 1),
         float(day + 1),
-        float(sec // 3600),
-        float(sec % 3600 // 60),
-        (sec % 60) + t.sec,
+        float(tdiv(sec, 3600)),  # C int division truncates toward zero
+        float(tdiv(tmod(sec, 3600), 60)),
+        tmod(sec, 60) + t.sec,
     ]
 
 

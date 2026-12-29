@@ -27,8 +27,10 @@ from pyrtklib.rtklib.rtkcmn import (
     epoch2time, set_showmsg, str2time, time2epoch, time2str, timeget,
     utc2gpst,
 )
-from pyrtklib.rtklib.rtklib_h import STRFMT_RTCM3, gtime_t
-from pyrtklib.rtkconv_cli import RNXVER, default_rnxopt
+from pyrtklib.rtklib.rtklib_h import STRFMT_RINEX, gtime_t
+from pyrtklib.rtkconv_cli import (
+    FORMATS, RNXVER, TRTCM_FORMATS, autoformat, default_rnxopt, format_by_name,
+)
 from pyrtklib.ui.convopt_dialog import DEFAULT_OPTIONS, ConvOptDialog
 from pyrtklib.ui.globals import (
     CLICK_CURSOR, CONFIGDIR, DLG_CONVOPT, DLG_RTKCONV, ERRCOL, INFOCOL, OKCOL,
@@ -36,7 +38,6 @@ from pyrtklib.ui.globals import (
 )
 from pyrtklib.ui.toplevel_dialog import ToplevelDialog
 
-FORMATS = ("RTCM 3",)  # formats ported so far (Auto selects by extension)
 FORMAT_AUTO = "Auto"
 OUTLABELS = ("RINEX OBS", "RINEX NAV", "GLO NAV", "SBAS NAV", "QZS NAV",
              "GAL NAV", "BDS NAV", "NavIC NAV", "SBAS Log")
@@ -109,7 +110,7 @@ class RTKCONVDialog(ToplevelDialog):
         self._btn_infile = Button(self._frm_in, image=self.img_load, width=45, height=35,
                                   command=lambda: self._on_infile(), cursor=CLICK_CURSOR)
         self._lbl_format = Label(self._frm_in, text="Format")
-        self._cmb_format = Combobox(self._frm_in, textvariable=self._format, width=14,
+        self._cmb_format = Combobox(self._frm_in, textvariable=self._format, width=20,
                                     values=(FORMAT_AUTO,) + FORMATS, state=READONLY)
         self._lbl_trtcm = Label(self._frm_in, text="Approx. log start (GPST)")
         self._ent_trtcm = Entry(self._frm_in, textvariable=self._trtcm, width=20)
@@ -185,6 +186,15 @@ class RTKCONVDialog(ToplevelDialog):
         self._infile.trace_add("write", lambda *a: self._set_outfiles())
         self._outdir.trace_add("write", lambda *a: self._set_outfiles())
         self._outdir_ena.trace_add("write", lambda *a: self._set_outfiles())
+        self._format.trace_add("write", lambda *a: self._update_widgets())
+        self._infile.trace_add("write", lambda *a: self._update_widgets())
+
+    def _input_format(self) -> int:
+        """selected input format (Auto: from the file extension), -1 if unknown"""
+        fmt = self._format.get()
+        if fmt == FORMAT_AUTO:
+            return autoformat(self._infile.get().strip())
+        return format_by_name(fmt)
 
     def _update_widgets(self):
         busy = self._worker is not None and self._worker.is_alive()
@@ -194,8 +204,18 @@ class RTKCONVDialog(ToplevelDialog):
         self._ent_tunit["state"] = (NORMAL if self._tunit_ena.get() and self._ts_ena.get()
                                     and self._te_ena.get() else DISABLED)
         self._ent_outdir["state"] = NORMAL if self._outdir_ena.get() else DISABLED
+        fmt = self._input_format()
+        # SBAS log only for non-RINEX input (UpdateEnable: OutFileEna9=!rnx)
+        rnx = fmt == STRFMT_RINEX if self._format.get() == FORMAT_AUTO else \
+            "RINEX" in self._format.get()
+        self._chk_out[8]["state"] = DISABLED if rnx else NORMAL
         for i in range(len(OUTLABELS)):
-            self._ent_out[i]["state"] = NORMAL if self._out_ena[i].get() else DISABLED
+            ena = self._out_ena[i].get() and not (i == 8 and rnx)
+            self._ent_out[i]["state"] = NORMAL if ena else DISABLED
+        # approx. log start time only for RTCM 2, RTCM 3 and RT17 (or unknown)
+        st = NORMAL if fmt in TRTCM_FORMATS or fmt < 0 else DISABLED
+        self._ent_trtcm["state"] = st
+        self._btn_now["state"] = st
         self._btn_convert["state"] = DISABLED if busy else NORMAL
         self._btn_options["state"] = DISABLED if busy else NORMAL
         self._btn_abort["state"] = NORMAL if busy else DISABLED
@@ -219,7 +239,14 @@ class RTKCONVDialog(ToplevelDialog):
         path = filedialog.askopenfilename(
             parent=self, title="Input RTCM, RCV RAW or RINEX File",
             initialdir=os.path.dirname(self._infile.get()) or os.getcwd(),
-            filetypes=(("RTCM 3", "*.rtcm3 *.rtcm *.rtc *.rt3"), ("All files", "*.*")))
+            filetypes=(("All files", "*.*"),
+                       ("RTCM 2", "*.rtcm2"), ("RTCM 3", "*.rtcm3 *.rtcm *.rtc *.rt3"),
+                       ("NovAtel", "*.gps"), ("u-blox", "*.ubx"), ("Swift SBP", "*.sbp"),
+                       ("Hemisphere", "*.bin"), ("Javad", "*.jps"),
+                       ("BINEX", "*.bnx *.binex"), ("Trimble RT17", "*.rt17"),
+                       ("Septentrio", "*.sbf"), ("Unicore", "*.unc"),
+                       ("RINEX OBS", "*.obs *.*o *.*O *.rnx"),
+                       ("RINEX NAV", "*.nav *.*n *.*g *.*l *.*p")))
         if path:
             self._infile.set(os.path.normpath(path))
 
@@ -262,10 +289,13 @@ class RTKCONVDialog(ToplevelDialog):
             kw["tint"] = float(self._tint.get())
         if self._tunit_ena.get() and self._ts_ena.get() and self._te_ena.get():
             kw["tunit"] = float(self._tunit.get()) * 3600.0
-        t = text2time(self._trtcm.get())
-        if t is None:
-            raise ValueError("invalid approx. log start time")
-        kw["trtcm"] = t
+        if self._input_format() in TRTCM_FORMATS:  # as RTKCONV's start-time dialog
+            t = text2time(self._trtcm.get())
+            if t is None:
+                raise ValueError("invalid approx. log start time")
+            kw["trtcm"] = t
+        else:
+            kw["trtcm"] = gtime_t()
         kw["rnxver"] = RNXVER[o["rnxver"]]
         kw["staid"] = o["rnxcode"]
         kw["runby"] = o["runby"]
@@ -301,14 +331,10 @@ class RTKCONVDialog(ToplevelDialog):
         if not infile:
             self.set_status_label("No input file", ERRCOL)
             return
-        fmt = self._format.get()
-        if fmt == FORMAT_AUTO:
-            ext = os.path.splitext(infile)[1].lower()
-            if ext not in (".rtcm3", ".rtcm", ".rtc", ".rt3"):
-                self.set_status_label(
-                    "File format can not be recognized (only RTCM 3 is ported so far)",
-                    ERRCOL)
-                return
+        fmt = self._input_format()
+        if fmt < 0:
+            self.set_status_label("File format can not be recognized", ERRCOL)
+            return
         try:
             opt = self._build_rnxopt()
         except ValueError as err:
@@ -321,7 +347,8 @@ class RTKCONVDialog(ToplevelDialog):
                 continue
             if self._out_ena[i].get():
                 ofile[i] = self._outfile[i].get().strip()
-        ofile[8] = ""  # SBAS log needs receiver raw formats (not yet ported)
+        if fmt == STRFMT_RINEX:
+            ofile[8] = ""  # no SBAS log from RINEX input (OutFile9 disabled)
         if not ofile[0] and not any(ofile[1:]):
             self.set_status_label("No output file selected", ERRCOL)
             return
@@ -334,13 +361,13 @@ class RTKCONVDialog(ToplevelDialog):
             return
         self._save_config()
         self._abort.clear()
-        self._worker = threading.Thread(target=self._run, args=(opt, infile, ofile),
+        self._worker = threading.Thread(target=self._run, args=(fmt, opt, infile, ofile),
                                         daemon=True)
         self._worker.start()
         self._update_widgets()
         self.after(100, self._poll)
 
-    def _run(self, opt, infile, ofile):
+    def _run(self, fmt, opt, infile, ofile):
         """worker thread"""
 
         def cb(msg: str) -> int:
@@ -350,7 +377,7 @@ class RTKCONVDialog(ToplevelDialog):
 
         set_showmsg(cb)
         try:
-            stat = convrnx(STRFMT_RTCM3, opt, infile, ofile)
+            stat = convrnx(fmt, opt, infile, ofile)
             self._queue.put(("done", (stat, opt, ofile)))
         except Exception as err:  # pylint: disable=broad-exception-caught
             self.logger.exception("conversion error")

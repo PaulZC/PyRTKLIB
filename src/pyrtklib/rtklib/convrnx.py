@@ -1020,7 +1020,8 @@ def convrnx_s(sess: int, format_: int, opt, file: str, ofile) -> int:
 def convrnx(format_: int, opt, file: str, ofile) -> int:
     """RINEX converter.
 
-    format_ : input format (STRFMT_???; only STRFMT_RTCM3 is supported now)
+    format_ : input format (STRFMT_RTCM2, STRFMT_RTCM3, receiver raw STRFMT_???
+              or STRFMT_RINEX)
     opt     : rnxopt_t (IO: tstart/tend are set from the converted data)
     file    : input file path (wild-cards expanded)
     ofile   : list of 9 output paths (obs, nav, gnav, hnav, qnav, lnav,
