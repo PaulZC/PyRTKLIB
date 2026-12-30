@@ -62,6 +62,7 @@ NTRIP_CLI_PORT = 2101
 NTRIP_SVR_PORT = 80
 NTRIP_MAXRSP = 32768
 NTRIP_MAXSTR = 256
+NTRIP_TOREQ = 10000  # ntrip caster client request timeout (ms)
 NTRIP_RSP_OK_CLI = b"ICY 200 OK\r\n"
 NTRIP_RSP_OK_SVR = b"OK\r\n"
 NTRIP_RSP_SRCTBL = b"SOURCETABLE 200 OK\r\n"
@@ -1016,7 +1017,7 @@ class ntrip_t:
 
 
 def reqntrip_s(ntrip, msg):
-    buff = ("SOURCE %s %s\r\nSource-Agent: NTRIP %s\r\nSTR: %s\r\n\r\n" % (
+    buff = ("SOURCE %s /%s\r\nSource-Agent: NTRIP %s\r\nSTR: %s\r\n\r\n" % (
         ntrip.passwd, ntrip.mntpnt, NTRIP_AGENT, ntrip.str)).encode("latin-1")
     if writetcpcli(ntrip.tcp, buff, msg) != len(buff):
         return 0
@@ -1268,6 +1269,11 @@ def wait_ntripc(ntripc, msg):
         return
     for i in range(MAXCLI):
         if ntripc.tcp.cli[i].state != 2 or ntripc.con[i].state:
+            continue
+        # disconnect client without valid request within timeout
+        if _tdiff(tickget(), ntripc.tcp.cli[i].tact) > NTRIP_TOREQ:
+            tracet(2, "wait_ntripc: request timeout i=%d\n" % i)
+            discon_ntripc(ntripc, i)
             continue
         data, err = recv_nb(ntripc.tcp.cli[i].sock, NTRIP_MAXRSP - len(ntripc.con[i].buff) - 1)
         if data == -1:

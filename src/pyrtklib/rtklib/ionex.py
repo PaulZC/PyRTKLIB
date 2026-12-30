@@ -7,11 +7,11 @@ ionospheric delay, plus VTEC spherical harmonics (RTCM SSR MT1264).
 import math
 
 from pyrtklib.rtklib.rtklib_h import (
-    MAXSAT, R2D, PI, FREQL1, tec_t, gtime_t,
+    MAXSAT, R2D, PI, FREQL1, TECK, tec_t, gtime_t,
 )
 from pyrtklib.rtklib.rtkcmn import (
     trace, satid2no, str2num, str2time, timediff, time2str, expath,
-    ionppp, ionmapf, f32,
+    ionppp, f32, norm, pos2ecef, time2gpst,
 )
 
 
@@ -20,7 +20,7 @@ def SQR(x):
 
 
 VAR_NOTEC = SQR(30.0)
-VAR_SSR_VTEC = SQR(10.0)
+VAR_SSR_VTEC = SQR(10.0)  # minimum vertical L1 variance (m^2)
 MIN_EL = 0.0
 MIN_HGT = -1000.0
 
@@ -298,7 +298,7 @@ def interptec(tec, k, posp):
 
 def iondelay(time, tec, pos, azel, opt):
     """ionosphere delay by one tec grid; returns (stat, delay, var)"""
-    fact = 40.30E16 / FREQL1 / FREQL1
+    fact = TECK / SQR(FREQL1)  # tecu->L1 iono (m)
     posp = [0.0] * 3
     trace(3, "iondelay: time=%s pos=%.1f %.1f azel=%.1f %.1f\n" % (
         time2str(time, 0), pos[0] * R2D, pos[1] * R2D, azel[0] * R2D, azel[1] * R2D))
@@ -315,7 +315,7 @@ def iondelay(time, tec, pos, azel, opt):
         if not stat:
             return 0, delay, var
         delay += fact * fs * vtec
-        var += fact * fact * fs * fs * rms * rms
+        var += SQR(fact * fs * rms)
     trace(4, "iondelay: delay=%7.2f std=%6.2f\n" % (delay, math.sqrt(var)))
     return 1, delay, var
 
@@ -363,51 +363,80 @@ def iontec(time, nav, pos, azel, opt, delay, var):
 
 
 def ionvtec(time, nav, pos, azel, freq, delay, var):
-    """ionospheric delay by VTEC spherical harmonics; delay/var 1-elem lists"""
-    re = 6371.0
+    """ionospheric delay by VTEC spherical harmonics; delay/var 1-elem lists.
+    delay is positive for code at freq, i.e. corrected = meas - delay"""
+    re = 6370.0  # IGS SSR spherical Earth radius (km)
     trace(4, "ionvtec: time=%s pos=%.3f %.3f azel=%.3f %.3f\n" % (
         time2str(time, 0), pos[0] * R2D, pos[1] * R2D, azel[0] * R2D, azel[1] * R2D))
     delay[0] = var[0] = 0.0
     v = nav.vtec
-    if v.nlay <= 0:
+    if v.nlay <= 0 or v.nlay > 4:
         trace(2, "ionvtec: no vtec data\n")
         return 0
-    if pos[2] < MIN_HGT or azel[1] <= 0.0:
+    if pos[2] < MIN_HGT or azel[1] <= 0.0 or not math.isfinite(freq) or freq <= 0.0:
         return 0
-    vtec = 0.0
+    # 0 means unknown; the saturated QI gives only a lower bound
+    if not math.isfinite(v.qi) or v.qi < 0.0 or v.qi >= 25.55:
+        return 0
+    r = pos2ecef(pos)
+    spos = [math.atan2(r[2], math.sqrt(SQR(r[0]) + SQR(r[1]))), pos[1],
+            norm(r, 3) - re * 1000.0]
+    # Retain geodetic az/el: local vertical differs by at most ~0.2 deg. An
+    # exact spherical line of sight would require changing the caller.
+    tod = math.fmod(time2gpst(time)[0], 86400.0)  # SSR time is GPST, not UTC
+    stec = 0.0
+    maxfs = 0.0
     pppos = [0.0] * 3
     P = [[0.0] * 17 for _ in range(17)]
     cosl = [0.0] * 17
     sinl = [0.0] * 17
     for i in range(v.nlay):
-        ionppp(pos, azel, re, v.hgt[i], pppos)
+        # ionospheric pierce point position
+        if v.hgt[i] * 1000.0 <= spos[2]:
+            return 0
+        fs = ionppp(spos, azel, re, v.hgt[i], pppos)
+        if not math.isfinite(fs):
+            return 0
+        maxfs = max(maxfs, fs)
+        lon = math.fmod(pppos[1] + (tod - 50400.0) * PI / 43200.0, 2.0 * PI)
         nmax = v.nmax[i]
         mmax = v.mmax[i]
+        if not 1 <= nmax <= 16 or not 1 <= mmax <= nmax:
+            return 0
         sinp = math.sin(pppos[0])
         cosp = math.cos(pppos[0])
+        # Fully normalized associated Legendre polynomials. Compute each degree
+        # after the lower degrees used by its recurrence.
         P[0][0] = 1.0
-        for j in range(1, nmax + 1):
-            P[j][j] = math.sqrt((2 * j + 1) / (2.0 * j)) * cosp * P[j - 1][j - 1]
-            P[j][j - 1] = math.sqrt(2 * j + 1) * sinp * P[j - 1][j - 1]
+        P[1][0] = math.sqrt(3.0) * sinp
+        P[1][1] = math.sqrt(3.0) * cosp
         for j in range(2, nmax + 1):
             for k in range(j - 1):
-                P[j][k] = math.sqrt((2 * j + 1) * (2 * j - 1) / (float(j - k) * (j + k))) * sinp * P[j - 1][k] \
-                    - math.sqrt((2 * j + 1) * (j + k - 1) * (j - k - 1) /
-                                (float(j - k) * (j + k) * (2 * j - 3))) * P[j - 2][k]
+                anm = math.sqrt((2 * j + 1) * (2 * j - 1) / (float(j - k) * (j + k)))
+                bnm = math.sqrt((2 * j + 1) * (j + k - 1) * (j - k - 1) /
+                                (float(j - k) * (j + k) * (2 * j - 3)))
+                P[j][k] = anm * sinp * P[j - 1][k] - bnm * P[j - 2][k]
+            P[j][j - 1] = math.sqrt(2 * j + 1) * sinp * P[j - 1][j - 1]
+            P[j][j] = math.sqrt((2 * j + 1) / (2.0 * j)) * cosp * P[j - 1][j - 1]
+        # cosine and sine of longitude multiples
         cosl[0] = 1.0
         sinl[0] = 0.0
         for j in range(1, mmax + 1):
-            cosl[j] = math.cos(j * pppos[1])
-            sinl[j] = math.sin(j * pppos[1])
-        x = 0.0
+            cosl[j] = math.cos(j * lon)
+            sinl[j] = math.sin(j * lon)
+        # evaluate vertical TEC for this layer, then accumulate slant TEC
+        vtec = 0.0
         for j in range(nmax + 1):
-            x += v.cosC[i][j][0] * P[j][0]
+            vtec += v.cosC[i][j][0] * P[j][0]
             for k in range(1, min(j, mmax) + 1):
-                x += v.cosC[i][j][k] * P[j][k] * cosl[k] + v.sinC[i][j][k] * P[j][k] * sinl[k]
-        vtec += x
-    fs = ionmapf(pos, azel)
-    delay[0] = 40.3E16 / SQR(FREQL1) * vtec * SQR(FREQL1 / freq) * fs
-    var[0] = VAR_SSR_VTEC
-    trace(4, "ionvtec: pppos=%.3f %.3f vtec=%.1f delay=%.3f var=%.2f, freq=%.1f\n" % (
-        pppos[0] * R2D, pppos[1] * R2D, vtec, delay[0], var[0], freq))
+                vtec += (v.cosC[i][j][k] * cosl[k] + v.sinC[i][j][k] * sinl[k]) * P[j][k]
+        stec += max(vtec, 0.0) * fs
+    fact = TECK / SQR(freq)
+    delay[0] = fact * stec
+    # QI describes the whole model, not independent errors for each layer. Use
+    # the largest shell mapping once. The spec does not define QI as sigma;
+    # retain a conservative 10 m L1 vertical uncertainty floor.
+    var[0] = SQR(maxfs) * (VAR_SSR_VTEC * SQR(SQR(FREQL1 / freq)) + SQR(fact * v.qi))
+    trace(4, "ionvtec: pppos=%.3f %.3f stec=%.1f delay=%.3f var=%.2f, freq=%.1f\n" % (
+        pppos[0] * R2D, pppos[1] * R2D, stec, delay[0], var[0], freq))
     return 1

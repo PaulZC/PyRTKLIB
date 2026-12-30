@@ -1,0 +1,919 @@
+diff --git a/app/consapp/convbin/convbin.c b/app/consapp/convbin/convbin.c
+index 765abad..8d3da40 100644
+--- a/app/consapp/convbin/convbin.c
++++ b/app/consapp/convbin/convbin.c
+@@ -522,7 +522,7 @@ static int cmdopts(int argc, char **argv, rnxopt_t *opt, char **ifile,
+             }
+         }
+         else if (!strcmp(argv[i],"-v" )&&i+1<argc) {
+-            opt->rnxver=(int)(atof(argv[++i])*100.0);
++            opt->rnxver=(int)round(atof(argv[++i])*100.0);
+         }
+         else if (!strcmp(argv[i],"-od")) {
+             opt->obstype|=OBSTYPE_DOP;
+diff --git a/src/ephemeris.c b/src/ephemeris.c
+index 391f45c..5955ca2 100644
+--- a/src/ephemeris.c
++++ b/src/ephemeris.c
+@@ -833,7 +833,7 @@ extern void satposs(gtime_t teph, const obsd_t *obs, int n, const nav_t *nav,
+         if (dts[i*2]==0.0) {
+             if (!ephclk(time[i],teph,obs[i].sat,nav,dts+i*2)) continue;
+             dts[1+i*2]=0.0;
+-            *var=SQR(STD_BRDCCLK);
++            var[i]=SQR(STD_BRDCCLK);
+             trace(3,"no precise clock, use broadcast %s sat=%2d\n",time2str(time[i],tstr,3),obs[i].sat);
+         }
+         trace(4,"satposs: %d,time=%.9f dt=%.9f pr=%.3f rs=%13.3f %13.3f %13.3f dts=%12.3f var=%7.3f\n",
+diff --git a/src/ionex.c b/src/ionex.c
+index c5555e1..24b2be3 100644
+--- a/src/ionex.c
++++ b/src/ionex.c
+@@ -20,8 +20,9 @@
+ 
+ #define SQR(x)      ((x)*(x))
+ #define MIN(x,y)    ((x)<=(y)?(x):(y))
++#define MAX(x,y)    ((x)>=(y)?(x):(y))
+ #define VAR_NOTEC   SQR(30.0)   /* variance of no tec */
+-#define VAR_SSR_VTEC SQR(10.0); /* variance of SSR VTEC */
++#define VAR_SSR_VTEC SQR(10.0) /* minimum vertical L1 variance (m^2) */
+ #define MIN_EL      0.0         /* min elevation angle (rad) */
+ #define MIN_HGT     -1000.0     /* min user height (m) */
+ 
+@@ -382,7 +383,7 @@ static int interptec(const tec_t *tec, int k, const double *posp, double *value,
+ static int iondelay(gtime_t time, const tec_t *tec, const double *pos,
+                     const double *azel, int opt, double *delay, double *var)
+ {
+-    const double fact=40.30E16/FREQL1/FREQL1; /* tecu->L1 iono (m) */
++    const double fact=TECK/SQR(FREQL1); /* tecu->L1 iono (m) */
+     double fs,posp[3]={0},vtec,rms,hion,rp;
+     int i;
+     
+@@ -412,7 +413,7 @@ static int iondelay(gtime_t time, const tec_t *tec, const double *pos,
+         if (!interptec(tec,i,posp,&vtec,&rms)) return 0;
+         
+         *delay+=fact*fs*vtec;
+-        *var+=fact*fact*fs*fs*rms*rms;
++        *var+=SQR(fact*fs*rms);
+     }
+     trace(4,"iondelay: delay=%7.2f std=%6.2f\n",*delay,sqrt(*var));
+     
+@@ -494,15 +495,15 @@ extern int iontec(gtime_t time, const nav_t *nav, const double *pos,
+ *          double *delay    O   ionospheric delay (m)
+ *          double *var      O   ionospheric delay variance (m^2)
+ * return : status (1:ok, 0:error)
+-* notes  : delay is positive for code (L1 scale), i.e. corrected = meas - delay
++* notes  : delay is positive for code at freq, i.e. corrected = meas - delay
+ *-----------------------------------------------------------------------------*/
+ extern int ionvtec(gtime_t time, const nav_t *nav, const double *pos,
+                    const double *azel, double freq, double *delay, double *var)
+ {
+-    const double re=6371.0; /* fallback single-layer height (km) */
+-    double pppos[2],fs,vtec,P[17][17],cosl[17],sinl[17];
+-    double sinp,cosp,x;
+-    int i,j,k,nmax,mmax;
++    const double re=6370.0; /* IGS SSR spherical Earth radius (km) */
++    double pppos[2],fs,stec,P[17][17],cosl[17],sinl[17];
++    double sinp,cosp,vtec,r[3],spos[3],tod,lon,maxfs=0.0,fact,anm,bnm;
++    unsigned i,j,k,nmax,mmax;
+     char tstr[40];
+ 
+     trace(4,"ionvtec: time=%s pos=%.3f %.3f azel=%.3f %.3f\n",
+@@ -510,58 +511,76 @@ extern int ionvtec(gtime_t time, const nav_t *nav, const double *pos,
+ 
+     *delay=*var=0.0;
+ 
+-    if (nav->vtec.nlay<=0) {
++    if (nav->vtec.nlay==0||nav->vtec.nlay>4) {
+         trace(2,"ionvtec: no vtec data\n");
+         return 0;
+     }
+-    if (pos[2]<MIN_HGT||azel[1]<=0.0) return 0;
+-
+-    vtec=0.0;
++    if (pos[2]<MIN_HGT||azel[1]<=0.0||!isfinite(freq)||freq<=0.0) return 0;
++    /* 0 means unknown; the saturated QI gives only a lower bound. */
++    if (!isfinite(nav->vtec.qi)||nav->vtec.qi<0.0||nav->vtec.qi>=25.55) return 0;
++    pos2ecef(pos,r);
++    spos[0]=atan2(r[2],sqrt(SQR(r[0])+SQR(r[1])));
++    spos[1]=pos[1];
++    spos[2]=norm(r,3)-re*1000.0;
++    /* Retain geodetic az/el: local vertical differs by at most ~0.2 deg.
++     * An exact spherical line of sight would require changing the caller. */
++    tod=fmod(time2gpst(time,NULL),86400.0); /* SSR time is GPST, not UTC */
++    stec=0.0;
+     for (i=0;i<nav->vtec.nlay;i++) {
+         /* ionospheric pierce point position */
+-        ionppp(pos,azel,re,nav->vtec.hgt[i],pppos);
++        if (nav->vtec.hgt[i]*1000.0<=spos[2]) return 0;
++        fs=ionppp(spos,azel,re,nav->vtec.hgt[i],pppos);
++        if (!isfinite(fs)) return 0;
++        maxfs=MAX(maxfs,fs);
++        lon=fmod(pppos[1]+(tod-50400.0)*PI/43200.0,2.0*PI);
+ 
+         nmax=nav->vtec.nmax[i];
+         mmax=nav->vtec.mmax[i];
++        if (nmax==0||nmax>16||mmax==0||mmax>nmax) return 0;
+         sinp=sin(pppos[0]);
+         cosp=cos(pppos[0]);
+ 
+-       /* fully normalized associated Legendre polynomials */
++        /* Fully normalized associated Legendre polynomials. Compute each
++         * degree after the lower degrees used by its recurrence. */
+         P[0][0]=1.0;
+-        for (j=1;j<=nmax;j++) {
+-            /* diagonal term */
+-            P[j][j]=sqrt((2*j+1)/(2.0*j))*cosp*P[j-1][j-1];
+-            /* one above diagonal */
+-            P[j][j-1]=sqrt(2*j+1)*sinp*P[j-1][j-1];
+-        }
++        P[1][0]=sqrt(3.0)*sinp;
++        P[1][1]=sqrt(3.0)*cosp;
+         for (j=2;j<=nmax;j++) {
+-            for (k=0;k<=j-2;k++) {
+-                P[j][k]=sqrt((2*j+1)*(2*j-1)/((double)(j-k)*(j+k)))*sinp*P[j-1][k]
+-                       -sqrt((2*j+1)*(j+k-1)*(j-k-1)/((double)(j-k)*(j+k)*(2*j-3)))*P[j-2][k];
++            for (k=0;k<j-1;k++) {
++                anm=sqrt((2*j+1)*(2*j-1)/((double)(j-k)*(j+k)));
++                bnm=sqrt((2*j+1)*(j+k-1)*(j-k-1)/
++                         ((double)(j-k)*(j+k)*(2*j-3)));
++                P[j][k]=anm*sinp*P[j-1][k]-bnm*P[j-2][k];
+             }
++            P[j][j-1]=sqrt(2*j+1)*sinp*P[j-1][j-1];
++            P[j][j]=sqrt((2*j+1)/(2.0*j))*cosp*P[j-1][j-1];
+         }
+         /* cosine and sine of longitude multiples */
+         cosl[0]=1.0; sinl[0]=0.0;
+         for (j=1;j<=mmax;j++) {
+-            cosl[j]=cos(j*pppos[1]);
+-            sinl[j]=sin(j*pppos[1]);
++            cosl[j]=cos(j*lon);
++            sinl[j]=sin(j*lon);
+         }
+-        /* evaluate spherical harmonic expansion (TECU) */
+-        x=0.0;
++        /* Evaluate vertical TEC for this layer, then accumulate slant TEC. */
++        vtec=0.0;
+         for (j=0;j<=nmax;j++) {
+-            x+=nav->vtec.cosC[i][j][0]*P[j][0];
++            vtec+=nav->vtec.cosC[i][j][0]*P[j][0];
+             for (k=1;k<=MIN(j,mmax);k++) {
+-                x+=nav->vtec.cosC[i][j][k]*P[j][k]*cosl[k]+
+-                   nav->vtec.sinC[i][j][k]*P[j][k]*sinl[k];
++                vtec+=(nav->vtec.cosC[i][j][k]*cosl[k]+
++                       nav->vtec.sinC[i][j][k]*sinl[k])*P[j][k];
+             }
+         }
+-        vtec+=x;
++        stec+=MAX(vtec,0.0)*fs;
+     }
+-    /* convert TECU to metres on L1, then scale to signal frequency */
+-    fs=ionmapf(pos,azel); /* mapping function  */
+-    *delay=40.3E16/SQR(FREQL1)*vtec*SQR(FREQL1/freq)*fs;
+-    *var=VAR_SSR_VTEC; /* use fixed variance for now */
+-    trace(4,"ionvtec: pppos=%.3f %.3f vtec=%.1f delay=%.3f var=%.2f, freq=%.1f\n",
+-          pppos[0]*R2D,pppos[1]*R2D,vtec,*delay,*var,freq);
++    fact=TECK/SQR(freq);
++    *delay=fact*stec;
++    /* QI describes the whole model, not independent errors for each layer.
++     * Use the largest shell mapping once. The spec does not define QI as
++     * sigma; retain a conservative 10 m L1 vertical uncertainty floor.
++     * Unknown QI uses that floor. Saturated QI is rejected above. */
++    *var=SQR(maxfs)*(VAR_SSR_VTEC*SQR(SQR(FREQL1/freq))+
++                     SQR(fact*nav->vtec.qi));
++    trace(4,"ionvtec: pppos=%.3f %.3f stec=%.1f delay=%.3f var=%.2f, freq=%.1f\n",
++          pppos[0]*R2D,pppos[1]*R2D,stec,*delay,*var,freq);
+     return 1;
+ }
+diff --git a/src/pntpos.c b/src/pntpos.c
+index 5f6095c..f56700f 100644
+--- a/src/pntpos.c
++++ b/src/pntpos.c
+@@ -397,6 +397,29 @@ static int valsol(const double *azel, const int *vsat, int n,
+     }
+     return 1;
+ }
++/* receiver clock bias for solution time (m) ----------------------------------
++* x[3] is constrained to 0 if no satellite uses it (e.g. GLONASS only). The
++* clock bias is then in the time system offset of the used satellites.
++*-----------------------------------------------------------------------------*/
++static double rcvclk(const obsd_t *obs, int n, const int *vsat, const double *x)
++{
++    int i,k=0;
++
++    for (i=0;i<n&&i<MAXOBS;i++) {
++        if (!vsat[i]) continue;
++        switch (satsys(obs[i].sat,NULL)) {
++            case SYS_GLO: k=4; break;
++            case SYS_GAL: k=5; break;
++            case SYS_CMP: k=6; break;
++            case SYS_IRN: k=7; break;
++#ifdef QZSDT
++            case SYS_QZS: k=8; break;
++#endif
++            default: return x[3];
++        }
++    }
++    return k?x[3]+x[k]:x[3];
++}
+ /* estimate receiver position ------------------------------------------------*/
+ static int estpos(const obsd_t *obs, int n, const double *rs, const double *dts,
+                   const double *vare, const int *svh, const nav_t *nav,
+@@ -438,7 +461,7 @@ static int estpos(const obsd_t *obs, int n, const double *rs, const double *dts,
+         }
+         if (norm(dx,NX)<1E-4) {
+             sol->type=0;
+-            sol->time=timeadd(obs[0].time,-x[3]/CLIGHT);
++            sol->time=timeadd(obs[0].time,-rcvclk(obs,n,vsat,x)/CLIGHT);
+             sol->dtr[0]=x[3]/CLIGHT; /* receiver clock bias (s) */
+             sol->dtr[1]=x[4]/CLIGHT; /* GLO-GPS time offset (s) */
+             sol->dtr[2]=x[5]/CLIGHT; /* GAL-GPS time offset (s) */
+@@ -576,9 +599,9 @@ static int resdop(const obsd_t *obs, int n, const double *rs, const double *dts,
+         for (j=0;j<3;j++) {
+             vs[j]=rs[j+3+i*6]-x[j];
+         }
+-        /* range rate with earth rotation correction */
+-        rate=dot3(vs,e)+OMGE/CLIGHT*(rs[4+i*6]*rr[0]+rs[1+i*6]*x[0]-
+-                                     rs[3+i*6]*rr[1]-rs[  i*6]*x[1]);
++        /* range rate with earth rotation correction (derivative of geodist()) */
++        rate=dot3(vs,e)+OMGE/CLIGHT*(rs[3+i*6]*rr[1]+rs[  i*6]*x[1]-
++                                     rs[4+i*6]*rr[0]-rs[1+i*6]*x[0]);
+         
+         /* Std of range rate error (m/s) */
+         sig=(err<=0.0)?1.0:err*CLIGHT/freq;
+diff --git a/src/postpos.c b/src/postpos.c
+index 41e210e..c1202ed 100644
+--- a/src/postpos.c
++++ b/src/postpos.c
+@@ -422,6 +422,7 @@ static void corr_phase_bias_ssr(obsd_t *obs, int n, const nav_t *nav)
+     int i,j;
+ 
+     for (i=0;i<n;i++) for (j=0;j<NFREQ;j++) {
++        if (obs[i].L[j]==0.0) continue;
+         code=obs[i].code[j];
+ 
+         if ((freq=sat2freq(obs[i].sat,code,nav))==0.0) continue;
+diff --git a/src/ppp.c b/src/ppp.c
+index b04cd18..c0b03ee 100644
+--- a/src/ppp.c
++++ b/src/ppp.c
+@@ -260,7 +260,7 @@ static int sat_yaw(gtime_t time, int sat, const char *type, int opt,
+                    const double *rs, double *exs, double *eys)
+ {
+     double rsun[3],ri[6],es[3],esun[3],n[3],p[3],en[3],ep[3],ex[3],E,beta,mu;
+-    double yaw,cosy,siny,erpv[5]={0};
++    double yaw,cosy,siny,cosa,erpv[5]={0};
+     int i;
+ 
+     sunmoonpos(gpst2utc(time),erpv,rsun,NULL,NULL);
+@@ -273,8 +273,12 @@ static int sat_yaw(gtime_t time, int sat, const char *type, int opt,
+     cross3(rsun,n,p);
+     if (!normv3(rs,es)||!normv3(rsun,esun)||!normv3(n,en)||
+         !normv3(p,ep)) return 0;
+-    beta=PI/2.0-acos(dot3(esun,en));
+-    E=acos(dot3(es,ep));
++    cosa=dot3(esun,en);
++    cosa=cosa<-1.0?-1.0:(cosa>1.0?1.0:cosa);
++    beta=PI/2.0-acos(cosa);
++    cosa=dot3(es,ep);
++    cosa=cosa<-1.0?-1.0:(cosa>1.0?1.0:cosa);
++    E=acos(cosa);
+     mu=PI/2.0+(dot3(es,esun)<=0?-E:E);
+     if      (mu<-PI/2.0) mu+=2.0*PI;
+     else if (mu>=PI/2.0) mu-=2.0*PI;
+@@ -682,17 +686,10 @@ static void udiono_ppp(rtk_t *rtk, const obsd_t *obs, int n, const nav_t *nav)
+             rtk->x[j]=0.0;
+         }
+     }
+-    /* reset ionosphere states if VTEC corrections just became available */
+-    if (rtk->vtec_used==0&&nav->vtec.nlay>0) {
+-        for (i=0;i<MAXSAT;i++) {
+-            rtk->x[II(i+1,&rtk->opt)]=0.0;
+-        }
+-        rtk->vtec_used=1;  // indicate that vtec coeffs have been used
+-    }
+     for (i=0;i<n;i++) {
+         sat=obs[i].sat;
+         j=II(sat,&rtk->opt);
+-        if (rtk->x[j]==0.0&&(int)rtk->ssat[i].outc[0]<=gap_resion) {
++        if (rtk->x[j]==0.0) {
+             /* initialize ionosphere delay estimates if zero */
+             ecef2pos(rtk->sol.rr,pos);
+             azel=rtk->ssat[sat-1].azel;
+@@ -701,31 +698,26 @@ static void udiono_ppp(rtk_t *rtk, const obsd_t *obs, int n, const nav_t *nav)
+             freq1=sat2freq(sat,obs[i].code[0],nav);
+             freq2=sat2freq(sat,obs[i].code[f2],nav);
+             if (freq1==0.0) continue;
+-            if (nav->vtec.nlay>0) {  /* use VTEC if corrections available */
+-                ionvtec(obs[i].time,nav,pos,azel,freq1,&ion,&var);
+-                if (var==0.0) continue;
+-            } else {
+-                if (obs[i].P[0]==0.0||obs[i].P[f2]==0.0||freq2==0.0||
+-                        testsnr(0,f2,azel[1],obs[i].SNR[f2],&rtk->opt.snrmask)) {
+-                    continue;
+-                }
+-                /* use pseudorange difference adjusted by freq for initial estimate */
+-                int sys=satsys(sat,NULL);
+-                double P0_corr=obs[i].P[0];
+-                double Pf_corr=obs[i].P[f2];
+-                if (rtk->opt.sateph==EPHOPT_SSRAPC||rtk->opt.sateph==EPHOPT_SSRCOM) {
+-                    /* apply SSR correction */
+-                    P0_corr-=nav->ssr[obs->sat-1].cbias[obs[i].code[0]-1];
+-                    Pf_corr-=nav->ssr[obs->sat-1].cbias[obs[i].code[f2]-1];
+-                }
+-                else {   /* apply code bias corrections from file */
+-                    P0_corr-=code2bias(nav,sys,sat,obs[i].code[0],1);
+-                    Pf_corr-=code2bias(nav,sys,sat,obs[i].code[f2],1);
+-                }
+-                ion=(P0_corr-Pf_corr)/(SQR(FREQL1/freq1)-SQR(FREQL1/freq2));
+-                trace(3,"P1=%.3f P2=%.3f frq1=%.1f frq2=%.1f\n",obs[i].P[0],obs[i].P[f2],freq1,freq2);
+-                var=VAR_IONO;
++            if (obs[i].P[0]==0.0||obs[i].P[f2]==0.0||freq2==0.0||
++                    testsnr(0,f2,azel[1],obs[i].SNR[f2],&rtk->opt.snrmask)) {
++                continue;
++            }
++            /* use pseudorange difference adjusted by freq for initial estimate */
++            int sys=satsys(sat,NULL);
++            double P0_corr=obs[i].P[0];
++            double Pf_corr=obs[i].P[f2];
++            if (rtk->opt.sateph==EPHOPT_SSRAPC||rtk->opt.sateph==EPHOPT_SSRCOM) {
++                /* apply SSR correction */
++                P0_corr-=nav->ssr[obs[i].sat-1].cbias[obs[i].code[0]-1];
++                Pf_corr-=nav->ssr[obs[i].sat-1].cbias[obs[i].code[f2]-1];
++            }
++            else {   /* apply code bias corrections from file */
++                P0_corr-=code2bias(nav,sys,sat,obs[i].code[0],1);
++                Pf_corr-=code2bias(nav,sys,sat,obs[i].code[f2],1);
+             }
++            ion=(P0_corr-Pf_corr)/(SQR(FREQL1/freq1)-SQR(FREQL1/freq2));
++            trace(3,"P1=%.3f P2=%.3f frq1=%.1f frq2=%.1f\n",obs[i].P[0],obs[i].P[f2],freq1,freq2);
++            var=VAR_IONO;
+             /* adjust delay estimate by path length */
+             ion/=ionmapf(pos,azel);
+             initx(rtk,ion,var,j);
+diff --git a/src/rcv/septentrio.c b/src/rcv/septentrio.c
+index 4b90acf..e5e79d3 100644
+--- a/src/rcv/septentrio.c
++++ b/src/rcv/septentrio.c
+@@ -2493,13 +2493,11 @@ static int decode_glonav(raw_t *raw){
+         trace(2, "SBF decode_glonav frame length error: len=%d\n", raw->len);
+         return -1;
+     }
+-    prn = U1(p+6)-37;
+-    sat = satno(SYS_GLO, prn);
++    /* SVID 38-61: R01-R24, 63-68: R25-R30 */
++    sat = svid2sat(U1(p+6));
+ 
+-    if (sat == 0) return -1;
+-
+-    if (!(prn>=1 && prn<=24)){
+-        trace(2, "SBF decode_glonav prn error: sat=%d\n", prn);
++    if (sat == 0 || satsys(sat, &prn) != SYS_GLO) {
++        trace(2, "SBF decode_glonav svid error: svid=%d\n", U1(p+6));
+         return -1;
+     }
+ 
+@@ -2572,7 +2570,7 @@ static int decode_gloutc(raw_t *raw)
+     /* byte 10-11: N: calendar day number within 4 year period */
+     raw->nav.utc_glo[1] = R4(p + 12);                                 /*  tau_GPS */
+     raw->nav.utc_glo[0] = R8(p + 16);                                 /*  tau_c */
+-    raw->nav.utc_glo[2] = U4(p + 24);                                 /*  B1 */
++    raw->nav.utc_glo[2] = R4(p + 24);                                 /*  B1 */
+     raw->nav.utc_glo[3] = R4(p + 28);                                 /*  B2 */
+ 
+     if (raw->outtype) {
+@@ -3272,7 +3270,7 @@ static int decode_geonav(raw_t *raw)
+ /* type 2-5,0: fast corrections ---------------------------------------*/
+ static int decode_sbsfast(raw_t *raw)
+ {
+-    int i, j;
++    int i, j, no;
+     int prn, sat;
+     uint8_t sbLength, sbCount, iodf, type;
+     double prc_old, dt;
+@@ -3311,8 +3309,10 @@ static int decode_sbsfast(raw_t *raw)
+     if (type > 5 || type == 1) return -1;
+ 
+     for (i=0; i<sbCount; i++) {
+-        j = U1(p+12+i*sbLength+1);
+-        if (j >= raw->nav.sbssat.nsat) break;
++        /* PRNMaskNo: sequence number in the PRN mask, 0 if the sub-block is to be discarded */
++        no = U1(p+12+i*sbLength);
++        if (no == 0 || no > raw->nav.sbssat.nsat) continue;
++        j = no-1;
+         t0_old = raw->nav.sbssat.sat[j].fcorr.t0;
+         prc_old = raw->nav.sbssat.sat[j].fcorr.prc;
+ 
+diff --git a/src/rcv/ublox.c b/src/rcv/ublox.c
+index c094053..7d1fb4e 100644
+--- a/src/rcv/ublox.c
++++ b/src/rcv/ublox.c
+@@ -206,6 +206,7 @@ static int ubx_sig(int sys, int sigid)
+         if (sigid==5) return CODE_L2L; /* L2CL */
+         if (sigid==8) return CODE_L5I; /* L5I */
+         if (sigid==9) return CODE_L5Q; /* L5Q */
++        if (sigid==12) return CODE_L1E; /* L1C/B */
+     }
+     else if (sys == SYS_CMP) {
+         if (sigid==0) return CODE_L2I; /* B1I D1 */
+diff --git a/src/rcv/unicore.c b/src/rcv/unicore.c
+index c578b84..68c1b83 100644
+--- a/src/rcv/unicore.c
++++ b/src/rcv/unicore.c
+@@ -103,11 +103,12 @@ static int checkpri(const char* opt, int sys, int code, int idx)
+ 
+     if (sys == SYS_GPS) {
+         if (strstr(opt, "-GL1L") && idx == 0) return (code == CODE_L1L) ? 0 : -1;
+-        if (strstr(opt, "-GL2S") && idx == 1) return (code == CODE_L2X) ? 1 : -1;
+-        if (strstr(opt, "-GL2P") && idx == 1) return (code == CODE_L2P) ? 1 : -1;
++        if (strstr(opt, "-GL2S") && idx == 1) return (code == CODE_L2S) ? 1 : -1;
++        if (strstr(opt, "-GL2L") && idx == 1) return (code == CODE_L2L) ? 1 : -1;
++        if (strstr(opt, "-GL2P") && idx == 1) return (code == CODE_L2W) ? 1 : -1;
+         if (code == CODE_L1L) return (nex < 1) ? -1 : NFREQ;
+         if (code == CODE_L2S) return (nex < 2) ? -1 : NFREQ + 1;
+-        if (code == CODE_L2P) return (nex < 3) ? -1 : NFREQ + 2;
++        if (code == CODE_L2L) return (nex < 3) ? -1 : NFREQ + 2;
+     }
+     else if (sys == SYS_GLO) {
+         if (strstr(opt, "-RL2C") && idx == 1) return (code == CODE_L2C) ? 1 : -1;
+diff --git a/src/rinex.c b/src/rinex.c
+index 4b3beea..62f6299 100644
+--- a/src/rinex.c
++++ b/src/rinex.c
+@@ -1351,7 +1351,8 @@ static int decode_geph(double ver, int sat, gtime_t toc, double *data,
+ 
+     if (ver >= 3.05) {
+       geph->flags = (int)data[15]; // Status flags
+-      geph->dtaun = data[16];
++      /* L1/L2 group delay difference, .999999999999E+09 if not known */
++      geph->dtaun = fabs(data[16]) < 0.999E9 ? data[16] : 0.0;
+       geph->sva = data[17];
+       geph->svh |= ((int)data[18]) << 1; // Extended SVH
+     }
+@@ -1396,13 +1397,49 @@ static int decode_seph(double ver, int sat, gtime_t toc, double *data,
+ 
+     return 1;
+ }
++/* read RINEX 4 ionosphere parameters ------------------------------------------
++* read the "> ION" record after its first line, e.g. "> ION G12 LNAV"
++*-----------------------------------------------------------------------------*/
++static void readrnxion(FILE *fp, const char *rec, nav_t *nav)
++{
++    double data[8],*ion;
++    char buff[MAXRNXLEN];
++    int i,j,k,n=8;
++
++    if      (rec[6]=='G'&&!strncmp(rec+10,"LNAV",4)) ion=nav->ion_gps;
++    else if (rec[6]=='J'&&!strncmp(rec+10,"LNAV",4)) ion=nav->ion_qzs;
++    else if (rec[6]=='I'&&!strncmp(rec+10,"LNAV",4)) ion=nav->ion_irn;
++    else if (rec[6]=='C'&&!strncmp(rec+10,"D1D2",4)) ion=nav->ion_cmp;
++    else if (rec[6]=='E'&&!strncmp(rec+10,"IFNV",4)) {ion=nav->ion_gal; n=3;}
++    else return;
++
++    /* the epoch takes the first field of the first line */
++    for (i=0,k=1;i<n;k=0) {
++        if (!fgets(buff,MAXRNXLEN,fp)) return;
++        for (j=k;j<4&&i<n;j++) data[i++]=str2num(buff,4+j*19,19);
++    }
++    for (i=0;i<n;i++) ion[i]=data[i];
++}
++/* test RINEX 4 ephemeris record with the layout of RINEX 3 ------------------*/
++static int iseph3(const char *rec)
++{
++    const char *msgs[]={"LNAV","FDMA","INAV","FNAV","D1","D2","SBAS"};
++    int i;
++
++    if (strncmp(rec,"> EPH ",6)) return 0;
++    for (i=0;i<7;i++) {
++        if (!strncmp(rec+10,msgs[i],strlen(msgs[i]))) return 1;
++    }
++    return 0;
++}
+ /* read RINEX navigation data body -------------------------------------------*/
+ static int readrnxnavb(FILE *fp, const char *opt, double ver, int sys,
+-                       int *type, eph_t *eph, geph_t *geph, seph_t *seph)
++                       int *type, eph_t *eph, geph_t *geph, seph_t *seph,
++                       nav_t *nav)
+ {
+     gtime_t toc;
+     double data[64];
+-    int i=0,j,prn,sat=0,sp=3,mask;
++    int i=0,j,prn,sat=0,sp=3,mask,skip=0;
+     char buff[MAXRNXLEN],id[8]="",*p;
+ 
+     trace(4,"readrnxnavb: ver=%.2f sys=%d\n",ver,sys);
+@@ -1417,6 +1454,15 @@ static int readrnxnavb(FILE *fp, const char *opt, double ver, int sys,
+ 
+         if (i==0) {
+ 
++            /* record type (ver.4), skip records other than ephemeris */
++            if (ver>=4.00) {
++                if (buff[0]=='>') {
++                    skip=!iseph3(buff);
++                    if (!strncmp(buff,"> ION ",6)) readrnxion(fp,buff,nav);
++                    continue;
++                }
++                if (skip) continue;
++            }
+             /* decode satellite field */
+             if (ver>=3.0||sys==SYS_GAL||sys==SYS_QZS) { /* ver.3 or GAL/QZS */
+                 snprintf(id,8,"%.3s",buff);
+@@ -1541,7 +1587,7 @@ static int readrnxnav(FILE *fp, const char *opt, double ver, int sys,
+     if (!nav) return 0;
+ 
+     /* read RINEX navigation data body */
+-    while ((stat=readrnxnavb(fp,opt,ver,sys,&type,&eph,&geph,&seph))>=0) {
++    while ((stat=readrnxnavb(fp,opt,ver,sys,&type,&eph,&geph,&seph,nav))>=0) {
+ 
+         /* add ephemeris to navigation data */
+         if (stat) {
+@@ -2050,14 +2096,15 @@ extern int input_rnxctr(rnxctr_t *rnx, FILE *fp)
+     }
+     /* read RINEX NAV data */
+     switch (rnx->type) {
+-        case 'N': sys=SYS_NONE; break;
++        case 'N': sys=rnx->sys; break; /* RINEX 2 needs the header system */
+         case 'G': sys=SYS_GLO ; break;
+         case 'H': sys=SYS_SBS ; break;
+         case 'L': sys=SYS_GAL ; break; /* extension */
+         case 'J': sys=SYS_QZS ; break; /* extension */
+         default: return 0;
+     }
+-    if ((stat=readrnxnavb(fp,rnx->opt,rnx->ver,sys,&type,&eph,&geph,&seph))<=0) {
++    if ((stat=readrnxnavb(fp,rnx->opt,rnx->ver,sys,&type,&eph,&geph,&seph,
++                          &rnx->nav))<=0) {
+         return stat<0?-2:0;
+     }
+     if (type==1) { /* GLONASS ephemeris */
+diff --git a/src/rtcm.c b/src/rtcm.c
+index 79e6e8b..ece3771 100644
+--- a/src/rtcm.c
++++ b/src/rtcm.c
+@@ -75,6 +75,7 @@ extern int init_rtcm(rtcm_t *rtcm)
+     
+     rtcm->staid=rtcm->stah=rtcm->seqno=rtcm->outtype=0;
+     rtcm->time=rtcm->time_s=time0;
++    memset(&rtcm->nav.vtec,0,sizeof(rtcm->nav.vtec));
+     rtcm->sta.name[0]=rtcm->sta.markerno[0]=rtcm->sta.markertype[0]='\0';
+     rtcm->sta.observer[0]=rtcm->sta.agency[0]='\0';
+     rtcm->sta.antdes[0]=rtcm->sta.antsno[0]='\0';
+diff --git a/src/rtcm3.c b/src/rtcm3.c
+index 7a28424..0fa4cf4 100644
+--- a/src/rtcm3.c
++++ b/src/rtcm3.c
+@@ -2060,11 +2060,29 @@ static int decode_ssr7(rtcm_t *rtcm, int sys, int subtype)
+ /* decode SSR 8: VTEC ionosphere --------------------------------------------- */
+ static int decode_ssr8(rtcm_t *rtcm, int subtype)
+ {
+-    double udint,hgt,cosC,sinC,tow;
+-    int i=0,j,k,l,type,sync,iod,udi,nlay,nmax,mmax,np,offp,qi;
++    double udint,hgt,cosC,sinC;
++    int i=24+12+(subtype?11:0),j,k,l,sync,iod,udi,nlay,nmax,mmax,qi,ncoef;
+     char *msg,tstr[40];
+ 
+-    type=getbitu(rtcm->buff,24,12);
++    /* Validate the whole message before changing the decoder time or model. */
++    if (i+60>rtcm->len*8||getbitu(rtcm->buff,i,20)>=604800) return -1;
++    nlay=getbitu(rtcm->buff,i+58,2)+1;
++    i+=60;
++    for (j=0;j<nlay;j++) {
++        if (i+16>rtcm->len*8) return -1;
++        nmax=getbitu(rtcm->buff,i+8,4)+1;
++        mmax=getbitu(rtcm->buff,i+12,4)+1;
++        i+=16;
++        if (mmax>nmax) return -1;
++        /* Total cosine and sine coefficients for orders 0..mmax. */
++        ncoef=(2*mmax+1)*(nmax+1)-mmax*(mmax+1);
++        if (i+16*ncoef>rtcm->len*8) return -1;
++        /* IGS SSR v1.00 IDF039/IDF040: -163.84 TECU is unavailable/out of range. */
++        for (k=0;k<ncoef;k++,i+=16) {
++            if (getbits(rtcm->buff,i,16)==-32768) return -1;
++        }
++    }
++    i=0;
+ 
+     i+=decode_ssr_epoch(rtcm,SYS_GPS,subtype);
+     udi  =getbitu(rtcm->buff,i, 4);             i+= 4;
+@@ -2082,12 +2100,10 @@ static int decode_ssr8(rtcm_t *rtcm, int subtype)
+         sprintf(msg," %s nsat=   iod=%2d udi=%2d sync=%d",tstr,iod,udi,sync);
+     }
+ 
+-    if (nlay>4) {
+-        trace(2,"rtcm3 %d too many layers: nlay=%d\n",type,nlay);
+-        return -1;
+-    }
+-
+-    for (j=0;j<nlay&&i+16<=rtcm->len*8;j++) {
++    /* Clear once so decoding a later layer retains earlier coefficients. */
++    memset(rtcm->nav.vtec.cosC, 0, sizeof(rtcm->nav.vtec.cosC));
++    memset(rtcm->nav.vtec.sinC, 0, sizeof(rtcm->nav.vtec.sinC));
++    for (j=0;j<nlay;j++) {
+         hgt         =getbitu(rtcm->buff,i,8)*10;     i+=8; /* height (km) DF472 */
+         nmax        =getbitu(rtcm->buff,i, 4)+1;     i+= 4; /* degree DF473 */
+         mmax        =getbitu(rtcm->buff,i, 4)+1;     i+= 4; /* order  DF474 */
+@@ -2096,9 +2112,6 @@ static int decode_ssr8(rtcm_t *rtcm, int subtype)
+         rtcm->nav.vtec.nmax[j]=nmax;
+         rtcm->nav.vtec.mmax[j]=mmax;
+ 
+-        /* clear previous coefficients */
+-        memset(rtcm->nav.vtec.cosC, 0, sizeof(rtcm->nav.vtec.cosC));
+-        memset(rtcm->nav.vtec.sinC, 0, sizeof(rtcm->nav.vtec.sinC));
+         /* cosine coefficients: for order o=0..mmax, degree n=o..nmax */
+         for (k=0;k<=mmax;k++) {
+             for (l=k;l<=nmax;l++) {
+@@ -2718,6 +2731,7 @@ static int decode_type4076(rtcm_t *rtcm)
+         case 125: return decode_ssr3(rtcm,SYS_SBS,subtype);
+         case 126: return decode_ssr7(rtcm,SYS_SBS,subtype);
+         case 127: return decode_ssr5(rtcm,SYS_SBS,subtype);
++        case 201: return ver==1?decode_ssr8(rtcm,subtype):-1;
+     }
+     trace(2,"rtcm3 4076: unsupported message subtype=%d\n",subtype);
+     return 0;
+diff --git a/src/rtcm3e.c b/src/rtcm3e.c
+index d5beb3a..d7b7523 100644
+--- a/src/rtcm3e.c
++++ b/src/rtcm3e.c
+@@ -2096,11 +2096,13 @@ static void gen_msm_sig(rtcm_t *rtcm, int sys, int nsat, int nsig, int ncell,
+             
+             /* subtract phase - psudorange integer cycle offset */
+             LLI=data->LLI[j];
+-            if ((LLI&1)||fabs(phrng_s-rtcm->cp[data->sat-1][j])>1171.0) {
+-                rtcm->cp[data->sat-1][j]=ROUND(phrng_s/lambda)*lambda;
+-                LLI|=1;
++            if (phrng_s!=0.0) { /* only if the signal has a carrier phase */
++                if ((LLI&1)||fabs(phrng_s-rtcm->cp[data->sat-1][j])>1171.0) {
++                    rtcm->cp[data->sat-1][j]=ROUND(phrng_s/lambda)*lambda;
++                    LLI|=1;
++                }
++                phrng_s-=rtcm->cp[data->sat-1][j];
+             }
+-            phrng_s-=rtcm->cp[data->sat-1][j];
+             
+             lt=locktime_d(data->time,rtcm->lltime[data->sat-1]+j,LLI);
+             
+diff --git a/src/rtklib.h b/src/rtklib.h
+index 276e659..239a4b3 100644
+--- a/src/rtklib.h
++++ b/src/rtklib.h
+@@ -97,6 +97,7 @@ extern "C" {
+ #define FE_WGS84    (1.0/298.257223563) /* earth flattening (WGS84) */
+ 
+ #define HION        350000.0            /* ionosphere height (m) */
++#define TECK        40.308193E16        /* TECU to delay: TECK/freq^2 (m/TECU) */
+ 
+ #define MAXFREQ     6                   /* max NFREQ */
+ 
+@@ -762,13 +763,13 @@ typedef struct {        /* TEC grid type */
+ typedef struct {
+     double udint;
+     double qi;
+-    int iod;
+-    int nlay;
+-    int nmax[4];
+-    int mmax[4];
++    unsigned iod;
++    unsigned nlay;
++    unsigned nmax[4];
++    unsigned mmax[4];
+     double hgt[4];
+-    double cosC[4][16][16];
+-    double sinC[4][16][16];
++    double cosC[4][17][17];
++    double sinC[4][17][17];
+ } vtec_t;
+ 
+ typedef struct {        /* SBAS message type */
+@@ -1241,7 +1242,6 @@ typedef struct {        /* RTK control/result type */
+     int initial_mode;   /* initial positioning mode */
+     int epoch;          /* epoch number */
+     int intpres_nb;     /* Time interpolation of residuals, number of previous base observations */
+-    int vtec_used;      /* indicates VTEC coeffs have been used to init ion states */
+     obsd_t intpres_obsb[MAXOBS]; /* Time interpolation of residuals, previous base observations */
+ } rtk_t;
+ 
+diff --git a/src/rtkpos.c b/src/rtkpos.c
+index 3a53e20..7ba8afa 100644
+--- a/src/rtkpos.c
++++ b/src/rtkpos.c
+@@ -2132,7 +2132,21 @@ static int relpos(rtk_t *rtk, const obsd_t *obs, int nu, int nr,
+                 if (f==0) rtk->sol.ns++; /* valid satellite count by L1 */
+             }
+             /* too few valid phases */
+-            if (rtk->sol.ns<4) stat=SOLQ_DGPS;
++            if (rtk->sol.ns<4) {
++                int valid_code[MAXSAT]={0};
++                stat=SOLQ_DGPS;
++                /* Count satellites in accepted code DDs, not AR phase flags.
++                 * vflg: bits 16-23 = reference satellite, bits 8-15 = other satellite,
++                 * bits 4-7 = measurement type, bits 0-3 = zero-based frequency index.
++                 * Mark both satellites to count each only once across all DDs. */
++                for (i=0;i<nv;i++) {
++                    if ((vflg[i]&0xFF)!=0x10) continue; /* type 1: code, frequency index 0 */
++                    valid_code[((vflg[i]>>16)&0xFF)-1]=1;
++                    valid_code[((vflg[i]>>8)&0xFF)-1]=1;
++                }
++                rtk->sol.ns=0;
++                for (i=0;i<MAXSAT;i++) rtk->sol.ns+=valid_code[i];
++            }
+         }
+         else stat=SOLQ_NONE;
+     }
+@@ -2189,7 +2203,7 @@ static int relpos(rtk_t *rtk, const obsd_t *obs, int nu, int nr,
+             rtk->sol.qv[5]=(float)rtk->Pa[5+3*rtk->na];
+         }
+     }
+-    else {  /* float solution */
++    else if (stat!=SOLQ_NONE) {  /* float or DGPS solution */
+         for (i=0;i<3;i++) {
+             rtk->sol.rr[i]=rtk->x[i];
+             rtk->sol.qr[i]=(float)rtk->P[i+i*rtk->nx];
+@@ -2207,8 +2221,8 @@ static int relpos(rtk_t *rtk, const obsd_t *obs, int nu, int nr,
+             rtk->sol.qv[4]=(float)rtk->P[5+4*rtk->nx];
+             rtk->sol.qv[5]=(float)rtk->P[5+3*rtk->nx];
+         }
+-        rtk->nfix=0;
+     }
++    if (stat!=SOLQ_FIX) rtk->nfix=0;
+     trace(3,"sol_rr= ");tracemat(3,rtk->sol.rr,1,6,15,3);
+     /* save phase measurements */
+     for (i=0;i<n;i++) for (j=0;j<nf;j++) {
+diff --git a/src/rtksvr.c b/src/rtksvr.c
+index c318bde..995d40d 100644
+--- a/src/rtksvr.c
++++ b/src/rtksvr.c
+@@ -533,6 +533,7 @@ static void corr_phase_bias(obsd_t *obs, int n, const nav_t *nav)
+     int i,j;
+     
+     for (i=0;i<n;i++) for (j=0;j<NFREQ;j++) {
++        if (obs[i].L[j]==0.0) continue;
+         code=obs[i].code[j];
+         if ((freq=sat2freq(obs[i].sat,code,nav))==0.0) continue;
+         
+@@ -648,7 +649,7 @@ static void *rtksvrthread(void *arg)
+     uint32_t tick,ticknmea,tick1hz,tickreset;
+     uint8_t *p,*q;
+     char msg[128];
+-    int i,j,n,cycle,cputime;
++    int i,j,k,n,cycle,cputime;
+     
+     tracet(3,"rtksvrthread:\n");
+     
+@@ -695,7 +696,6 @@ static void *rtksvrthread(void *arg)
+             else {
+                 /* decode receiver raw/rtcm data */
+                 fobs[i]=decoderaw(svr,i);
+-                if (1==i&&svr->rtcm[1].staid>0) sol.refstationid=svr->rtcm[1].staid; 
+             }
+         }
+         /* averaging single base pos */
+@@ -715,8 +715,14 @@ static void *rtksvrthread(void *arg)
+             for (j=0;j<svr->obs[0][i].n&&obs.n<MAXOBS*2;j++) {
+                 obs.data[obs.n++]=svr->obs[0][i].data[j];
+             }
+-            for (j=0;j<svr->obs[1][0].n&&obs.n<MAXOBS*2;j++) {
+-                obs.data[obs.n++]=svr->obs[1][0].data[j];
++            /* pair with the base epoch closest in time decoded this cycle */
++            for (k=0,j=1;j<fobs[1]&&svr->obs[0][i].n>0;j++) {
++                if (svr->obs[1][j].n>0&&(svr->obs[1][k].n==0||
++                    fabs(timediff(svr->obs[1][j].data[0].time,svr->obs[0][i].data[0].time))<
++                    fabs(timediff(svr->obs[1][k].data[0].time,svr->obs[0][i].data[0].time)))) k=j;
++            }
++            for (j=0;j<svr->obs[1][k].n&&obs.n<MAXOBS*2;j++) {
++                obs.data[obs.n++]=svr->obs[1][k].data[j];
+             }
+             /* carrier phase bias correction */
+             if (!strstr(svr->rtk.opt.pppopt,"-DIS_FCB")) {
+@@ -725,6 +731,7 @@ static void *rtksvrthread(void *arg)
+             /* rtk positioning */
+             rtksvrlock(svr);
+             rtkpos(&svr->rtk,obs.data,obs.n,&svr->nav);
++            if (svr->rtcm[1].staid>0) svr->rtk.sol.refstationid=svr->rtcm[1].staid;
+             rtksvrunlock(svr);
+             
+             if (svr->rtk.sol.stat!=SOLQ_NONE) {
+@@ -741,6 +748,13 @@ static void *rtksvrthread(void *arg)
+                 svr->prcout+=fobs[0]-i-1;
+             }
+         }
++        /* keep the newest base epoch in obs[1][0] for cycles without base data */
++        if (fobs[1]>1) {
++            rtksvrlock(svr);
++            svr->obs[1][0].n=svr->obs[1][fobs[1]-1].n;
++            memcpy(svr->obs[1][0].data,svr->obs[1][fobs[1]-1].data,sizeof(obsd_t)*svr->obs[1][0].n);
++            rtksvrunlock(svr);
++        }
+         /* send null solution if no solution (1hz) */
+         if (svr->rtk.sol.stat==SOLQ_NONE&&(int)(tick-tick1hz)>=1000) {
+             writesol(svr,0);
+@@ -1038,7 +1052,6 @@ extern int rtksvrstart(rtksvr_t *svr, int cycle, int buffsize, int *strs,
+             svr->rtcm[i].time=strs[i]==STR_FILE?strgettime(svr->stream+i):time;
+         }
+     }
+-    svr->rtk.vtec_used=0;
+     if (svr->rtk.opt.sateph==EPHOPT_SSRAPC||svr->rtk.opt.sateph==EPHOPT_SSRCOM)
+         setseleph(SYS_GAL,1); // SSR mode not compatible with mixed I/NAV F/NAV ephemeris
+     else
+diff --git a/src/sbas.c b/src/sbas.c
+index e20fe69..28dbabd 100644
+--- a/src/sbas.c
++++ b/src/sbas.c
+@@ -127,10 +127,13 @@ static double degfcorr(int ai)
+ /* decode type 1: prn masks --------------------------------------------------*/
+ static int decode_sbstype1(const sbsmsg_t *msg, sbssat_t *sbssat)
+ {
+-    int i,n,sat;
++    const sbssat_t old=*sbssat;
++    int i,j,n,sat;
+     
+     trace(4,"decode_sbstype1:\n");
+     
++    memset(sbssat->sat,0,sizeof(sbssat->sat));
++    
+     for (i=1,n=0;i<=210&&n<MAXSAT;i++) {
+         if (getbitu(msg->msg,13+i,1)) {
+            if      (i<= 37) sat=satno(SYS_GPS,i);    /*   0- 37: gps */
+@@ -141,6 +144,10 @@ static int decode_sbstype1(const sbsmsg_t *msg, sbssat_t *sbssat)
+            else if (i<=192) sat=satno(SYS_SBS,i+10); /* 183-192: qzss ref [2] */
+            else if (i<=202) sat=satno(SYS_QZS,i);    /* 193-202: qzss ref [2] */
+            else             sat=0;                   /* 203-   : reserved */
++           /* a satellite can move to another slot: keep its own corrections */
++           for (j=0;sat&&j<old.nsat;j++) {
++               if (old.sat[j].sat==sat) {sbssat->sat[n]=old.sat[j]; break;}
++           }
+            sbssat->sat[n++].sat=sat;
+         }
+     }
+diff --git a/src/stream.c b/src/stream.c
+index 54344fc..4b7a188 100644
+--- a/src/stream.c
++++ b/src/stream.c
+@@ -110,6 +110,7 @@
+ #define NTRIP_SVR_PORT      80          /* default ntrip-server connection port */
+ #define NTRIP_MAXRSP        32768       /* max size of ntrip response */
+ #define NTRIP_MAXSTR        256         /* max length of mountpoint string */
++#define NTRIP_TOREQ         10000       /* ntrip caster client request timeout (ms) */
+ #define NTRIP_RSP_OK_CLI    "ICY 200 OK\r\n" /* ntrip response: client */
+ #define NTRIP_RSP_OK_SVR    "OK\r\n"    /* ntrip response: server */
+ #define NTRIP_RSP_SRCTBL    "SOURCETABLE 200 OK\r\n" /* ntrip response: source table */
+@@ -1595,7 +1596,7 @@ static int reqntrip_s(ntrip_t *ntrip, char *msg)
+     
+     tracet(3,"reqntrip_s: state=%d\n",ntrip->state);
+     
+-    p+=sprintf(p,"SOURCE %s %s\r\n",ntrip->passwd,ntrip->mntpnt);
++    p+=sprintf(p,"SOURCE %s /%s\r\n",ntrip->passwd,ntrip->mntpnt);
+     p+=sprintf(p,"Source-Agent: NTRIP %s\r\n",NTRIP_AGENT);
+     p+=sprintf(p,"STR: %s\r\n",ntrip->str);
+     p+=sprintf(p,"\r\n");
+@@ -1714,7 +1715,7 @@ static int rspntrip_c(ntrip_t *ntrip, char *msg)
+     else if ((p=strstr((char *)ntrip->buff,NTRIP_RSP_HTTP))) { /* http response */
+         char *q;
+         if ((q=strchr(p,'\r'))) *q='\0'; else ntrip->buff[128]='\0';
+-        strcpy(msg,p);
++        snprintf(msg,MAXSTRMSG,"%s",p);
+         tracet(3,"rspntrip_s: %s nb=%d\n",msg,ntrip->nb);
+         ntrip->nb=0;
+         ntrip->buff[0]='\0';
+@@ -2027,6 +2028,13 @@ static void wait_ntripc(ntripc_t *ntripc, char *msg)
+     for (i=0;i<MAXCLI;i++) {
+         if (ntripc->tcp->cli[i].state!=2||ntripc->con[i].state) continue;
+         
++        /* disconnect client without valid request within timeout */
++        if ((int)(tickget()-ntripc->tcp->cli[i].tact)>NTRIP_TOREQ) {
++            tracet(2,"wait_ntripc: request timeout sock=%d\n",
++                   ntripc->tcp->cli[i].sock);
++            discon_ntripc(ntripc,i);
++            continue;
++        }
+         /* receive ntrip client request */
+         buff=ntripc->con[i].buff+ntripc->con[i].nb;
+         nmax=NTRIP_MAXRSP-ntripc->con[i].nb-1;
+diff --git a/src/tle.c b/src/tle.c
+index fcf1f05..4a6d0cf 100644
+--- a/src/tle.c
++++ b/src/tle.c
+@@ -114,7 +114,7 @@ static void SGP4_STR3(double tsince, const tled_t *data, double *rs)
+     c1=bstar*c2;
+     sinio=sin(xincl);
+     a3ovk2=-XJ3/CK2*pow(AE,3.0);
+-    c3=coef*tsi*a3ovk2*xnodp*AE*sinio/eo;
++    c3=eo>1E-4?coef*tsi*a3ovk2*xnodp*AE*sinio/eo:0.0;
+     x1mth2=1.0-theta2;
+     c4=2.0*xnodp*coef1*aodp*betao2*(eta*
+             (2.0+0.5*etasq)+eo*(0.5+2.0*etasq)-2.0*CK2*tsi/
+@@ -135,7 +135,7 @@ static void SGP4_STR3(double tsince, const tled_t *data, double *rs)
+     xnodot=xhdot1+(0.5*temp2*(4.0-19.0*theta2)+2.0*temp3*(3.0-
+             7.0*theta2))*cosio;
+     omgcof=bstar*c3*cos(omegao);
+-    xmcof=-TOTHRD*coef*bstar*AE/eeta;
++    xmcof=eo>1E-4?-TOTHRD*coef*bstar*AE/eeta:0.0;
+     xnodcf=3.5*betao2*xhdot1*c1;
+     t2cof=1.5*c1;
+     xlcof=0.125*a3ovk2*sinio*(3.0+5.0*cosio)/(1.0+cosio);
+@@ -168,7 +168,7 @@ static void SGP4_STR3(double tsince, const tled_t *data, double *rs)
+     tempa=1.0-c1*tsince;
+     tempe=bstar*c4*tsince;
+     templ=t2cof*tsq;
+-    if (isimp==1) {
++    if (isimp!=1) {
+         delomg=omgcof*tsince;
+         delm=xmcof*(pow(1.0+eta*cos(xmdf),3.0)-delmo);
+         temp=delomg+delm;

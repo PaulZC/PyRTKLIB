@@ -13,7 +13,7 @@ import re
 from pyrtklib.rtklib.rtklib_h import (
     MAXSAT, MAXBAND, SYS_GPS, SYS_GLO, SYS_SBS, SYS_QZS, MINPRNSBS, NSATSBS,
     P2_11, P2_31, P2_39, R2D, PI, CLIGHT, MAXSBSAGEF, MAXSBSAGEL, DTTOL,
-    seph_t, sbsmsg_t,
+    seph_t, sbsmsg_t, sbssatp_t,
 )
 from pyrtklib.rtklib.rtkcmn import (
     trace, getbitu, getbits, satno, satsys, gpst2time, time2gpst, epoch2time,
@@ -57,6 +57,9 @@ def degfcorr(ai):
 
 def decode_sbstype1(msg, sbssat):
     trace(4, "decode_sbstype1:\n")
+    # a satellite can move to another slot: keep its own corrections
+    old = {p.sat: p for p in sbssat.sat[:sbssat.nsat] if p.sat}
+    sbssat.sat = [sbssatp_t() for _ in range(MAXSAT)]
     n = 0
     i = 1
     while i <= 210 and n < MAXSAT:
@@ -77,6 +80,8 @@ def decode_sbstype1(msg, sbssat):
                 sat = satno(SYS_QZS, i)
             else:
                 sat = 0
+            if sat in old:
+                sbssat.sat[n] = old[sat]
             sbssat.sat[n].sat = sat
             n += 1
         i += 1

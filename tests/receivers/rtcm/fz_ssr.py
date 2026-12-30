@@ -25,6 +25,19 @@ for _ in range(int(sys.argv[3])):
         off = 12 + (17 if glo else 20) + 4 + 1 + (1 if k in (1, 4) else 0) + 4 + 16 + 4
         if k == 7: off = 12 + (17 if glo else 20) + 4 + 1 + 4 + 16 + 4 + 1 + 1
         if t != 1264: setbitu(b, off, 4 if t in range(1246, 1252) else 6, R.randrange(0, 6))
+    if (t if not igs else 0) == 1264 or (igs and st == 201 and R.random() < .8):  # well-formed VTEC
+        off = 23 if igs else 12
+        if igs: setbitu(b, 12, 3, 1 if R.random() < .95 else 2)
+        lay = [(m, R.randint(1, m)) for m in [R.choice([1, 2, 3, 6, 12, 16]) for _ in range(R.randint(1, 4))]]
+        num = [(2 * m + 1) * (k + 1) - m * (m + 1) for k, m in lay]
+        while (off + 60 + sum(16 + 16 * x for x in num)) // 8 > 1015: lay.pop(); num.pop()
+        n = (off + 60 + sum(16 + 16 * x for x in num) + 7) // 8
+        b += bytearray(R.getrandbits(8) for _ in range(max(0, n + 3 - len(b))))
+        setbitu(b, off, 20, R.randrange(604800)); setbitu(b, off + 58, 2, len(lay) - 1)
+        o = off + 60
+        for (k, m), x in zip(lay, num):
+            setbitu(b, o + 8, 4, k - 1); setbitu(b, o + 12, 4, m - 1); o += 16 + 16 * x
+        if R.random() < .05: n -= 3  # truncated
     fr = bytearray([0xD3, n >> 8, n & 0xFF]) + b[:n]
     crc = rtk_crc24q(fr, len(fr))
     out += fr + bytes([crc >> 16, (crc >> 8) & 0xFF, crc & 0xFF])

@@ -307,6 +307,23 @@ def valsol(azel, vsat, n, opt, v, nv, nx):
     return 1, msg
 
 
+_CLKIDX = {SYS_GLO: 4, SYS_GAL: 5, SYS_CMP: 6, SYS_IRN: 7, SYS_QZS: 8}
+
+
+def rcvclk(obs, n, vsat, x) -> float:
+    """receiver clock bias for solution time (m). x[3] is constrained to 0 if no
+    satellite uses it (e.g. GLONASS only). The clock bias is then in the time
+    system offset of the used satellites"""
+    k = 0
+    for i in range(min(n, MAXOBS)):
+        if not vsat[i]:
+            continue
+        k = _CLKIDX.get(satsys_(obs[i].sat), 0)
+        if not k:
+            return x[3]
+    return x[3] + x[k] if k else x[3]
+
+
 def estpos(obs, n, rs, dts, vare, svh, nav, opt, sol, azel, vsat, resp):
     """estimate receiver position: returns (stat, msg)"""
     x = [0.0] * NX
@@ -336,7 +353,7 @@ def estpos(obs, n, rs, dts, vare, svh, nav, opt, sol, azel, vsat, resp):
             x[j] += dx[j]
         if norm(dx, NX) < 1e-4:
             sol.type = 0
-            sol.time = timeadd(obs[0].time, -x[3] / CLIGHT)
+            sol.time = timeadd(obs[0].time, -rcvclk(obs, n, vsat, x) / CLIGHT)
             sol.dtr[0] = x[3] / CLIGHT
             sol.dtr[1] = x[4] / CLIGHT
             sol.dtr[2] = x[5] / CLIGHT
@@ -421,9 +438,10 @@ def resdop(obs, n, rs, dts, nav, rr, x, azel, vsat, err, v, H) -> int:
              math.sin(azel[1 + i * 2])]
         matmul("TN", 3, 1, 3, E, a, e)
         vs = [rs[j + 3 + i * 6] - x[j] for j in range(3)]
+        # range rate with earth rotation correction (derivative of geodist())
         rate = dot3(vs, e) + OMGE / CLIGHT * (
-            rs[4 + i * 6] * rr[0] + rs[1 + i * 6] * x[0]
-            - rs[3 + i * 6] * rr[1] - rs[i * 6] * x[1])
+            rs[3 + i * 6] * rr[1] + rs[i * 6] * x[1]
+            - rs[4 + i * 6] * rr[0] - rs[1 + i * 6] * x[0])
         sig = 1.0 if err <= 0.0 else err * CLIGHT / freq
         v[nv] = (-obs[i].D[0] * CLIGHT / freq - (rate + x[3] - CLIGHT * dts[1 + i * 2])) / sig
         for j in range(4):

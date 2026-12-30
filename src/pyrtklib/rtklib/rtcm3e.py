@@ -1299,10 +1299,11 @@ def gen_msm_sig(rtcm, sys, nsig, ncell, sat_ind, sig_ind, cell_ind, rrng,
                       else -data.D[j] * lam - rrate[k])
             # subtract phase - psudorange integer cycle offset
             LLI = data.LLI[j]
-            if (LLI & 1) or abs(phrng_s - cp[j]) > 1171.0:
-                cp[j] = ROUND(phrng_s / lam) * lam
-                LLI |= 1
-            phrng_s -= cp[j]
+            if phrng_s != 0.0:  # only if the signal has a carrier phase
+                if (LLI & 1) or abs(phrng_s - cp[j]) > 1171.0:
+                    cp[j] = ROUND(phrng_s / lam) * lam
+                    LLI |= 1
+                phrng_s -= cp[j]
             lt = locktime_d(data.time, rtcm.lltime[data.sat - 1], j, LLI)
             if psrng is not None and psrng_s != 0.0:
                 psrng[cell - 1] = psrng_s

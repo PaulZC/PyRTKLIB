@@ -23,7 +23,8 @@ int main(int argc,char**argv){
   else if(ret==2){int s=raw.ephsat,prn,sys=satsys(s,&prn);
      if(sys==SYS_GLO) pg(raw.nav.geph+prn-1); else if(sys==SYS_SBS){printf("SEPH %d\n",s);} else pe(raw.nav.eph+s-1+MAXSAT*raw.ephset);}
   else if(ret==9){ printf("ION"); for(i=0;i<8;i++)printf(" %.17g",raw.nav.ion_gps[i]); for(i=0;i<8;i++)printf(" %.17g",raw.nav.utc_gps[i]);for(i=0;i<4;i++)printf(" %.17g",raw.nav.ion_gal[i]);for(i=0;i<8;i++)printf(" %.17g",raw.nav.utc_gal[i]);for(i=0;i<8;i++)printf(" %.17g",raw.nav.ion_cmp[i]);for(i=0;i<8;i++)printf(" %.17g",raw.nav.utc_cmp[i]);for(i=0;i<8;i++)printf(" %.17g",raw.nav.utc_glo[i]);printf("\n");}
-  else if(ret==3){ printf("SBS %d %d %d",raw.sbsmsg.week,raw.sbsmsg.tow,raw.sbsmsg.prn); for(i=0;i<29;i++)printf(" %d",raw.sbsmsg.msg[i]); printf("\n");}
+  else if(ret==3){ printf("SBS %d %d %d",raw.sbsmsg.week,raw.sbsmsg.tow,raw.sbsmsg.prn); for(i=0;i<29;i++)printf(" %d",raw.sbsmsg.msg[i]); printf("\n");
+   if(raw.format==STRFMT_SEPT){ sbssat_t*q=&raw.nav.sbssat; printf("SAT %d %d",q->iodp,q->nsat); for(i=0;i<q->nsat&&i<MAXSAT;i++){ sbsfcorr_t*c=&q->sat[i].fcorr; if(c->t0.time)printf(" %d:%d/%.9g/%.9g/%.9g/%d/%d",i,q->sat[i].sat,c->prc,c->rrc,c->dt,c->iodf,c->udre);} printf("\n");}}
   else if(ret==5){ printf("STA %.6f %.6f %.6f %s %s %s %d\n",raw.sta.pos[0],raw.sta.pos[1],raw.sta.pos[2],raw.sta.rectype,raw.sta.antdes,raw.sta.recsno,raw.sta.deltype);}
  }
  printf("END %d\n",n); return 0;}

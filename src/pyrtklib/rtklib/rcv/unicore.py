@@ -7,7 +7,7 @@ UM980/981/982 binary decoder.
 Messages: OBSVMB (12), GPSEPHB (106), GLOEPHB (107), BDSEPHB (108),
 GALEPHB (109), QZSSEPHB (110), IRNSSEPHB (112).
 
-Options (raw.opt): -EPHALL -GL1L -GL2S -GL2P -RL2C -EL6B -JL1L -JL1Z -CL1P
+Options (raw.opt): -EPHALL -GL1L -GL2S -GL2L -GL2P -RL2C -EL6B -JL1L -JL1Z -CL1P
 -CL7D -GALINAV -GALFNAV -RCVSTDS -GLOBIAS=bias
 
 Copyright (C) 2024 Avinab Malla (BSD-2-Clause). Python port for PyRTKLIB.
@@ -99,13 +99,15 @@ def checkpri(opt: str, sys: int, code: int, idx: int) -> int:
             return 0 if code == CODE_L1L else -1
         if "-GL2S" in opt and idx == 1:
             return 1 if code == CODE_L2S else -1  # fixed (C bug), as in the RTKCONV App
+        if "-GL2L" in opt and idx == 1:
+            return 1 if code == CODE_L2L else -1
         if "-GL2P" in opt and idx == 1:
             return 1 if code == CODE_L2W else -1  # fixed (C bug), as in the RTKCONV App
         if code == CODE_L1L:
             return -1 if nex < 1 else NFREQ
         if code == CODE_L2S:
             return -1 if nex < 2 else NFREQ + 1
-        if code == CODE_L2P:
+        if code == CODE_L2L:
             return -1 if nex < 3 else NFREQ + 2
     elif sys == SYS_GLO:
         if "-RL2C" in opt and idx == 1:

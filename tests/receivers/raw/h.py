@@ -61,6 +61,12 @@ while True:
     elif ret == 3:
         m = raw.sbsmsg
         print("SBS %d %d %d " % (m.week, m.tow, m.prn) + ' '.join(str(x) for x in m.msg[:29]))
+        if fmt == STRFMT_SEPT:
+            q = raw.nav.sbssat; s = "SAT %d %d" % (q.iodp, q.nsat)
+            for i in range(min(q.nsat, MAXSAT)):
+                c = q.sat[i].fcorr
+                if c.t0.time: s += " %d:%d/%s/%s/%s/%d/%d" % (i, q.sat[i].sat, g9(c.prc), g9(c.rrc), g9(c.dt), c.iodf, c.udre)
+            print(s)
     elif ret == 5:
         print("STA %.6f %.6f %.6f %s %s %s %d" % (raw.sta.pos[0], raw.sta.pos[1], raw.sta.pos[2], raw.sta.rectype, raw.sta.antdes, raw.sta.recsno, raw.sta.deltype))
 print("END %d" % n)

@@ -26,7 +26,7 @@ while True:
             for j in range(MAXCODE):
                 if s.cbias[j] != 0 or s.pbias[j] != 0: t += " c%d=%.9g/%s" % (j, s.cbias[j], g(s.pbias[j]))
             out.append(t)
-        if r.msgtype.startswith("RTCM 1264"):
+        if r.msgtype.startswith("RTCM 1264") or "subtype=201" in r.msgtype:
             v = r.nav.vtec; t = "V %s %s %d %d" % (g(v.udint), g(v.qi), v.iod, v.nlay)
             for i in range(4): t += " %d %d %s" % (v.nmax[i], v.mmax[i], g(v.hgt[i]))
             fc = [x for a in v.cosC for b_ in a for x in b_]; fs = [x for a in v.sinC for b_ in a for x in b_]

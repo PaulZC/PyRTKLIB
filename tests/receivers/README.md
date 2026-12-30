@@ -1,7 +1,8 @@
 # C-versus-Python comparison harnesses
 
 These are the harnesses used to check that each ported module gives the
-same output as the RTKLIB 2.5.1 C code. Each one is a small C program and a
+same output as the RTKLIB C code: version 2.5.1 with the later fixes listed in
+`PORTING.md`. Each one is a small C program and a
 Python script that print the same text for the same input, so a plain `cmp`
 or `diff` shows any difference. Linux (or WSL) with gcc is needed for the C
 side.
@@ -9,6 +10,7 @@ side.
 ## Build
 
 ```
+cd /path/to/RTKLIB-2.5.1 && patch -p1 < .../common/rtklib-2.5.1-fixes.patch
 RTKLIB=/path/to/RTKLIB-2.5.1 ./build.sh        # binaries go to $WORK (default /tmp/pyrtklib_fz)
 ```
 
@@ -47,14 +49,15 @@ command lists `ubxcmds.txt`, `stqcmds.txt` and `nvscmds.txt`.
 
 * `hr.c` / `hr.py`: RTCM 2 decoder, file and stream input. `fz_r2.py`
   writes randomised RTCM 2 streams (30-bit words with valid parity).
-* `h3.c` / `h3.py`: RTCM 3 SSR and VTEC messages. `fz_ssr.py` writes
+* `h3.c` / `h3.py`: RTCM 3 SSR and VTEC messages (1264 and 4076 subtype 201). `fz_ssr.py` writes
   randomised SSR streams (1057-1068, 1240-1270, 4076).
 
 ## Other library modules
 
 * `tle/`: `ht.c` / `ht.py TLE_FILE [SATNO_FILE]` print the parsed TLE data
   and `tle_pos` positions at six epochs. With the RTKLIB data files
-  `TLE_20201201txt.txt` and `TLE_GNSS_SATNO.txt` the 143,302 lines match.
+  `TLE_20201201txt.txt` and `TLE_GNSS_SATNO.txt` the 143,302 lines matched
+  in the 2.5.1 port. The sample files in `test/data/tle` match with the fixes.
 * `gis/`: `mk.py` writes shapefiles of every record type, `hg.c` / `hg.py`
   print what `gis_read` returns.
 * `datum/`: `hd.c` / `hd.py PARAM_FILE` print 3,000 Tokyo/JGD2000

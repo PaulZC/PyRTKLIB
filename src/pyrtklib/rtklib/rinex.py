@@ -1765,7 +1765,8 @@ def decode_geph(ver, sat, toc, data):
     geph.age = int(data[14])
     if ver >= 3.05:
         geph.flags = int(data[15])
-        geph.dtaun = data[16]
+        # L1/L2 group delay difference, .999999999999E+09 if not known
+        geph.dtaun = data[16] if abs(data[16]) < 0.999E9 else 0.0
         geph.sva = int(data[17])
         geph.svh |= int(data[18]) << 1
     if geph.frq > 128:
@@ -1794,7 +1795,37 @@ def decode_seph(ver, sat, toc, data):  # pylint: disable=unused-argument
     return seph
 
 
-def readrnxnavb(fp, opt: str, ver: float, sys: int) -> tuple:
+_ION_REC = {("G", "LNAV"): ("ion_gps", 8), ("J", "LNAV"): ("ion_qzs", 8),
+            ("I", "LNAV"): ("ion_irn", 8), ("C", "D1D2"): ("ion_cmp", 8),
+            ("E", "IFNV"): ("ion_gal", 3)}
+
+
+def readrnxion(fp, rec: str, nav):
+    """read RINEX 4 ionosphere parameters: the "> ION" record after its first
+    line, e.g. "> ION G12 LNAV\""""
+    name, n = _ION_REC.get((rec[6:7], rec[10:14]), (None, 0))
+    if name is None:
+        return
+    data = []
+    k = 1  # the epoch takes the first field of the first line
+    while len(data) < n:
+        buff = fp.fgets()
+        if buff is None:
+            return
+        for j in range(k, 4):
+            if len(data) < n:
+                data.append(str2num(buff, 4 + j * 19, 19))
+        k = 0
+    getattr(nav, name)[:n] = data
+
+
+def iseph3(rec: str) -> bool:
+    """test RINEX 4 ephemeris record with the layout of RINEX 3"""
+    return rec.startswith("> EPH ") and rec[10:].startswith(
+        ("LNAV", "FDMA", "INAV", "FNAV", "D1", "D2", "SBAS"))
+
+
+def readrnxnavb(fp, opt: str, ver: float, sys: int, nav) -> tuple:
     """read one navigation record. return (stat, type, eph) stat: 1 ok,
     0 error/skip, -1 eof; type 0:eph,1:geph,2:seph"""
     data = [0.0] * 64
@@ -1804,12 +1835,22 @@ def readrnxnavb(fp, opt: str, ver: float, sys: int) -> tuple:
     toc = gtime_t()
     mask = set_sysmask(opt)
     nglo = 19 if ver >= 3.05 else 15
+    skip = False
     while True:
         buff = fp.fgets()
         if buff is None:
             break
         raw = fp.raw
         if i == 0:
+            # record type (ver.4), skip records other than ephemeris
+            if ver >= 4.0:
+                if buff.startswith(">"):
+                    skip = not iseph3(buff)
+                    if buff.startswith("> ION "):
+                        readrnxion(fp, buff, nav)
+                    continue
+                if skip:
+                    continue
             if ver >= 3.0 or sys in (SYS_GAL, SYS_QZS):
                 sid = raw[:3].split("\0")[0]
                 sat = satid2no(sid)
@@ -1891,7 +1932,7 @@ def readrnxnav(fp, opt, ver, sys, nav) -> int:
     del nav.geph[nav.ng:]
     del nav.seph[nav.ns:]
     while True:
-        stat, typ, e = readrnxnavb(fp, opt, ver, sys)
+        stat, typ, e = readrnxnavb(fp, opt, ver, sys, nav)
         if stat < 0:
             break
         if stat:
@@ -2169,10 +2210,11 @@ def input_rnxctr(rnx, fp=None) -> int:
         rnx.time = rnx.obs.data[0].time
         rnx.obs.n = n
         return 1
-    sys = {"N": SYS_NONE, "G": SYS_GLO, "H": SYS_SBS, "L": SYS_GAL, "J": SYS_QZS}.get(rnx.type)
+    # RINEX 2 needs the header system for "N"
+    sys = {"N": rnx.sys, "G": SYS_GLO, "H": SYS_SBS, "L": SYS_GAL, "J": SYS_QZS}.get(rnx.type)
     if sys is None:
         return 0
-    stat, typ, e = readrnxnavb(fp, rnx.opt, rnx.ver, sys)
+    stat, typ, e = readrnxnavb(fp, rnx.opt, rnx.ver, sys, rnx.nav)
     if stat <= 0:
         return -2 if stat < 0 else 0
     if typ == 1:

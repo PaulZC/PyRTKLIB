@@ -235,8 +235,8 @@ def sat_yaw(time, sat, type_, opt, rs):
     if not normv3(rs[0:3], es) or not normv3(rsun, esun) or not normv3(n, en) or \
             not normv3(p, ep):
         return 0, None, None
-    beta = PI / 2.0 - math.acos(dot3(esun, en))
-    E = math.acos(dot3(es, ep))
+    beta = PI / 2.0 - math.acos(min(max(dot3(esun, en), -1.0), 1.0))
+    E = math.acos(min(max(dot3(es, ep), -1.0), 1.0))
     mu = PI / 2.0 + (-E if dot3(es, esun) <= 0 else E)
     if mu < -PI / 2.0:
         mu += 2.0 * PI
@@ -534,7 +534,6 @@ def udtrop_ppp(rtk):
 
 
 def udiono_ppp(rtk, obs, n, nav):
-    from pyrtklib.rtklib.ionex import ionvtec  # pylint: disable=import-outside-toplevel
     opt = rtk.opt
     var = VAR_IONO
     gap_resion = GAP_RESION
@@ -546,14 +545,10 @@ def udiono_ppp(rtk, obs, n, nav):
         j = II(i + 1, opt)
         if rtk.x[j] != 0.0 and rtk.ssat[i].outc[0] > gap_resion:
             rtk.x[j] = 0.0
-    if rtk.vtec_used == 0 and nav.vtec.nlay > 0:
-        for i in range(MAXSAT):
-            rtk.x[II(i + 1, opt)] = 0.0
-        rtk.vtec_used = 1
     for i in range(n):
         sat = obs[i].sat
         j = II(sat, opt)
-        if rtk.x[j] == 0.0 and rtk.ssat[i].outc[0] <= gap_resion:
+        if rtk.x[j] == 0.0:
             pos = ecef2pos(rtk.sol.rr)
             azel = rtk.ssat[sat - 1].azel
             f2 = seliflc(opt.nf, satsys(sat)[0])
@@ -563,28 +558,21 @@ def udiono_ppp(rtk, obs, n, nav):
             freq2 = sat2freq(sat, obs[i].code[f2], nav)
             if freq1 == 0.0:
                 continue
-            if nav.vtec.nlay > 0:
-                ionv, varv = [0.0], [var]
-                ionvtec(obs[i].time, nav, pos, azel, freq1, ionv, varv)
-                ion, var = ionv[0], varv[0]
-                if var == 0.0:
-                    continue
+            if obs[i].P[0] == 0.0 or obs[i].P[f2] == 0.0 or freq2 == 0.0 or \
+                    testsnr(0, f2, azel[1], obs[i].SNR[f2], opt.snrmask):
+                continue
+            sys = satsys(sat)[0]
+            P0_corr = obs[i].P[0]
+            Pf_corr = obs[i].P[f2]
+            if opt.sateph in (EPHOPT_SSRAPC, EPHOPT_SSRCOM):
+                P0_corr -= _ssr_cbias(nav, obs[i].sat, obs[i].code[0])
+                Pf_corr -= _ssr_cbias(nav, obs[i].sat, obs[i].code[f2])
             else:
-                if obs[i].P[0] == 0.0 or obs[i].P[f2] == 0.0 or freq2 == 0.0 or \
-                        testsnr(0, f2, azel[1], obs[i].SNR[f2], opt.snrmask):
-                    continue
-                sys = satsys(sat)[0]
-                P0_corr = obs[i].P[0]
-                Pf_corr = obs[i].P[f2]
-                if opt.sateph in (EPHOPT_SSRAPC, EPHOPT_SSRCOM):
-                    P0_corr -= _ssr_cbias(nav, obs[0].sat, obs[i].code[0])
-                    Pf_corr -= _ssr_cbias(nav, obs[0].sat, obs[i].code[f2])
-                else:
-                    P0_corr -= code2bias(nav, sys, sat, obs[i].code[0], 1)
-                    Pf_corr -= code2bias(nav, sys, sat, obs[i].code[f2], 1)
-                ion = (P0_corr - Pf_corr) / (SQR(FREQL1 / freq1) - SQR(FREQL1 / freq2))
-                trace(3, "P1=%.3f P2=%.3f frq1=%.1f frq2=%.1f\n" % (obs[i].P[0], obs[i].P[f2], freq1, freq2))
-                var = VAR_IONO
+                P0_corr -= code2bias(nav, sys, sat, obs[i].code[0], 1)
+                Pf_corr -= code2bias(nav, sys, sat, obs[i].code[f2], 1)
+            ion = (P0_corr - Pf_corr) / (SQR(FREQL1 / freq1) - SQR(FREQL1 / freq2))
+            trace(3, "P1=%.3f P2=%.3f frq1=%.1f frq2=%.1f\n" % (obs[i].P[0], obs[i].P[f2], freq1, freq2))
+            var = VAR_IONO
             ion /= ionmapf(pos, azel)
             initx(rtk, ion, var, j)
             trace(3, "ion init: sat=%d ion=%.4f var=%.1f\n" % (sat, ion, var))

@@ -1418,6 +1418,12 @@ def relpos(rtk, obs, nu: int, nr: int, nav) -> int:
                         rtk.sol.ns += 1
             if rtk.sol.ns < 4:
                 stat = SOLQ_DGPS
+                # count satellites in accepted L1 code DDs, not AR phase flags
+                valid = set()
+                for i in range(nv):
+                    if (vflg[i] & 0xFF) == 0x10:  # type 1: code, frequency index 0
+                        valid.update(((vflg[i] >> 16) & 0xFF, (vflg[i] >> 8) & 0xFF))
+                rtk.sol.ns = len(valid)
         else:
             stat = SOLQ_NONE
     if stat == SOLQ_FLOAT:
@@ -1449,7 +1455,7 @@ def relpos(rtk, obs, nu: int, nr: int, nav) -> int:
             rtk.sol.qv[3] = f32(rtk.Pa[4 + 3 * na])
             rtk.sol.qv[4] = f32(rtk.Pa[5 + 4 * na])
             rtk.sol.qv[5] = f32(rtk.Pa[5 + 3 * na])
-    else:
+    elif stat != SOLQ_NONE:  # float or DGPS solution
         for i in range(3):
             rtk.sol.rr[i] = float(rtk.x[i])
             rtk.sol.qr[i] = f32(rtk.P[i + i * nx])
@@ -1463,6 +1469,7 @@ def relpos(rtk, obs, nu: int, nr: int, nav) -> int:
             rtk.sol.qv[3] = f32(rtk.P[4 + 3 * nx])
             rtk.sol.qv[4] = f32(rtk.P[5 + 4 * nx])
             rtk.sol.qv[5] = f32(rtk.P[5 + 3 * nx])
+    if stat != SOLQ_FIX:
         rtk.nfix = 0
     for i in range(n):
         for j in range(nf):

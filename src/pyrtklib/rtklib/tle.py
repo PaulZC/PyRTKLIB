@@ -158,7 +158,7 @@ def SGP4_STR3(tsince: float, data, rs):
     c1 = bstar * c2
     sinio = sin(xincl)
     a3ovk2 = -XJ3 / CK2 * _pow(AE, 3.0)
-    c3 = _div(coef * tsi * a3ovk2 * xnodp * AE * sinio, eo)
+    c3 = coef * tsi * a3ovk2 * xnodp * AE * sinio / eo if eo > 1E-4 else 0.0
     x1mth2 = 1.0 - theta2
     c4 = 2.0 * xnodp * coef1 * aodp * betao2 * (
         eta * (2.0 + 0.5 * etasq) + eo * (0.5 + 2.0 * etasq) - _div(2.0 * CK2 * tsi, aodp * psisq) *
@@ -178,7 +178,7 @@ def SGP4_STR3(tsince: float, data, rs):
     xnodot = xhdot1 + (0.5 * temp2 * (4.0 - 19.0 * theta2) + 2.0 * temp3 *
                        (3.0 - 7.0 * theta2)) * cosio
     omgcof = bstar * c3 * cos(omegao)
-    xmcof = _div(-TOTHRD * coef * bstar * AE, eeta)
+    xmcof = _div(-TOTHRD * coef * bstar * AE, eeta) if eo > 1E-4 else 0.0
     xnodcf = 3.5 * betao2 * xhdot1 * c1
     t2cof = 1.5 * c1
     xlcof = _div(0.125 * a3ovk2 * sinio * (3.0 + 5.0 * cosio), 1.0 + cosio)
@@ -207,7 +207,7 @@ def SGP4_STR3(tsince: float, data, rs):
     tempa = 1.0 - c1 * tsince
     tempe = bstar * c4 * tsince
     templ = t2cof * tsq
-    if isimp == 1:  # (sic) as in C: the full terms are applied for isimp==1
+    if isimp != 1:
         delomg = omgcof * tsince
         delm = xmcof * (_pow(1.0 + eta * cos(xmdf), 3.0) - delmo)
         temp = delomg + delm

@@ -368,6 +368,8 @@ def fillsoltm(solold, solnew, tm):
 def corr_phase_bias_ssr(obs, n, nav):
     for i in range(n):
         for j in range(NFREQ):
+            if obs[i].L[j] == 0.0:
+                continue
             code = obs[i].code[j]
             freq = sat2freq(obs[i].sat, code, nav)
             if freq == 0.0:

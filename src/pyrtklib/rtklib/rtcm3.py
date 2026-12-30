@@ -1839,22 +1839,33 @@ def decode_ssr7(rtcm, sys, subtype):
     return 20
 
 
-def _vtec_set(v, arr: int, j: int, l: int, k: int, val: float):
-    """cosC/sinC[j][l][k]=val with the C memory layout: degree/order 16
-    (index 16) spills into the next row/layer and from cosC into sinC; what
-    would land beyond sinC is dropped"""
-    flat = arr * 1024 + j * 256 + l * 16 + k
-    if flat >= 2048:
-        return
-    a = v.cosC if flat < 1024 else v.sinC
-    flat %= 1024
-    a[flat // 256][(flat // 16) % 16][flat % 16] = val
-
-
 def decode_ssr8(rtcm, subtype):
     """decode SSR 8: VTEC ionosphere"""
     b = rtcm.buff
-    type_ = getbitu(b, 24, 12)
+    # validate the whole message before changing the decoder time or model
+    nbit = rtcm.len * 8
+    i = 24 + 12 + (11 if subtype else 0)
+    if i + 60 > nbit or getbitu(b, i, 20) >= 604800:
+        return -1
+    nlay = getbitu(b, i + 58, 2) + 1
+    i += 60
+    for _ in range(nlay):
+        if i + 16 > nbit:
+            return -1
+        nmax = getbitu(b, i + 8, 4) + 1
+        mmax = getbitu(b, i + 12, 4) + 1
+        i += 16
+        if mmax > nmax:
+            return -1
+        # total cosine and sine coefficients for orders 0..mmax
+        ncoef = (2 * mmax + 1) * (nmax + 1) - mmax * (mmax + 1)
+        if i + 16 * ncoef > nbit:
+            return -1
+        # IGS SSR v1.00 IDF039/IDF040: -163.84 TECU is unavailable/out of range
+        for _ in range(ncoef):
+            if getbits(b, i, 16) == -32768:
+                return -1
+            i += 16
     i = decode_ssr_epoch(rtcm, SYS_GPS, subtype)
     udi = getbitu(b, i, 4); i += 4
     udint = ssrudint[udi]
@@ -1866,28 +1877,23 @@ def decode_ssr8(rtcm, subtype):
     if rtcm.outtype:
         _addmsg(rtcm, " %s nsat=   iod=%2d udi=%2d sync=%d"
                 % (time2str(rtcm.time, 2), iod, udi, sync))
-    if nlay > 4:
-        trace(2, "rtcm3 %d too many layers: nlay=%d\n" % (type_, nlay))
-        return -1
     v = rtcm.nav.vtec
-    j = 0
-    while j < nlay and i + 16 <= rtcm.len * 8:
+    # clear once so decoding a later layer retains earlier coefficients
+    v.cosC = [[[0.0] * 17 for _ in range(17)] for _ in range(4)]
+    v.sinC = [[[0.0] * 17 for _ in range(17)] for _ in range(4)]
+    for j in range(nlay):
         hgt = getbitu(b, i, 8) * 10; i += 8  # height (km)
         nmax = getbitu(b, i, 4) + 1; i += 4  # degree
         mmax = getbitu(b, i, 4) + 1; i += 4  # order
         v.hgt[j] = float(hgt)
         v.nmax[j] = nmax
         v.mmax[j] = mmax
-        # clear previous coefficients
-        v.cosC = [[[0.0] * 16 for _ in range(16)] for _ in range(4)]
-        v.sinC = [[[0.0] * 16 for _ in range(16)] for _ in range(4)]
         for k in range(mmax + 1):
             for l in range(k, nmax + 1):
-                _vtec_set(v, 0, j, l, k, getbits(b, i, 16) / 200.0); i += 16
+                v.cosC[j][l][k] = getbits(b, i, 16) / 200.0; i += 16
         for k in range(1, mmax + 1):
             for l in range(k, nmax + 1):
-                _vtec_set(v, 1, j, l, k, getbits(b, i, 16) / 200.0); i += 16
-        j += 1
+                v.sinC[j][l][k] = getbits(b, i, 16) / 200.0; i += 16
     v.udint = udint
     v.iod = iod
     v.nlay = nlay
@@ -1916,6 +1922,8 @@ def decode_type4076(rtcm) -> int:
     sys = _IGS_SYS.get(subtype - k) if k else None
     if sys is not None and k in _IGS_SUB:
         return _SSR_DEC[_IGS_SUB[k]](rtcm, sys, subtype)
+    if subtype == 201:
+        return decode_ssr8(rtcm, subtype) if ver == 1 else -1
     trace(2, "rtcm3 4076: unsupported message subtype=%d\n" % subtype)
     return 0
 
