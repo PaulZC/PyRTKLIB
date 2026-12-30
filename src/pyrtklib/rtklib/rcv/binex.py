@@ -346,10 +346,12 @@ def decode_bnx_01_03(raw, b, p, len_) -> int:
 
 def _gal_common(raw, eph, prn, tow, sqrtA, ura, toc_s, name) -> int:
     eph_sel = 3
+    # eph_sel bit 0 = I/NAV, bit 1 = F/NAV. The C code has the two options
+    # swapped; fixed here, as in the RTKCONV App.
     if "-GALFNAV" in raw.opt:
-        eph_sel = 1
-    if "-GALINAV" in raw.opt:
         eph_sel = 2
+    if "-GALINAV" in raw.opt:
+        eph_sel = 1
     sat = satno(SYS_GAL, prn)
     if not sat:
         trace(2, "BINEX %s: satellite error prn=%d\n" % (name, prn))
