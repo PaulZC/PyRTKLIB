@@ -8,7 +8,8 @@ Messages: F5 raw data, F7 ephemerides, E5 bit information (SBAS), 4A GPS
 ionosphere, 4B time scales.  gen_nvs() builds CFG-PVTRATE, CFG-RAWRATE,
 CFG-SMOOTH and CFG-BINR command messages.
 
-Options (raw.opt): -EPHALL (-TADJ is parsed as in the C code, i.e. never)
+Options (raw.opt): -EPHALL -TADJ=tint (adjust time tags to multiples of tint
+seconds; the C code never applies it because of a typing error)
 
 Copyright (C) 2012-2016 M.BAVARO, 2014-2020 T.Takasu (BSD-2-Clause).
 Python port for PyRTKLIB.
@@ -19,7 +20,7 @@ Python port for PyRTKLIB.
 
 import math
 
-from pyrtklib.rtklib.rcv import fgetc
+from pyrtklib.rtklib.rcv import fgetc, scan_float
 from pyrtklib.rtklib.rcv._common import I1, I2, I4, R4, R8, U1, U2, U4, cdiv
 from pyrtklib.rtklib.rtkcmn import (
     _cint, adjgpsweek, epoch2time, f32, gpst2time, satno, time2epoch, time2gpst,
@@ -63,7 +64,10 @@ def decode_xf5raw(raw) -> int:
     toff = 0.0
     n = 0
     trace(4, "decode_xf5raw: len=%d\n" % raw.len)
-    # (sic) "-tadj" is searched but "-TADJ=" is parsed: tadj stays 0
+    # time tag adjustment option (-TADJ=tint). The C code searches "-tadj" but
+    # parses "-TADJ=", so the option never works there; fixed here, as in the
+    # RTKCONV App engine.
+    tadj = scan_float(raw.opt, "-TADJ=", 0.0)
     dTowUTC = R8(b, p)
     week = U2(b, p + 8)
     gpsutcTimescale = R8(b, p + 10)
