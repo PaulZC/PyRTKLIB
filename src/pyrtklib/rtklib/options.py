@@ -14,13 +14,23 @@ import re
 import sys
 
 from pyrtklib.rtklib.rtklib_h import (
-    MAXSAT, NFREQ, D2R, R2D, POSOPT_POS_LLH, POSOPT_POS_XYZ,
-    prcopt_t, solopt_t, filopt_t,
+    MAXSAT,
+    NFREQ,
+    D2R,
+    R2D,
+    POSOPT_POS_LLH,
+    POSOPT_POS_XYZ,
+    prcopt_t,
+    solopt_t,
+    filopt_t,
 )
 from pyrtklib.rtklib.rtkcmn import trace, pos2ecef, ecef2pos, satid2no, satno2id
 
 SWTOPT = "0:off,1:on"
-MODOPT = "0:single,1:dgps,2:kinematic,3:static,4:static-start,5:movingbase,6:fixed,7:ppp-kine,8:ppp-static,9:ppp-fixed"
+MODOPT = (
+    "0:single,1:dgps,2:kinematic,3:static,4:static-start,5:movingbase,6:fixed,"
+    "7:ppp-kine,8:ppp-static,9:ppp-fixed"
+)
 FRQOPT = "1:l1,2:l1+l2,3:l1+l2+l5,4:l1+l2+l5+l6"
 TYPOPT = "0:forward,1:backward,2:combined,3:combined-nophasereset"
 IONOPT = "0:off,1:brdc,2:sbas,3:dual-freq,4:est-stec,5:ionex-tec,6:qzs-brdc"
@@ -62,27 +72,47 @@ _S = _Sys()
 
 
 class opt_t:
-    """option record: name, format (0:int,1:dbl,2:str,3:enum), var, comment"""
+    """
+    System option table record.
+
+    :param str name: option name
+    :param int format_: option format (0: int, 1: float, 2: string, 3: enum)
+    :param str path: name of the attribute with the value, with an index if needed
+    :param str comment: comment
+    :param root: object that holds the option value
+    """
 
     def __init__(self, name, format_, path, comment, root=None):
         self.name = name
         self.format = format_
-        self.path = path          # e.g. 'prcopt.thresar[0]' relative to root
+        self.path = path  # e.g. 'prcopt.thresar[0]' relative to root
         self.comment = comment
-        self.root = root          # None: system options buffer
+        self.root = root  # None: system options buffer
 
     def _resolve(self):
         obj = self.root if self.root is not None else _S
-        parts = re.findall(r'(\w+)|\[(\d+)\]', self.path)
+        parts = re.findall(r"(\w+)|\[(\d+)\]", self.path)
         for attr, idx in parts[:-1]:
             obj = getattr(obj, attr) if attr else obj[int(idx)]
         return obj, parts[-1]
 
     def get(self):
+        """
+        Read the option value.
+
+        :return: option value
+        :rtype: int, float or str
+        """
         obj, (attr, idx) = self._resolve()
         return getattr(obj, attr) if attr else obj[int(idx)]
 
     def set(self, v):
+        """
+        Set the option value.
+
+        :param v: option value
+        :type v: float or str
+        """
         obj, (attr, idx) = self._resolve()
         if attr:
             setattr(obj, attr, v)
@@ -118,7 +148,6 @@ sysopts = [
     _o("pos1-posopt6", 3, "prcopt.posopt[5]", SWTOPT),
     _o("pos1-exclsats", 2, "exsats", "prn ..."),
     _o("pos1-navsys", 0, "prcopt.navsys", NAVOPT),
-
     _o("pos2-armode", 3, "prcopt.modear", ARMOPT),
     _o("pos2-gloarmode", 3, "prcopt.glomodear", GAROPT),
     _o("pos2-bdsarmode", 3, "prcopt.bdsmodear", SWTOPT),
@@ -151,7 +180,6 @@ sysopts = [
     _o("pos2-niter", 0, "prcopt.niter", ""),
     _o("pos2-baselen", 1, "prcopt.baseline[0]", "m"),
     _o("pos2-basesig", 1, "prcopt.baseline[1]", "m"),
-
     _o("out-solformat", 3, "solopt.posf", SOLOPT),
     _o("out-outhead", 3, "solopt.outhead", SWTOPT),
     _o("out-outopt", 3, "solopt.outopt", SWTOPT),
@@ -190,7 +218,6 @@ sysopts = [
     _o("stats-prntrop", 1, "prcopt.prn[2]", "m"),
     _o("stats-prnpos", 1, "prcopt.prn[5]", "m"),
     _o("stats-clkstab", 1, "prcopt.sclkstab", "s/s"),
-
     _o("ant1-postype", 3, "prcopt.rovpos", POSOPT),
     _o("ant1-pos1", 1, "antpos[0][0]", "deg|m"),
     _o("ant1-pos2", 1, "antpos[0][1]", "deg|m"),
@@ -199,7 +226,6 @@ sysopts = [
     _o("ant1-antdele", 1, "prcopt.antdel[0][0]", "m"),
     _o("ant1-antdeln", 1, "prcopt.antdel[0][1]", "m"),
     _o("ant1-antdelu", 1, "prcopt.antdel[0][2]", "m"),
-
     _o("ant2-postype", 3, "prcopt.refpos", POSOPT),
     _o("ant2-pos1", 1, "antpos[1][0]", "deg|m"),
     _o("ant2-pos2", 1, "antpos[1][1]", "deg|m"),
@@ -210,13 +236,11 @@ sysopts = [
     _o("ant2-antdelu", 1, "prcopt.antdel[1][2]", "m"),
     _o("ant2-maxaveep", 0, "prcopt.maxaveep", ""),
     _o("ant2-initrst", 3, "prcopt.initrst", SWTOPT),
-
     _o("misc-timeinterp", 3, "prcopt.intpref", SWTOPT),
     _o("misc-sbasatsel", 0, "prcopt.sbassatsel", "0:all"),
     _o("misc-rnxopt1", 2, "prcopt.rnxopt[0]", ""),
     _o("misc-rnxopt2", 2, "prcopt.rnxopt[1]", ""),
     _o("misc-pppopt", 2, "prcopt.pppopt", ""),
-
     _o("file-satantfile", 2, "filopt.satantp", ""),
     _o("file-rcvantfile", 2, "filopt.rcvantp", ""),
     _o("file-staposfile", 2, "filopt.stapos", ""),
@@ -231,8 +255,8 @@ sysopts = [
     _o("file-tracefile", 2, "filopt.trace", ""),
 ]
 
-_INT_RE = re.compile(r'\s*([+-]?\d+)')
-_FLT_RE = re.compile(r'\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)')
+_INT_RE = re.compile(r"\s*([+-]?\d+)")
+_FLT_RE = re.compile(r"\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)")
 
 
 def _atoi(s):
@@ -246,32 +270,53 @@ def _atof(s):
 
 
 def chop(s):
-    """discard comment and trailing non-graphic characters"""
-    p = s.find('#')
+    """
+    Remove the comment and the trailing non-graphic characters.
+
+    :param str s: text line
+    :return: shortened text
+    :rtype: str
+    """
+    p = s.find("#")
     if p >= 0:
         s = s[:p]
     i = len(s)
-    while i > 0 and not ('!' <= s[i - 1] <= '~'):
+    while i > 0 and not "!" <= s[i - 1] <= "~":
         i -= 1
     return s[:i]
 
 
 def enum2str(comment, val):
+    """
+    Enum to string.
+
+    :param str comment: enum list "0:name,1:name,..."
+    :param int val: option value
+    :return: name of the value in the enum list, or the number
+    :rtype: str
+    """
     key = "%d:" % val
     p = comment.find(key)
     if p < 0:
         return "%d" % val
     n = len(key)
-    q = comment.find(',', p + n)
+    q = comment.find(",", p + n)
     if q < 0:
-        q = comment.find(')', p + n)
+        q = comment.find(")", p + n)
     if q < 0:
-        return comment[p + n:]
-    return comment[p + n:q]
+        return comment[p + n :]
+    return comment[p + n : q]
 
 
 def str2enum(s, comment):
-    """returns int value or None"""
+    """
+    Convert an enum name to its value.
+
+    :param str s: enum name
+    :param str comment: enum list "0:name,1:name,..."
+    :return: value, or None if the name is not in the list
+    :rtype: int or None
+    """
     p = 0
     while True:
         p = comment.find(s, p)
@@ -282,11 +327,11 @@ def str2enum(s, comment):
             p += 1
             continue
         i -= 1
-        if comment[i] != ':':
+        if comment[i] != ":":
             p += 1
             continue
         j = i
-        while j > 0 and '0' <= comment[j - 1] <= '9':
+        while j > 0 and "0" <= comment[j - 1] <= "9":
             j -= 1
         if j == i:
             p += 1
@@ -302,6 +347,14 @@ def str2enum(s, comment):
 
 
 def searchopt(name, opts):
+    """
+    Search option.
+
+    :param str name: option name
+    :param list opts: options table (terminated with table[i].name="")
+    :return: option record (None: not found)
+    :rtype: opt_t or None
+    """
     trace(3, "searchopt: name=%s\n" % name)
     for o in opts:
         if name in o.name:
@@ -310,6 +363,14 @@ def searchopt(name, opts):
 
 
 def str2opt(opt, s):
+    """
+    String to option value.
+
+    :param opt_t opt: option, output
+    :param str s: option value text
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     if opt.format == 0:
         opt.set(_atoi(s))
     elif opt.format == 1:
@@ -327,6 +388,13 @@ def str2opt(opt, s):
 
 
 def opt2str(opt):
+    """
+    Option value to string.
+
+    :param opt_t opt: option
+    :return: option value text
+    :rtype: str
+    """
     trace(3, "opt2str : name=%s\n" % opt.name)
     v = opt.get()
     if opt.format == 0:
@@ -341,6 +409,13 @@ def opt2str(opt):
 
 
 def opt2buf(opt):
+    """
+    Option to string.
+
+    :param opt_t opt: option
+    :return: option line
+    :rtype: str
+    """
     trace(3, "opt2buf : name=%s\n" % opt.name)
     p = "%-18s =" % opt.name
     p += opt2str(opt)
@@ -353,10 +428,17 @@ def opt2buf(opt):
 
 
 def loadopts(file, opts):
-    """load options from file (1:ok, 0:error)"""
+    """
+    Load options from a file.
+
+    :param str file: options file
+    :param list opts: options table (terminated with table[i].name=""), updated
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(3, "loadopts: file=%s\n" % file)
     try:
-        fp = open(file, 'r', encoding='latin-1')
+        fp = open(file, "r", encoding="latin-1")
     except OSError:
         trace(1, "loadopts: options file open error (%s)\n" % file)
         return 0
@@ -367,12 +449,12 @@ def loadopts(file, opts):
             buff = chop(buff)
             if not buff:
                 continue
-            p = buff.find('=')
+            p = buff.find("=")
             if p < 0:
                 sys.stderr.write("invalid option %s (%s:%d)\n" % (buff, file, n))
                 continue
             name = chop(buff[:p])
-            val = buff[p + 1:]
+            val = buff[p + 1 :]
             opt = searchopt(name, opts)
             if not opt:
                 continue
@@ -383,10 +465,19 @@ def loadopts(file, opts):
 
 
 def saveopts(file, mode, comment, opts):
-    """save options to file (mode 'w' or 'a')"""
+    """
+    Save options to a file.
+
+    :param str file: options file
+    :param str mode: write mode ("w": overwrite, "a": append)
+    :param str comment: header comment (None: no comment)
+    :param opt_t opts: options table (terminated with table[i].name="")
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(3, "saveopts: file=%s mode=%s\n" % (file, mode))
     try:
-        fp = open(file, mode, encoding='latin-1', newline='\n')
+        fp = open(file, mode, encoding="latin-1", newline="\n")
     except OSError:
         trace(1, "saveopts: options file open error (%s)\n" % file)
         return 0
@@ -399,6 +490,7 @@ def saveopts(file, mode, comment, opts):
 
 
 def buff2sysopts():
+    """System options buffer to options."""
     p = _S.prcopt
     p.elmin = _S.elmask * D2R
     p.elmaskar = _S.elmaskar * D2R
@@ -407,23 +499,25 @@ def buff2sysopts():
         ps = p.rovpos if i == 0 else p.refpos
         rr = p.ru if i == 0 else p.rb
         if ps == POSOPT_POS_LLH:
-            rr[0:3] = pos2ecef([_S.antpos[i][0] * D2R, _S.antpos[i][1] * D2R, _S.antpos[i][2]])
+            rr[0:3] = pos2ecef(
+                [_S.antpos[i][0] * D2R, _S.antpos[i][1] * D2R, _S.antpos[i][2]]
+            )
         elif ps == POSOPT_POS_XYZ:
             rr[0:3] = list(_S.antpos[i])
     p.exsats = [0] * MAXSAT
     if _S.exsats:
-        for tok in _S.exsats.split(' '):
+        for tok in _S.exsats.split(" "):
             if not tok:
                 continue
-            id_ = tok[1:] if tok[0] == '+' else tok
+            id_ = tok[1:] if tok[0] == "+" else tok
             sat = satid2no(id_)
             if not sat:
                 continue
-            p.exsats[sat - 1] = 2 if tok[0] == '+' else 1
+            p.exsats[sat - 1] = 2 if tok[0] == "+" else 1
     for i in range(NFREQ):
         p.snrmask.mask[i] = [0.0] * 9
         j = 0
-        for tok in _S.snrmask[i].split(','):
+        for tok in _S.snrmask[i].split(","):
             if j >= 9:
                 break
             if not tok:
@@ -431,11 +525,15 @@ def buff2sysopts():
             p.snrmask.mask[i][j] = _atof(tok)
             j += 1
     if p.nf > NFREQ:
-        sys.stderr.write("Number of frequencies %d limited to %d, rebuild with NFREQ=%d\n" % (p.nf, NFREQ, p.nf))
+        sys.stderr.write(
+            "Number of frequencies %d limited to %d, rebuild with NFREQ=%d\n"
+            % (p.nf, NFREQ, p.nf)
+        )
         p.nf = NFREQ
 
 
 def sysopts2buff():
+    """Options to system options buffer."""
     p = _S.prcopt
     _S.elmask = p.elmin * R2D
     _S.elmaskar = p.elmaskar * R2D
@@ -458,11 +556,14 @@ def sysopts2buff():
 
 
 def resetsysopts():
+    """Reset system options to default."""
     trace(3, "resetsysopts:\n")
     _S.prcopt = prcopt_t()
     _S.solopt = solopt_t()
     f = _S.filopt
-    f.satantp = f.rcvantp = f.stapos = f.geoid = f.dcb = f.blq = f.solstat = f.trace = ""
+    f.satantp = f.rcvantp = f.stapos = f.geoid = f.dcb = f.blq = f.solstat = f.trace = (
+        ""
+    )
     _S.elmask = 15.0
     _S.elmaskar = 0.0
     _S.elmaskhold = 0.0
@@ -471,7 +572,18 @@ def resetsysopts():
 
 
 def getsysopts(popt=None, sopt=None, fopt=None):
-    """returns (prcopt, solopt, filopt) copies; also fills given objects"""
+    """
+    Copy the system options to processing, solution and file options.
+
+    :param popt: processing options (None: no output)
+    :type popt: prcopt_t or None
+    :param sopt: solution options (None: no output)
+    :type sopt: solopt_t or None
+    :param fopt: file options (None: no output)
+    :type fopt: filopt_t or None
+    :return: (processing options, solution options, file options)
+    :rtype: tuple
+    """
     trace(3, "getsysopts:\n")
     buff2sysopts()
     p, s, f = _S.prcopt.copy(), _S.solopt.copy(), _S.filopt.copy()
@@ -485,6 +597,16 @@ def getsysopts(popt=None, sopt=None, fopt=None):
 
 
 def setsysopts(prcopt=None, solopt=None, filopt=None):
+    """
+    Set system options.
+
+    :param prcopt: processing options (None: default)
+    :type prcopt: prcopt_t or None
+    :param solopt: solution options (None: default)
+    :type solopt: solopt_t or None
+    :param filopt: file options (None: default)
+    :type filopt: filopt_t or None
+    """
     trace(3, "setsysopts:\n")
     resetsysopts()
     if prcopt is not None:

@@ -79,6 +79,23 @@ release on purpose. For C comparisons, first apply
 | NTRIP caster: a client that sends no request is disconnected after 10 seconds | [#953](https://github.com/rtklibexplorer/RTKLIB/pull/953) | @ThomasWagnerJKU |
 | `convbin -v`: versions such as 4.02 are no longer rounded down to 4.01 | [#896](https://github.com/rtklibexplorer/RTKLIB/pull/896) | @ourairquality |
 
+## Differences from C for security
+
+Program output is not affected by these.
+
+* External programs (`wget`, `gzip`, `crx2rnx`) are started without a command
+  shell. In C, shell characters in a URL or in a file name can run other
+  commands.
+* `download.py` ignores names in an FTP file list that contain a folder, so a
+  server cannot direct a file to another folder. The FTPS client that is used
+  when `wget` is missing checks the server certificate.
+* A tar archive is refused if it would write outside the output folder.
+* Passwords are not written to the trace file.
+
+As in C, the remote console of `rtkrcv` (`-p port`) is unencrypted, listens on
+all network interfaces and has the default password `admin`. Set another one
+with `-w`.
+
 ## Applications
 
 | C application | Python | Checked against C |

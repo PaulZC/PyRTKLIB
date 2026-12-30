@@ -15,9 +15,22 @@ from tkinter import EW, NSEW, Button, E, Frame, Label, TclError, Toplevel, W
 from PIL import Image, ImageTk
 
 from pyrtklib.ui.globals import (
-    APPNAME, CLICK_CURSOR, ERRCOL, ICON_BLANK, ICON_CANCEL, ICON_CONFIRMED,
-    ICON_EXIT, ICON_INFO, ICON_LOAD, ICON_PENDING, ICON_PLAY, ICON_SAVE,
-    ICON_SETTINGS, ICON_STOP, ICON_WARNING, INFOCOL,
+    APPNAME,
+    CLICK_CURSOR,
+    ERRCOL,
+    ICON_BLANK,
+    ICON_CANCEL,
+    ICON_CONFIRMED,
+    ICON_EXIT,
+    ICON_INFO,
+    ICON_LOAD,
+    ICON_PENDING,
+    ICON_PLAY,
+    ICON_SAVE,
+    ICON_SETTINGS,
+    ICON_STOP,
+    ICON_WARNING,
+    INFOCOL,
 )
 
 
@@ -36,7 +49,7 @@ class ToplevelDialog(Toplevel):
         self._dlgname = dlgname
         self.logger = getLogger(f"{APPNAME}.{dlgname}")
         super().__init__(app, *args, **kwargs)
-        self.title(dlgname)  # pylint: disable=no-member
+        self.title(dlgname)
         self.resizable(resizable, resizable)
         self.protocol("WM_DELETE_WINDOW", self.on_exit)
 
@@ -74,12 +87,22 @@ class ToplevelDialog(Toplevel):
 
     @property
     def app(self):
-        """Reference to launcher application"""
+        """
+        Launcher application.
+
+        :return: launcher
+        :rtype: App
+        """
         return self.__app
 
     @property
     def container(self) -> Frame:
-        """Container frame for the tool's widgets"""
+        """
+        Container frame for the widgets of the tool.
+
+        :return: frame
+        :rtype: Frame
+        """
         return self._frm_container
 
     def _finalise(self):
@@ -102,7 +125,12 @@ class ToplevelDialog(Toplevel):
             pass
 
     def on_exit(self, *args, **kwargs):  # pylint: disable=unused-argument
-        """Handle exit button / window close."""
+        """
+        Handle the exit button and the closing of the window.
+
+        :param args: event arguments (unused)
+        :param kwargs: event keyword arguments (unused)
+        """
         try:
             self.__app.dialog_closed(self._dlgname)
         except AttributeError:

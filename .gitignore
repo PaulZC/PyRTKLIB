@@ -5,6 +5,10 @@ __pycache__/
 build/
 dist/
 
+# documentation made by Sphinx
+docs/_build/
+docs/api/
+
 # files converted from the example RTCM log
 examples/*.obs
 examples/*.nav

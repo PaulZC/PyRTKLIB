@@ -5,29 +5,26 @@ Python port of RTKLIB src/stream.c (rtklibexplorer 2.5.1).
 Copyright (C) 2008-2020 by T.TAKASU, All rights reserved. (BSD-2-Clause)
 See LICENSE.md.
 
-Stream types and path formats are those of the C library:
+Stream types and path formats are those of the C library::
 
-  STR_SERIAL   port[:brate[:bsize[:parity[:stopb[:fctr]]]]][#tcpport]
-               (needs the optional pyserial package)
-  STR_FILE     path[::T][::+start][::xspeed][::S=swap][::P={4|8}]
-  STR_TCPSVR   :port
-  STR_TCPCLI   addr:port
-  STR_NTRIPSVR [:passwd@]addr[:port]/mntpnt[:str]
-  STR_NTRIPCLI [user[:passwd]@]addr[:port]/mntpnt
-  STR_NTRIPCAS [user[:passwd]@][:port]/mntpnt[:srctbl]
-  STR_UDPSVR   :port
-  STR_UDPCLI   addr:port
-  STR_MEMBUF   [size]
-  STR_FTP/HTTP [user[:passwd]@]addr/path[::T=poff,tint,toff,tretry]
+    STR_SERIAL   port[:brate[:bsize[:parity[:stopb[:fctr]]]]][#tcpport]
+                 (needs the optional pyserial package)
+    STR_FILE     path[::T][::+start][::xspeed][::S=swap][::P={4|8}]
+    STR_TCPSVR   :port
+    STR_TCPCLI   addr:port
+    STR_NTRIPSVR [:passwd@]addr[:port]/mntpnt[:str]
+    STR_NTRIPCLI [user[:passwd]@]addr[:port]/mntpnt
+    STR_NTRIPCAS [user[:passwd]@][:port]/mntpnt[:srctbl]
+    STR_UDPSVR   :port
+    STR_UDPCLI   addr:port
+    STR_MEMBUF   [size]
+    STR_FTP/HTTP [user[:passwd]@]addr/path[::T=poff,tint,toff,tretry]
 
 Sockets are non-blocking and polled exactly as in C (select() with zero
 timeout), so stream servers and rtksvr can call strread()/strwrite() from
 their own cycle threads. The ftp/http stream downloads with urllib instead
 of calling wget.
 """
-
-# pylint: disable=too-many-lines,too-many-instance-attributes,too-many-return-statements
-# pylint: disable=too-many-branches,invalid-name
 
 import base64
 import errno
@@ -41,13 +38,42 @@ import threading
 import time as _time
 
 from pyrtklib.rtklib.rtklib_h import (
-    MAXSTRMSG, PATCH_LEVEL, STR_FILE, STR_FTP, STR_HTTP, STR_MEMBUF, STR_MODE_R,
-    STR_MODE_W, STR_NTRIPCAS, STR_NTRIPCLI, STR_NTRIPSVR, STR_SERIAL, STR_TCPCLI,
-    STR_TCPSVR, STR_UDPCLI, STR_UDPSVR, VER_RTKLIB, gtime_t,
+    MAXSTRMSG,
+    PATCH_LEVEL,
+    STR_FILE,
+    STR_FTP,
+    STR_HTTP,
+    STR_MEMBUF,
+    STR_MODE_R,
+    STR_MODE_W,
+    STR_NTRIPCAS,
+    STR_NTRIPCLI,
+    STR_NTRIPSVR,
+    STR_SERIAL,
+    STR_TCPCLI,
+    STR_TCPSVR,
+    STR_UDPCLI,
+    STR_UDPSVR,
+    VER_RTKLIB,
+    gtime_t,
 )
 from pyrtklib.rtklib.rtkcmn import (
-    createdir, gpst2time, gpst2utc, reppath, rtk_uncompress, tickget, time2gpst,
-    time2str, timeadd, timediff, timeget, timereset, timeset, trace, tracet, utc2gpst,
+    createdir,
+    gpst2time,
+    gpst2utc,
+    reppath,
+    rtk_uncompress,
+    tickget,
+    time2gpst,
+    time2str,
+    timeadd,
+    timediff,
+    timeget,
+    timereset,
+    timeset,
+    trace,
+    tracet,
+    utc2gpst,
 )
 
 TINTACT = 200
@@ -76,8 +102,9 @@ NTRIP_RSP_ERR_MNTP = b"ERROR - Bad Mountpoint\r\n"
 FTP_TIMEOUT = 30
 
 
-class _Opt:  # pylint: disable=too-few-public-methods
+class _Opt:
     """global options (C statics)"""
+
     toinact = 10000
     ticonnect = 10000
     tirate = 1000
@@ -97,7 +124,7 @@ def _tdiff(t1, t0):
     return d - 0x100000000 if d >= 0x80000000 else d
 
 
-class _Msg:  # pylint: disable=too-few-public-methods
+class _Msg:
     """mutable message buffer (char *msg)"""
 
     def __init__(self):
@@ -106,7 +133,7 @@ class _Msg:  # pylint: disable=too-few-public-methods
 
 # stream type ---------------------------------------------------------------
 class stream_t:
-    """stream type"""
+    """Stream type."""
 
     def __init__(self):
         self.type = 0
@@ -123,23 +150,47 @@ class stream_t:
 
 # serial --------------------------------------------------------------------
 class serial_t:
+    """Serial port control."""
+
     def __init__(self):
         self.dev = None
         self.error = 0
         self.tcpsvr = None
 
 
-_BRATES = (300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800,
-           921600)
+_BRATES = (
+    300,
+    600,
+    1200,
+    2400,
+    4800,
+    9600,
+    19200,
+    38400,
+    57600,
+    115200,
+    230400,
+    460800,
+    921600,
+)
 
 
 def openserial(path, mode, msg):
+    """
+    Open serial.
+
+    :param str path: path
+    :param int mode: mode
+    :param str msg: message text
+    :return: serial port, or None on error
+    :rtype: serial_t or None
+    """
     tracet(3, "openserial: path=%s mode=%d\n" % (path, mode))
     brate, bsize, parity, stopb, fctr, tcp_port = 115200, 8, "N", 1, "", 0
     p = path.find(":")
     if p >= 0:
         port = path[:p]
-        f = path[p + 1:].split("#")[0].split(":")
+        f = path[p + 1 :].split("#")[0].split(":")
         try:
             if len(f) > 0 and f[0]:
                 brate = int(f[0])
@@ -157,7 +208,7 @@ def openserial(path, mode, msg):
         port = path.split("#")[0]
     if "#" in path:
         try:
-            tcp_port = int(path[path.index("#") + 1:].split(":")[0])
+            tcp_port = int(path[path.index("#") + 1 :].split(":")[0])
         except ValueError:
             tcp_port = 0
     if brate not in _BRATES:
@@ -166,19 +217,29 @@ def openserial(path, mode, msg):
         return None
     parity = parity.upper()
     try:
-        import serial as pyserial  # pylint: disable=import-outside-toplevel
+        import serial as pyserial
     except ImportError:
         msg.s = "serial needs pyserial (pip install pyserial)"
         tracet(1, "openserial: %s\n" % msg.s)
         return None
-    dev = port if (sys.platform.startswith("win") or port.startswith("/")) else "/dev/" + port
+    dev = (
+        port
+        if (sys.platform.startswith("win") or port.startswith("/"))
+        else "/dev/" + port
+    )
     try:
         s = pyserial.Serial(
-            dev, brate, bytesize=pyserial.SEVENBITS if bsize == 7 else pyserial.EIGHTBITS,
+            dev,
+            brate,
+            bytesize=pyserial.SEVENBITS if bsize == 7 else pyserial.EIGHTBITS,
             parity={"O": pyserial.PARITY_ODD, "E": pyserial.PARITY_EVEN}.get(
-                parity, pyserial.PARITY_NONE),
+                parity, pyserial.PARITY_NONE
+            ),
             stopbits=pyserial.STOPBITS_TWO if stopb == 2 else pyserial.STOPBITS_ONE,
-            rtscts=fctr == "rts", timeout=0, write_timeout=0)
+            rtscts=fctr == "rts",
+            timeout=0,
+            write_timeout=0,
+        )
         s.reset_input_buffer()
         s.reset_output_buffer()
     except Exception as err:  # pylint: disable=broad-exception-caught
@@ -194,17 +255,31 @@ def openserial(path, mode, msg):
 
 
 def closeserial(serial):
+    """
+    Close serial.
+
+    :param serial_t serial: serial port
+    """
     if not serial:
         return
     try:
         serial.dev.close()
-    except Exception:  # pylint: disable=broad-exception-caught
-        pass
+    except Exception as err:  # pylint: disable=broad-exception-caught
+        tracet(2, "closeserial: close error %s\n" % err)
     if serial.tcpsvr:
         closetcpsvr(serial.tcpsvr)
 
 
 def readserial(serial, n, msg):  # pylint: disable=unused-argument
+    """
+    Read serial.
+
+    :param serial_t serial: serial port
+    :param int n: number of items
+    :param str msg: message text
+    :return: data read
+    :rtype: bytes
+    """
     if not serial:
         return b""
     try:
@@ -217,6 +292,15 @@ def readserial(serial, n, msg):  # pylint: disable=unused-argument
 
 
 def writeserial(serial, buff, msg):  # pylint: disable=unused-argument
+    """
+    Write serial.
+
+    :param serial_t serial: serial port
+    :param bytes buff: data buffer
+    :param str msg: message text
+    :return: number of bytes written
+    :rtype: int
+    """
     if not serial:
         return 0
     try:
@@ -228,10 +312,24 @@ def writeserial(serial, buff, msg):  # pylint: disable=unused-argument
 
 
 def stateserial(serial):
+    """
+    Get state serial.
+
+    :param serial_t serial: serial port
+    :return: state (-1: error, 0: close, 2: open)
+    :rtype: int
+    """
     return 0 if not serial else (-1 if serial.error else 2)
 
 
 def statexserial(serial, msg):
+    """
+    Get extended state serial.
+
+    :param serial_t serial: serial port
+    :param str msg: message text
+    :return: state (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    """
     state = 0 if not serial else (-1 if serial.error else 2)
     msg.s = "serial:\n  state   = %d\n" % state
     if not state:
@@ -242,6 +340,8 @@ def statexserial(serial, msg):
 
 # file ------------------------------------------------------------------------
 class file_t:
+    """File stream control."""
+
     def __init__(self):
         self.fp = self.fp_tag = self.fp_tmp = self.fp_tag_tmp = None
         self.path = ""
@@ -264,6 +364,15 @@ class file_t:
 
 
 def openfile_(file, time, msg):
+    """
+    Open file.
+
+    :param file_t file: file stream
+    :param gtime_t time: time
+    :param object msg: message text
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     tracet(3, "openfile_: path=%s time=%s\n" % (file.path, time2str(time, 0)))
     file.time = utc2gpst(timeget())
     file.tick = file.tick_f = tickget()
@@ -297,7 +406,9 @@ def openfile_(file, time, msg):
         if file.mode & STR_MODE_R:
             head = file.fp_tag.read(TIMETAGH_LEN + 4 + 8)
             if len(head) == TIMETAGH_LEN + 12:
-                file.tick_f = struct.unpack("<I", head[TIMETAGH_LEN - 4:TIMETAGH_LEN])[0]
+                file.tick_f = struct.unpack(
+                    "<I", head[TIMETAGH_LEN - 4 : TIMETAGH_LEN]
+                )[0]
                 tt, ts = struct.unpack("<Id", head[TIMETAGH_LEN:])
                 file.time = gtime_t(tt, ts)
                 file.wtime = file.time
@@ -306,7 +417,7 @@ def openfile_(file, time, msg):
             timeset(gpst2utc(file.time))
         else:
             tagh = ("TIMETAG RTKLIB %s" % VER_RTKLIB).encode()
-            tagh = tagh[:TIMETAGH_LEN - 4].ljust(TIMETAGH_LEN - 4, b"\0")
+            tagh = tagh[: TIMETAGH_LEN - 4].ljust(TIMETAGH_LEN - 4, b"\0")
             tagh += struct.pack("<I", file.tick_f & 0xFFFFFFFF)
             file.fp_tag.write(tagh)
             file.fp_tag.write(struct.pack("<I", file.time.time & 0xFFFFFFFF))
@@ -321,6 +432,11 @@ def openfile_(file, time, msg):
 
 
 def closefile_(file):
+    """
+    Close file.
+
+    :param file_t file: file stream
+    """
     tracet(3, "closefile_: path=%s\n" % file.path)
     for f in (file.fp, file.fp_tag, file.fp_tmp, file.fp_tag_tmp):
         if f is not None and not (file.stdio and f is file.fp):
@@ -336,7 +452,7 @@ def _fileopts(path):
     timetag, start, speed, swapintv, size_fpos = 0, 0.0, 1.0, 0.0, 4
     p = path.find("::")
     while p >= 0:
-        o = path[p + 2:]
+        o = path[p + 2 :]
         try:
             if o.startswith("T"):
                 timetag = 1
@@ -365,6 +481,17 @@ def _num(s):
 
 
 def openfile(path, mode, msg):
+    """
+    Open a file stream.
+
+    The path is path[::T][::+off][::xspeed][::S=swapintv][::P={4,8}].
+
+    :param str path: path
+    :param int mode: mode
+    :param object msg: message text
+    :return: file stream, or None on error
+    :rtype: file_t or None
+    """
     tracet(3, "openfile: path=%s mode=%d\n" % (path, mode))
     if not mode & (STR_MODE_R | STR_MODE_W):
         return None
@@ -384,12 +511,24 @@ def openfile(path, mode, msg):
 
 
 def closefile(file):
+    """
+    Close file.
+
+    :param file_t file: file stream
+    """
     if not file:
         return
     closefile_(file)
 
 
 def swapfile(file, time, msg):
+    """
+    Open new swap file.
+
+    :param file_t file: file stream
+    :param gtime_t time: time
+    :param str msg: message text
+    """
     tracet(3, "swapfile: time=%s\n" % time2str(time, 0))
     if file.fp_tmp or file.fp_tag_tmp:
         return
@@ -403,6 +542,11 @@ def swapfile(file, time, msg):
 
 
 def swapclose(file):
+    """
+    Close old swap file.
+
+    :param file_t file: file stream
+    """
     for f in (file.fp_tmp, file.fp_tag_tmp):
         if f:
             f.close()
@@ -410,25 +554,62 @@ def swapclose(file):
 
 
 def statefile(file):
+    """
+    Get state file.
+
+    :param file_t file: file stream
+    :return: state (0: close, 2: open)
+    :rtype: int
+    """
     return 2 if file else 0
 
 
 def statexfile(file, msg):
+    """
+    Get extended state file.
+
+    :param file_t file: file stream
+    :param str msg: message text
+    :return: state (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    """
     state = 2 if file else 0
     msg.s = "file:\n  state   = %d\n" % state
     if not state:
         return 0
-    msg.s += ("  path    = %s\n  openpath= %s\n  mode    = %d\n  timetag = %d\n"
-              "  repmode = %d\n  offsete = %d\n  time    = %s\n  wtime   = %s\n"
-              "  tick    = %u\n  tick_f  = %u\n  start   = %.3f\n  speed   = %.3f\n"
-              "  swapintv= %.3f\n" % (
-                  file.path, file.openpath, file.mode, file.timetag, file.repmode,
-                  file.offset, time2str(file.time, 3), time2str(file.wtime, 3), file.tick,
-                  file.tick_f, file.start, file.speed, file.swapintv))
+    msg.s += (
+        "  path    = %s\n  openpath= %s\n  mode    = %d\n  timetag = %d\n"
+        "  repmode = %d\n  offsete = %d\n  time    = %s\n  wtime   = %s\n"
+        "  tick    = %u\n  tick_f  = %u\n  start   = %.3f\n  speed   = %.3f\n"
+        "  swapintv= %.3f\n"
+        % (
+            file.path,
+            file.openpath,
+            file.mode,
+            file.timetag,
+            file.repmode,
+            file.offset,
+            time2str(file.time, 3),
+            time2str(file.wtime, 3),
+            file.tick,
+            file.tick_f,
+            file.start,
+            file.speed,
+            file.swapintv,
+        )
+    )
     return state
 
 
 def readfile(file, nmax, msg):
+    """
+    Read file.
+
+    :param file_t file: file stream
+    :param int nmax: maximum number of items
+    :param object msg: message text
+    :return: data read
+    :rtype: bytes
+    """
     if not file:
         return b""
     if file.stdio:
@@ -445,8 +626,13 @@ def readfile(file, nmax, msg):
         if file.repmode:
             t = (_G.tick_master + file.offset) & 0xFFFFFFFF
         else:
-            t = int(((tickget() - file.tick) & 0xFFFFFFFF) * file.speed
-                    + file.start * 1000.0) & 0xFFFFFFFF
+            t = (
+                int(
+                    ((tickget() - file.tick) & 0xFFFFFFFF) * file.speed
+                    + file.start * 1000.0
+                )
+                & 0xFFFFFFFF
+            )
             _G.tick_master = t
         while _tdiff(file.tick_n, t) <= 0:
             rec = file.fp_tag.read(4 + file.size_fpos)
@@ -458,7 +644,9 @@ def readfile(file, nmax, msg):
                 file.fp.seek(pos)
                 break
             file.tick_n = struct.unpack("<I", rec[:4])[0]
-            file.fpos_n = struct.unpack("<I" if file.size_fpos == 4 else "<Q", rec[4:])[0]
+            file.fpos_n = struct.unpack("<I" if file.size_fpos == 4 else "<Q", rec[4:])[
+                0
+            ]
         if file.tick_n == 0xFFFFFFFF:
             msg.s = "end"
         else:
@@ -468,8 +656,7 @@ def readfile(file, nmax, msg):
             tn = file.tick_n - 0x100000000 if file.tick_n >= 0x80000000 else file.tick_n
             timeset(timeadd(gpst2utc(file.time), tn * 0.001))
         n = file.fpos_n - file.fp.tell()
-        if n < nmax:
-            nmax = n
+        nmax = min(nmax, n)
     data = b""
     if nmax > 0:
         data = file.fp.read(nmax)
@@ -481,6 +668,15 @@ def readfile(file, nmax, msg):
 
 
 def writefile(file, buff, msg):
+    """
+    Write file.
+
+    :param file_t file: file stream
+    :param bytes buff: data buffer
+    :param object msg: message text
+    :return: number of bytes written
+    :rtype: int
+    """
     if not file:
         return 0
     tick = tickget()
@@ -490,9 +686,13 @@ def writefile(file, buff, msg):
         tow1, week1 = time2gpst(file.wtime)
         tow2, week2 = time2gpst(wtime)
         tow2 += 604800.0 * (week2 - week1)
-        if math.floor((tow1 + _G.fswapmargin) / intv) < math.floor((tow2 + _G.fswapmargin) / intv):
+        if math.floor((tow1 + _G.fswapmargin) / intv) < math.floor(
+            (tow2 + _G.fswapmargin) / intv
+        ):
             swapfile(file, timeadd(wtime, _G.fswapmargin), msg)
-        if math.floor((tow1 - _G.fswapmargin) / intv) < math.floor((tow2 - _G.fswapmargin) / intv):
+        if math.floor((tow1 - _G.fswapmargin) / intv) < math.floor(
+            (tow2 - _G.fswapmargin) / intv
+        ):
             swapclose(file)
     if not file.fp:
         return 0
@@ -518,6 +718,12 @@ def writefile(file, buff, msg):
 
 
 def syncfile(file1, file2):
+    """
+    Sync files by time-tag.
+
+    :param file_t file1: file stream to follow
+    :param file_t file2: file stream to synchronize
+    """
     if not file1.fp_tag or not file2.fp_tag:
         return
     file1.repmode = 0
@@ -528,35 +734,42 @@ def syncfile(file1, file2):
 
 # tcp ---------------------------------------------------------------------
 def decodetcppath(path):
-    """path=[user[:passwd]@]addr[:port][/mntpnt[:str]] ->
-    (addr, port, user, passwd, mntpnt, str)"""
-    addr = port = user = passwd = mntpnt = str_ = ""
+    """
+    Split a TCP or NTRIP stream path.
+
+    The path is [user[:passwd]@]addr[:port][/mntpnt[:str]].
+
+    :param str path: path
+    :return: (address, port, user, password, mount point, string)
+    :rtype: tuple
+    """
+    addr = port = user = passwd = mntpnt = str_ = ""  # nosec B105
     buff = path
     at = buff.rfind("@")
     p0 = at if at >= 0 else 0
     p = buff.find("/", p0)
     if p >= 0:
-        rest = buff[p + 1:]
+        rest = buff[p + 1 :]
         q = rest.find(":")
         if q >= 0:
-            str_ = rest[q + 1:][:NTRIP_MAXSTR - 1]
+            str_ = rest[q + 1 :][: NTRIP_MAXSTR - 1]
             rest = rest[:q]
         mntpnt = rest[:255]
         buff = buff[:p]
     at = buff.rfind("@")
     if at >= 0:
         up = buff[:at]
-        hp = buff[at + 1:]
+        hp = buff[at + 1 :]
         q = up.find(":")
         if q >= 0:
-            passwd = up[q + 1:][:255]
+            passwd = up[q + 1 :][:255]
             up = up[:q]
         user = up[:255]
     else:
         hp = buff
     q = hp.find(":")
     if q >= 0:
-        port = hp[q + 1:][:255]
+        port = hp[q + 1 :][:255]
         hp = hp[:q]
     addr = hp[:255]
     return addr, port, user, passwd, mntpnt, str_
@@ -576,6 +789,8 @@ def _sscanf_int(s):
 
 
 class tcp_t:
+    """TCP connection control."""
+
     def __init__(self):
         self.state = 0
         self.saddr = ""
@@ -588,12 +803,16 @@ class tcp_t:
 
 
 class tcpsvr_t:
+    """TCP server control."""
+
     def __init__(self):
         self.svr = tcp_t()
         self.cli = [tcp_t() for _ in range(MAXCLI)]
 
 
 class tcpcli_t:
+    """TCP client control."""
+
     def __init__(self):
         self.svr = tcp_t()
         self.toinact = 0
@@ -605,6 +824,14 @@ def _errno(err):
 
 
 def setsock(sock, msg):
+    """
+    Set socket option.
+
+    :param socket_t sock: socket
+    :param str msg: message text
+    :return: always 1
+    :rtype: int
+    """
     tracet(3, "setsock:\n")
     sock.setblocking(False)
     try:
@@ -621,7 +848,13 @@ def setsock(sock, msg):
 
 
 def accept_nb(sock):
-    """-> (sock|None|-1, addr, err)"""
+    """
+    Accept a connection without blocking.
+
+    :param socket_t sock: socket
+    :return: (socket (None: no connection, -1: error), address, error number)
+    :rtype: tuple
+    """
     try:
         r, _, _ = select.select([sock], [], [], 0)
     except (OSError, ValueError) as err:
@@ -636,12 +869,26 @@ def accept_nb(sock):
 
 
 def connect_nb(sock, addr):
-    """-> (stat 1:connected 0:in progress -1:error, err)"""
+    """
+    Connect a socket without blocking.
+
+    :param socket_t sock: socket
+    :param str addr: address and port
+    :return: (status (1: connected, 0: in progress, -1: error), error number)
+    :rtype: tuple
+    """
     err = sock.connect_ex(addr)
     if err in (0, errno.EISCONN, getattr(errno, "WSAEISCONN", 10056)):
         return 1, 0
-    if err in (errno.EINPROGRESS, errno.EALREADY, errno.EWOULDBLOCK,
-               getattr(errno, "WSAEWOULDBLOCK", 10035), 10035, 10037, 10022):
+    if err in (
+        errno.EINPROGRESS,
+        errno.EALREADY,
+        errno.EWOULDBLOCK,
+        getattr(errno, "WSAEWOULDBLOCK", 10035),
+        10035,
+        10037,
+        10022,
+    ):
         try:
             _, w, x = select.select([], [sock], [sock], 0)
         except (OSError, ValueError) as e:
@@ -656,7 +903,14 @@ def connect_nb(sock, addr):
 
 
 def recv_nb(sock, n):
-    """-> (data|None(no data)|-1(closed/error), err)"""
+    """
+    Receive data without blocking.
+
+    :param socket_t sock: socket
+    :param int n: maximum number of bytes
+    :return: (data (None: no data, -1: closed or error), error number)
+    :rtype: tuple
+    """
     try:
         r, _, _ = select.select([sock], [], [], 0)
     except (OSError, ValueError) as err:
@@ -675,7 +929,14 @@ def recv_nb(sock, n):
 
 
 def send_nb(sock, buff):
-    """-> (ns, err)"""
+    """
+    Send data without blocking.
+
+    :param socket_t sock: socket
+    :param bytes buff: data buffer
+    :return: (number of bytes sent (-1: error), error number)
+    :rtype: tuple
+    """
     try:
         _, w, _ = select.select([], [sock], [], 0)
     except (OSError, ValueError) as err:
@@ -691,6 +952,15 @@ def send_nb(sock, buff):
 
 
 def gentcp(tcp, type_, msg):
+    """
+    Generate TCP socket.
+
+    :param tcp_t tcp: TCP connection
+    :param int type_: 0: server, 1: client
+    :param str msg: message text
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     tracet(3, "gentcp: type=%d\n" % type_)
     try:
         tcp.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -737,6 +1007,12 @@ def gentcp(tcp, type_, msg):
 
 
 def discontcp(tcp, tcon):
+    """
+    Disconnect TCP.
+
+    :param tcp_t tcp: TCP connection
+    :param int tcon: reconnect time (ms)
+    """
     tracet(3, "discontcp: tcon=%d\n" % tcon)
     try:
         tcp.sock.close()
@@ -748,6 +1024,14 @@ def discontcp(tcp, tcon):
 
 
 def opentcpsvr(path, msg):
+    """
+    Open TCP server.
+
+    :param str path: path
+    :param str msg: message text
+    :return: TCP server, or None on error
+    :rtype: tcpsvr_t or None
+    """
     tracet(3, "opentcpsvr: path=%s\n" % path)
     tcpsvr = tcpsvr_t()
     addr, port, *_ = decodetcppath(path)
@@ -765,6 +1049,11 @@ def opentcpsvr(path, msg):
 
 
 def closetcpsvr(tcpsvr):
+    """
+    Close TCP server.
+
+    :param tcpsvr_t tcpsvr: TCP server
+    """
     tracet(3, "closetcpsvr:\n")
     for c in tcpsvr.cli:
         if c.state:
@@ -779,6 +1068,12 @@ def closetcpsvr(tcpsvr):
 
 
 def updatetcpsvr(tcpsvr, msg):
+    """
+    Update TCP server.
+
+    :param tcpsvr_t tcpsvr: TCP server
+    :param str msg: message text
+    """
     if tcpsvr.svr.state == 0:
         return
     saddr = ""
@@ -797,6 +1092,14 @@ def updatetcpsvr(tcpsvr, msg):
 
 
 def accsock(tcpsvr, msg):
+    """
+    Accept client connection.
+
+    :param tcpsvr_t tcpsvr: TCP server
+    :param str msg: message text
+    :return: 1 if a client was accepted, otherwise 0
+    :rtype: int
+    """
     i = next((k for k, c in enumerate(tcpsvr.cli) if c.state == 0), None)
     if i is None:
         tracet(2, "accsock: too many clients\n")
@@ -823,6 +1126,14 @@ def accsock(tcpsvr, msg):
 
 
 def waittcpsvr(tcpsvr, msg):
+    """
+    Wait socket accept.
+
+    :param tcpsvr_t tcpsvr: TCP server
+    :param str msg: message text
+    :return: 1 if a client is connected, otherwise 0
+    :rtype: int
+    """
     if tcpsvr.svr.state <= 0:
         return 0
     while accsock(tcpsvr, msg):
@@ -832,6 +1143,15 @@ def waittcpsvr(tcpsvr, msg):
 
 
 def readtcpsvr(tcpsvr, n, msg):
+    """
+    Read TCP server.
+
+    :param tcpsvr_t tcpsvr: TCP server
+    :param int n: number of items
+    :param str msg: message text
+    :return: data read
+    :rtype: bytes
+    """
     if not waittcpsvr(tcpsvr, msg):
         return b""
     for c in tcpsvr.cli:
@@ -851,6 +1171,15 @@ def readtcpsvr(tcpsvr, n, msg):
 
 
 def writetcpsvr(tcpsvr, buff, msg):
+    """
+    Write TCP server.
+
+    :param tcpsvr_t tcpsvr: TCP server
+    :param bytes buff: data buffer
+    :param str msg: message text
+    :return: number of bytes written
+    :rtype: int
+    """
     if not waittcpsvr(tcpsvr, msg):
         return 0
     nmax = 0
@@ -871,15 +1200,39 @@ def writetcpsvr(tcpsvr, buff, msg):
 
 
 def statetcpsvr(tcpsvr):
+    """
+    Get state TCP server.
+
+    :param tcpsvr_t tcpsvr: TCP server
+    :return: state (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    """
     return tcpsvr.svr.state if tcpsvr else 0
 
 
 def statextcp(tcp):
-    return ("    state = %d\n    saddr = %s\n    port  = %d\n    sock  = %d\n" % (
-        tcp.state, tcp.saddr, tcp.port, tcp.sock.fileno() if tcp.sock else -1))
+    """
+    Print extended state TCP.
+
+    :param tcp_t tcp: TCP connection
+    :return: status text
+    :rtype: int
+    """
+    return "    state = %d\n    saddr = %s\n    port  = %d\n    sock  = %d\n" % (
+        tcp.state,
+        tcp.saddr,
+        tcp.port,
+        tcp.sock.fileno() if tcp.sock else -1,
+    )
 
 
 def statextcpsvr(tcpsvr, msg):
+    """
+    Get extended state TCP server.
+
+    :param tcpsvr_t tcpsvr: TCP server
+    :param str msg: message text
+    :return: state (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    """
     state = tcpsvr.svr.state if tcpsvr else 0
     msg.s = "tcpsvr:\n  state   = %d\n" % state
     if not state:
@@ -892,6 +1245,14 @@ def statextcpsvr(tcpsvr, msg):
 
 
 def consock(tcpcli, msg):
+    """
+    Connect server.
+
+    :param tcpcli_t tcpcli: TCP client
+    :param str msg: message text
+    :return: 1 if connected, otherwise 0
+    :rtype: int
+    """
     s = tcpcli.svr
     if s.tcon < 0 or (s.tcon > 0 and _tdiff(tickget(), s.tdis) < s.tcon):
         return 0
@@ -913,6 +1274,14 @@ def consock(tcpcli, msg):
 
 
 def opentcpcli(path, msg):
+    """
+    Open TCP client.
+
+    :param str path: path
+    :param str msg: message text
+    :return: TCP client, or None on error
+    :rtype: tcpcli_t or None
+    """
     tracet(3, "opentcpcli: path=%s\n" % path)
     tcpcli = tcpcli_t()
     addr, port, *_ = decodetcppath(path)
@@ -930,6 +1299,11 @@ def opentcpcli(path, msg):
 
 
 def closetcpcli(tcpcli):
+    """
+    Close TCP client.
+
+    :param tcpcli_t tcpcli: TCP client
+    """
     try:
         tcpcli.svr.sock.close()
     except (OSError, AttributeError):
@@ -937,6 +1311,14 @@ def closetcpcli(tcpcli):
 
 
 def waittcpcli(tcpcli, msg):
+    """
+    Wait socket connect.
+
+    :param tcpcli_t tcpcli: TCP client
+    :param str msg: message text
+    :return: 1 if connected, otherwise 0
+    :rtype: int
+    """
     s = tcpcli.svr
     if s.state < 0:
         return 0
@@ -947,7 +1329,7 @@ def waittcpcli(tcpcli, msg):
         if not consock(tcpcli, msg):
             return 0
     if s.state == 2:
-        if tcpcli.toinact > 0 and _tdiff(tickget(), s.tact) > tcpcli.toinact:
+        if 0 < tcpcli.toinact < _tdiff(tickget(), s.tact):
             msg.s = "timeout"
             tracet(2, "waittcpcli: inactive timeout\n")
             discontcp(s, tcpcli.tirecon)
@@ -956,6 +1338,15 @@ def waittcpcli(tcpcli, msg):
 
 
 def readtcpcli(tcpcli, n, msg):
+    """
+    Read TCP client.
+
+    :param tcpcli_t tcpcli: TCP client
+    :param int n: number of items
+    :param str msg: message text
+    :return: data read
+    :rtype: bytes
+    """
     if not waittcpcli(tcpcli, msg):
         return b""
     data, err = recv_nb(tcpcli.svr.sock, n)
@@ -974,6 +1365,15 @@ def readtcpcli(tcpcli, n, msg):
 
 
 def writetcpcli(tcpcli, buff, msg):
+    """
+    Write TCP client.
+
+    :param tcpcli_t tcpcli: TCP client
+    :param bytes buff: data buffer
+    :param str msg: message text
+    :return: number of bytes written
+    :rtype: int
+    """
     if not waittcpcli(tcpcli, msg):
         return 0
     ns, err = send_nb(tcpcli.svr.sock, buff)
@@ -989,36 +1389,73 @@ def writetcpcli(tcpcli, buff, msg):
 
 
 def statetcpcli(tcpcli):
+    """
+    Get state TCP client.
+
+    :param tcpcli_t tcpcli: TCP client
+    :return: state (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    """
     return tcpcli.svr.state if tcpcli else 0
 
 
 def statextcpcli(tcpcli, msg):  # pylint: disable=unused-argument
+    """
+    Get extended state TCP client.
+
+    :param tcpcli_t tcpcli: TCP client
+    :param str msg: message text
+    :return: state (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    """
     return tcpcli.svr.state if tcpcli else 0
 
 
 def encbase64(byte):
-    """base64 encoder (str)"""
+    """
+    Encode binary data as base64.
+
+    :param bytes byte: binary data
+    :return: base64 text
+    :rtype: str
+    """
     return base64.b64encode(byte).decode("ascii")
 
 
 # ntrip -----------------------------------------------------------------------
 class ntrip_t:
+    """NTRIP client or server control."""
+
     def __init__(self):
         self.state = 0
         self.type = 0
         self.url = ""
-        self.mntpnt = self.user = self.passwd = self.str = ""
+        self.mntpnt = self.user = self.passwd = self.str = ""  # nosec B105
         self.buff = bytearray()
         self.tcp = None
 
     @property
     def nb(self):
+        """
+        Number of bytes in the response buffer.
+
+        :return: number of bytes
+        :rtype: int
+        """
         return len(self.buff)
 
 
 def reqntrip_s(ntrip, msg):
-    buff = ("SOURCE %s /%s\r\nSource-Agent: NTRIP %s\r\nSTR: %s\r\n\r\n" % (
-        ntrip.passwd, ntrip.mntpnt, NTRIP_AGENT, ntrip.str)).encode("latin-1")
+    """
+    Send NTRIP server request.
+
+    :param ntrip_t ntrip: NTRIP connection
+    :param str msg: message text
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
+    buff = (
+        "SOURCE %s /%s\r\nSource-Agent: NTRIP %s\r\nSTR: %s\r\n\r\n"
+        % (ntrip.passwd, ntrip.mntpnt, NTRIP_AGENT, ntrip.str)
+    ).encode("latin-1")
     if writetcpcli(ntrip.tcp, buff, msg) != len(buff):
         return 0
     tracet(3, "reqntrip_s: send request state=%d ns=%d\n" % (ntrip.state, len(buff)))
@@ -1027,12 +1464,25 @@ def reqntrip_s(ntrip, msg):
 
 
 def reqntrip_c(ntrip, msg):
-    s = "GET %s/%s HTTP/1.0\r\nUser-Agent: NTRIP %s\r\n" % (ntrip.url, ntrip.mntpnt, NTRIP_AGENT)
+    """
+    Send NTRIP client request.
+
+    :param ntrip_t ntrip: NTRIP connection
+    :param str msg: message text
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
+    s = "GET %s/%s HTTP/1.0\r\nUser-Agent: NTRIP %s\r\n" % (
+        ntrip.url,
+        ntrip.mntpnt,
+        NTRIP_AGENT,
+    )
     if not ntrip.user:
         s += "Accept: */*\r\nConnection: close\r\n"
     else:
         s += "Authorization: Basic %s\r\n" % encbase64(
-            ("%s:%s" % (ntrip.user, ntrip.passwd)).encode("latin-1"))
+            ("%s:%s" % (ntrip.user, ntrip.passwd)).encode("latin-1")
+        )
     s += "\r\n"
     buff = s.encode("latin-1")
     if writetcpcli(ntrip.tcp, buff, msg) != len(buff):
@@ -1043,10 +1493,18 @@ def reqntrip_c(ntrip, msg):
 
 
 def rspntrip_s(ntrip, msg):
+    """
+    Test the response to an NTRIP server request.
+
+    :param ntrip_t ntrip: NTRIP connection
+    :param str msg: message text
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     b = bytes(ntrip.buff)
     p = b.find(NTRIP_RSP_OK_SVR)
     if p >= 0:
-        ntrip.buff = bytearray(b[p + len(NTRIP_RSP_OK_SVR):])
+        ntrip.buff = bytearray(b[p + len(NTRIP_RSP_OK_SVR) :])
         ntrip.state = 2
         msg.s = "%s/%s" % (ntrip.tcp.svr.saddr, ntrip.mntpnt)
         return 1
@@ -1065,10 +1523,18 @@ def rspntrip_s(ntrip, msg):
 
 
 def rspntrip_c(ntrip, msg):
+    """
+    Test NTRIP client response.
+
+    :param ntrip_t ntrip: NTRIP connection
+    :param str msg: message text
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     b = bytes(ntrip.buff)
     p = b.find(NTRIP_RSP_OK_CLI)
     if p >= 0:
-        ntrip.buff = bytearray(b[p + len(NTRIP_RSP_OK_CLI):])
+        ntrip.buff = bytearray(b[p + len(NTRIP_RSP_OK_CLI) :])
         ntrip.state = 2
         msg.s = "%s/%s" % (ntrip.tcp.svr.saddr, ntrip.mntpnt)
         ntrip.tcp.tirecon = _G.ticonnect
@@ -1103,6 +1569,14 @@ def rspntrip_c(ntrip, msg):
 
 
 def waitntrip(ntrip, msg):
+    """
+    Wait NTRIP request/response.
+
+    :param ntrip_t ntrip: NTRIP connection
+    :param str msg: message text
+    :return: 1 if the NTRIP session is active, otherwise 0
+    :rtype: int
+    """
     if ntrip.state < 0:
         return 0
     if ntrip.tcp.svr.state < 2:
@@ -1120,6 +1594,15 @@ def waitntrip(ntrip, msg):
 
 
 def openntrip(path, type_, msg):
+    """
+    Open NTRIP.
+
+    :param str path: path
+    :param int type_: 0: server, 1: client
+    :param str msg: message text
+    :return: NTRIP connection, or None on error
+    :rtype: ntrip_t or None
+    """
     tracet(3, "openntrip: path=%s type=%d\n" % (path, type_))
     ntrip = ntrip_t()
     ntrip.type = type_
@@ -1138,10 +1621,24 @@ def openntrip(path, type_, msg):
 
 
 def closentrip(ntrip):
+    """
+    Close NTRIP.
+
+    :param ntrip_t ntrip: NTRIP connection
+    """
     closetcpcli(ntrip.tcp)
 
 
 def readntrip(ntrip, n, msg):
+    """
+    Read NTRIP.
+
+    :param ntrip_t ntrip: NTRIP connection
+    :param int n: number of items
+    :param str msg: message text
+    :return: data read
+    :rtype: bytes
+    """
     if not waitntrip(ntrip, msg):
         return b""
     if ntrip.buff:
@@ -1152,29 +1649,65 @@ def readntrip(ntrip, n, msg):
 
 
 def writentrip(ntrip, buff, msg):
+    """
+    Write NTRIP.
+
+    :param ntrip_t ntrip: NTRIP connection
+    :param bytes buff: data buffer
+    :param str msg: message text
+    :return: number of bytes written
+    :rtype: int
+    """
     if not waitntrip(ntrip, msg):
         return 0
     return writetcpcli(ntrip.tcp, buff, msg)
 
 
 def statentrip(ntrip):
-    return 0 if not ntrip else (ntrip.tcp.svr.state if ntrip.state == 0 else ntrip.state)
+    """
+    Get state NTRIP.
+
+    :param ntrip_t ntrip: NTRIP connection
+    :return: state (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    """
+    return (
+        0 if not ntrip else (ntrip.tcp.svr.state if ntrip.state == 0 else ntrip.state)
+    )
 
 
 def statexntrip(ntrip, msg):
+    """
+    Get extended state NTRIP.
+
+    :param ntrip_t ntrip: NTRIP connection
+    :param str msg: message text
+    :return: state (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    """
     state = statentrip(ntrip)
     msg.s = "ntrip:\n  state   = %d\n" % state
     if not state:
         return 0
-    msg.s += ("  state   = %d\n  type    = %d\n  nb      = %d\n  url     = %s\n"
-              "  mntpnt  = %s\n  user    = %s\n  passwd  = %s\n  str     = %s\n  svr:\n" % (
-                  state, ntrip.type, ntrip.nb, ntrip.url, ntrip.mntpnt, ntrip.user,
-                  ntrip.passwd, ntrip.str)) + statextcp(ntrip.tcp.svr)
+    msg.s += (
+        "  state   = %d\n  type    = %d\n  nb      = %d\n  url     = %s\n"
+        "  mntpnt  = %s\n  user    = %s\n  passwd  = %s\n  str     = %s\n  svr:\n"
+        % (
+            state,
+            ntrip.type,
+            ntrip.nb,
+            ntrip.url,
+            ntrip.mntpnt,
+            ntrip.user,
+            ntrip.passwd,
+            ntrip.str,
+        )
+    ) + statextcp(ntrip.tcp.svr)
     return state
 
 
 # ntrip caster ------------------------------------------------------------------
 class ntripc_con_t:
+    """Connection of an NTRIP caster client."""
+
     def __init__(self):
         self.state = 0
         self.mntpnt = ""
@@ -1183,15 +1716,25 @@ class ntripc_con_t:
 
 
 class ntripc_t:
+    """NTRIP caster control."""
+
     def __init__(self):
         self.state = 0
         self.type = 0
-        self.mntpnt = self.user = self.passwd = self.srctbl = ""
+        self.mntpnt = self.user = self.passwd = self.srctbl = ""  # nosec B105
         self.tcp = None
         self.con = [ntripc_con_t() for _ in range(MAXCLI)]
 
 
 def openntripc(path, msg):
+    """
+    Open NTRIP-caster.
+
+    :param str path: path
+    :param str msg: message text
+    :return: NTRIP caster, or None on error
+    :rtype: ntripc_t or None
+    """
     tracet(3, "openntripc: path=%s\n" % path)
     c = ntripc_t()
     _, port, c.user, c.passwd, c.mntpnt, c.srctbl = decodetcppath(path)
@@ -1207,27 +1750,52 @@ def openntripc(path, msg):
 
 
 def closentripc(ntripc):
+    """
+    Close NTRIP-caster.
+
+    :param ntripc_t ntripc: NTRIP caster
+    """
     closetcpsvr(ntripc.tcp)
 
 
 def discon_ntripc(ntripc, i):
+    """
+    Disconnect NTRIP-caster connection.
+
+    :param ntripc_t ntripc: NTRIP caster
+    :param int i: index
+    """
     discontcp(ntripc.tcp.cli[i], _G.ticonnect)
     ntripc.con[i].buff = bytearray()
     ntripc.con[i].state = 0
 
 
 def send_srctbl(ntripc, sock):
+    """
+    Send NTRIP source table.
+
+    :param ntripc_t ntripc: NTRIP caster
+    :param socket_t sock: socket
+    """
     srctbl = "STR;%s;%s\r\n%s\r\n" % (ntripc.mntpnt, ntripc.srctbl, NTRIP_RSP_TBLEND)
-    head = (NTRIP_RSP_SRCTBL.decode() + "Server: %s %s %s\r\n" % ("RTKLIB", VER_RTKLIB,
-                                                                   PATCH_LEVEL)
-            + "Date: %s UTC\r\n" % time2str(timeget(), 0)
-            + "Connection: close\r\nContent-Type: text/plain\r\n"
-            + "Content-Length: %d\r\n\r\n" % len(srctbl))
+    head = (
+        NTRIP_RSP_SRCTBL.decode()
+        + "Server: %s %s %s\r\n" % ("RTKLIB", VER_RTKLIB, PATCH_LEVEL)
+        + "Date: %s UTC\r\n" % time2str(timeget(), 0)
+        + "Connection: close\r\nContent-Type: text/plain\r\n"
+        + "Content-Length: %d\r\n\r\n" % len(srctbl)
+    )
     send_nb(sock, head.encode("latin-1"))
     send_nb(sock, srctbl.encode("latin-1"))
 
 
 def rsp_ntripc(ntripc, i):
+    """
+    Test NTRIP client request.
+
+    :param ntripc_t ntripc: NTRIP caster
+    :param int i: index
+    """
     con = ntripc.con[i]
     b = bytes(con.buff)
     if len(b) >= NTRIP_MAXRSP - 1:
@@ -1245,14 +1813,16 @@ def rsp_ntripc(ntripc, i):
         discon_ntripc(ntripc, i)
         return
     url = f[1].decode("latin-1")[:255]
-    mntpnt = url[url.find("/") + 1:] if "/" in url else ""
+    mntpnt = url[url.find("/") + 1 :] if "/" in url else ""
     if not mntpnt or mntpnt != ntripc.mntpnt:
         send_srctbl(ntripc, ntripc.tcp.cli[i].sock)
         discon_ntripc(ntripc, i)
         return
     if ntripc.passwd:
-        user_pwd = ("Authorization: Basic %s\r\n" % encbase64(
-            ("%s:%s" % (ntripc.user, ntripc.passwd)).encode("latin-1"))).encode("latin-1")
+        user_pwd = (
+            "Authorization: Basic %s\r\n"
+            % encbase64(("%s:%s" % (ntripc.user, ntripc.passwd)).encode("latin-1"))
+        ).encode("latin-1")
         k = b.find(b"Authorization:")
         if k < 0 or not b[k:].startswith(user_pwd):
             send_nb(ntripc.tcp.cli[i].sock, NTRIP_RSP_UNAUTH)
@@ -1264,6 +1834,12 @@ def rsp_ntripc(ntripc, i):
 
 
 def wait_ntripc(ntripc, msg):
+    """
+    Handle NTRIP client connect request.
+
+    :param ntripc_t ntripc: NTRIP caster
+    :param str msg: message text
+    """
     ntripc.state = ntripc.tcp.svr.state
     if not waittcpsvr(ntripc.tcp, msg):
         return
@@ -1275,7 +1851,9 @@ def wait_ntripc(ntripc, msg):
             tracet(2, "wait_ntripc: request timeout i=%d\n" % i)
             discon_ntripc(ntripc, i)
             continue
-        data, err = recv_nb(ntripc.tcp.cli[i].sock, NTRIP_MAXRSP - len(ntripc.con[i].buff) - 1)
+        data, err = recv_nb(
+            ntripc.tcp.cli[i].sock, NTRIP_MAXRSP - len(ntripc.con[i].buff) - 1
+        )
         if data == -1:
             if err:
                 tracet(2, "wait_ntripc: recv error err=%d\n" % err)
@@ -1288,6 +1866,15 @@ def wait_ntripc(ntripc, msg):
 
 
 def readntripc(ntripc, n, msg):
+    """
+    Read NTRIP-caster.
+
+    :param ntripc_t ntripc: NTRIP caster
+    :param int n: number of items
+    :param str msg: message text
+    :return: data read
+    :rtype: bytes
+    """
     wait_ntripc(ntripc, msg)
     for i in range(MAXCLI):
         if not ntripc.con[i].state:
@@ -1304,6 +1891,15 @@ def readntripc(ntripc, n, msg):
 
 
 def writentripc(ntripc, buff, msg):
+    """
+    Write NTRIP-caster.
+
+    :param ntripc_t ntripc: NTRIP caster
+    :param bytes buff: data buffer
+    :param str msg: message text
+    :return: number of bytes written
+    :rtype: int
+    """
     wait_ntripc(ntripc, msg)
     ns = 0
     for i in range(MAXCLI):
@@ -1320,28 +1916,47 @@ def writentripc(ntripc, buff, msg):
 
 
 def statentripc(ntripc):
+    """
+    Get state NTRIP-caster.
+
+    :param ntripc_t ntripc: NTRIP caster
+    :return: state (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    """
     return ntripc.state if ntripc else 0
 
 
 def statexntripc(ntripc, msg):
+    """
+    Get extended state NTRIP-caster.
+
+    :param ntripc_t ntripc: NTRIP caster
+    :param str msg: message text
+    :return: state (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    """
     state = ntripc.state if ntripc else 0
     msg.s = "ntripc:\n  state   = %d\n" % state
     if not state:
         return 0
-    msg.s += ("  type    = %d\n  mntpnt  = %s\n  user    = %s\n  passwd  = %s\n"
-              "  srctbl  = %s\n  svr:\n" % (ntripc.type, ntripc.mntpnt, ntripc.user,
-                                           ntripc.passwd, ntripc.srctbl))
+    msg.s += (
+        "  type    = %d\n  mntpnt  = %s\n  user    = %s\n  passwd  = %s\n"
+        "  srctbl  = %s\n  svr:\n"
+        % (ntripc.type, ntripc.mntpnt, ntripc.user, ntripc.passwd, ntripc.srctbl)
+    )
     msg.s += statextcp(ntripc.tcp.svr)
     for i, c in enumerate(ntripc.tcp.cli):
         if c.state:
             msg.s += "  cli#%d:\n" % i + statextcp(c)
-            msg.s += "    mntpnt= %s\n    nb    = %d\n" % (ntripc.con[i].mntpnt,
-                                                         len(ntripc.con[i].buff))
+            msg.s += "    mntpnt= %s\n    nb    = %d\n" % (
+                ntripc.con[i].mntpnt,
+                len(ntripc.con[i].buff),
+            )
     return state
 
 
 # udp -------------------------------------------------------------------------
 class udp_t:
+    """UDP control."""
+
     def __init__(self):
         self.state = 0
         self.type = 0
@@ -1352,6 +1967,16 @@ class udp_t:
 
 
 def genudp(type_, port, saddr, msg):
+    """
+    Generate UDP socket.
+
+    :param int type_: 0: server, 1: client
+    :param int port: port number
+    :param str saddr: server address
+    :param str msg: message text
+    :return: UDP control, or None on error
+    :rtype: udp_t or None
+    """
     udp = udp_t()
     udp.state = 2
     udp.type = type_
@@ -1392,6 +2017,14 @@ def genudp(type_, port, saddr, msg):
 
 
 def openudpsvr(path, msg):
+    """
+    Open UDP server.
+
+    :param str path: path
+    :param str msg: message text
+    :return: UDP server, or None on error
+    :rtype: udp_t or None
+    """
     _, sport, *_ = decodetcppath(path)
     port = _sscanf_int(sport)
     if port is None:
@@ -1401,10 +2034,24 @@ def openudpsvr(path, msg):
 
 
 def closeudpsvr(udpsvr):
+    """
+    Close UDP server.
+
+    :param udp_t udpsvr: UDP server
+    """
     udpsvr.sock.close()
 
 
 def readudpsvr(udpsvr, n, msg):  # pylint: disable=unused-argument
+    """
+    Read UDP server.
+
+    :param udp_t udpsvr: UDP server
+    :param int n: number of items
+    :param str msg: message text
+    :return: data read
+    :rtype: bytes
+    """
     try:
         r, _, _ = select.select([udpsvr.sock], [], [], 0)
         if not r:
@@ -1415,20 +2062,44 @@ def readudpsvr(udpsvr, n, msg):  # pylint: disable=unused-argument
 
 
 def stateudpsvr(udpsvr):
+    """
+    Get state UDP server.
+
+    :param udp_t udpsvr: UDP server
+    :return: state (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    """
     return udpsvr.state if udpsvr else 0
 
 
 def statexudpsvr(udpsvr, msg):
+    """
+    Get extended state UDP server.
+
+    :param udp_t udpsvr: UDP server
+    :param str msg: message text
+    :return: state (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    """
     state = udpsvr.state if udpsvr else 0
     msg.s = "udpsvr:\n  state   = %d\n" % state
     if not state:
         return 0
     msg.s += "  type    = %d\n  sock    = %d\n  port    = %d\n" % (
-        udpsvr.type, udpsvr.sock.fileno(), udpsvr.port)
+        udpsvr.type,
+        udpsvr.sock.fileno(),
+        udpsvr.port,
+    )
     return state
 
 
 def openudpcli(path, msg):
+    """
+    Open UDP client.
+
+    :param str path: path
+    :param str msg: message text
+    :return: UDP client, or None on error
+    :rtype: udp_t or None
+    """
     saddr, sport, *_ = decodetcppath(path)
     port = _sscanf_int(sport)
     if port is None:
@@ -1438,10 +2109,24 @@ def openudpcli(path, msg):
 
 
 def closeudpcli(udpcli):
+    """
+    Close UDP client.
+
+    :param udp_t udpcli: UDP client
+    """
     udpcli.sock.close()
 
 
 def writeudpcli(udpcli, buff, msg):  # pylint: disable=unused-argument
+    """
+    Write UDP client.
+
+    :param udp_t udpcli: UDP client
+    :param bytes buff: data buffer
+    :param str msg: message text
+    :return: number of bytes written (-1: error)
+    :rtype: int
+    """
     try:
         return udpcli.sock.sendto(buff, udpcli.addr)
     except OSError:
@@ -1449,42 +2134,69 @@ def writeudpcli(udpcli, buff, msg):  # pylint: disable=unused-argument
 
 
 def stateudpcli(udpcli):
+    """
+    Get state UDP client.
+
+    :param udp_t udpcli: UDP client
+    :return: state (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    """
     return udpcli.state if udpcli else 0
 
 
 def statexudpcli(udpcli, msg):
+    """
+    Get extended state UDP client.
+
+    :param udp_t udpcli: UDP client
+    :param str msg: message text
+    :return: state (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    """
     state = udpcli.state if udpcli else 0
     msg.s = "udpsvr:\n  state   = %d\n" % state
     if not state:
         return 0
     msg.s += "  type    = %d\n  sock    = %d\n  addr    = %s\n  port    = %d\n" % (
-        udpcli.type, udpcli.sock.fileno(), udpcli.saddr, udpcli.port)
+        udpcli.type,
+        udpcli.sock.fileno(),
+        udpcli.saddr,
+        udpcli.port,
+    )
     return state
 
 
 # ftp / http ---------------------------------------------------------------------
 class ftp_t:
+    """FTP/HTTP download control."""
+
     def __init__(self):
         self.state = 0
         self.proto = 0
         self.error = 0
-        self.addr = self.file = self.user = self.passwd = self.local = ""
+        self.addr = self.file = self.user = self.passwd = self.local = ""  # nosec B105
         self.topts = [0, 3600, 0, 0]
         self.tnext = gtime_t()
         self.thread = None
 
 
 def decodeftppath(path):
-    """-> (addr, file, user, passwd, topts)"""
-    user = passwd = ""
+    """
+    Split a download path.
+
+    The path is [user[:passwd]@]addr/path[::T=poff,tint,toff,tretry].
+
+    :param str path: path
+    :return: (address, file, user, password, time options)
+    :rtype: tuple
+    """
+    user = passwd = ""  # nosec B105
     topts = [0, 3600, 0, 0]
     buff = path
     p = buff.find("/")
     if p >= 0:
-        file = buff[p + 1:]
+        file = buff[p + 1 :]
         q = file.find("::")
         if q >= 0:
-            opts = file[q + 2:]
+            opts = file[q + 2 :]
             file = file[:q]
             if opts.startswith("T="):
                 for k, v in enumerate(opts[2:].split(",")[:4]):
@@ -1498,16 +2210,24 @@ def decodeftppath(path):
     at = buff.rfind("@")
     if at >= 0:
         up = buff[:at]
-        buff = buff[at + 1:]
+        buff = buff[at + 1 :]
         q = up.find(":")
         if q >= 0:
-            passwd = up[q + 1:]
+            passwd = up[q + 1 :]
             up = up[:q]
         user = up
     return buff, file, user, passwd, topts
 
 
 def nextdltime(topts, stat):
+    """
+    Next download time.
+
+    :param list topts: download time options {poff,tint,toff,tretry} (s)
+    :param int stat: download status (0: retry)
+    :return: time of the next download
+    :rtype: gtime_t
+    """
     t = utc2gpst(timeget())
     tow, week = time2gpst(t)
     if stat == 0 and topts[3] > 0:
@@ -1519,7 +2239,13 @@ def nextdltime(topts, stat):
 
 
 def ftpthread(ftp):
-    import urllib.request  # pylint: disable=import-outside-toplevel
+    """
+    Download thread of an FTP/HTTP stream.
+
+    :param ftp_t ftp: FTP/HTTP download control
+    """
+    import urllib.request
+
     if not _G.localdir:
         tracet(2, "no local directory\n")
         ftp.error = 11
@@ -1527,7 +2253,7 @@ def ftpthread(ftp):
         return
     t = timeadd(utc2gpst(timeget()), ftp.topts[0])
     _, remote = reppath(ftp.file, t, "", "")
-    base = remote[remote.rfind("/") + 1:]
+    base = remote[remote.rfind("/") + 1 :]
     local = os.path.join(_G.localdir, base)
     tmpfile = local
     root, ext = os.path.splitext(local)
@@ -1550,7 +2276,10 @@ def ftpthread(ftp):
         with opener.open(url, timeout=FTP_TIMEOUT) as r, open(local, "wb") as f:
             f.write(r.read())
     except Exception as err:  # pylint: disable=broad-exception-caught
-        tracet(2, "download error: url=%s err=%s\n" % (url, err))
+        tracet(
+            2,
+            "download error: url=%s://%s/%s err=%s\n" % (proto, ftp.addr, remote, err),
+        )
         try:
             os.remove(local)
         except OSError:
@@ -1572,6 +2301,15 @@ def ftpthread(ftp):
 
 
 def openftp(path, type_, msg):
+    """
+    Open FTP.
+
+    :param str path: path
+    :param int type_: 0: FTP, 1: HTTP
+    :param str msg: message text
+    :return: download control
+    :rtype: ftp_t
+    """
     msg.s = ""
     ftp = ftp_t()
     ftp.proto = type_
@@ -1581,10 +2319,24 @@ def openftp(path, type_, msg):
 
 
 def closeftp(ftp):  # pylint: disable=unused-argument
+    """
+    Close FTP.
+
+    :param ftp_t ftp: FTP/HTTP download control
+    """
     return
 
 
 def readftp(ftp, n, msg):
+    """
+    Read FTP.
+
+    :param ftp_t ftp: FTP/HTTP download control
+    :param int n: number of items
+    :param str msg: message text
+    :return: path of the downloaded file, followed by CR LF
+    :rtype: bytes
+    """
     t = utc2gpst(timeget())
     if timediff(t, ftp.tnext) < 0.0:
         return b""
@@ -1608,15 +2360,35 @@ def readftp(ftp, n, msg):
 
 
 def stateftp(ftp):
+    """
+    Get state FTP.
+
+    :param ftp_t ftp: FTP/HTTP download control
+    :return: state (0: close, 2: wait, 3: active)
+    :rtype: int
+    """
     return 0 if not ftp else (2 if ftp.state == 0 else (3 if ftp.state <= 2 else -1))
 
 
 def statexftp(ftp, msg):  # pylint: disable=unused-argument
+    """
+    Get extended state FTP.
+
+    :param ftp_t ftp: FTP/HTTP download control
+    :param str msg: message text
+    :return: state (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    """
     return stateftp(ftp)
 
 
 # memory buffer -------------------------------------------------------------------
 class membuf_t:
+    """
+    Memory buffer control.
+
+    :param int size: buffer size (bytes)
+    """
+
     def __init__(self, size):
         self.state = 1
         self.wp = self.rp = 0
@@ -1626,6 +2398,14 @@ class membuf_t:
 
 
 def openmembuf(path, msg):
+    """
+    Open memory buffer.
+
+    :param str path: path
+    :param str msg: message text
+    :return: memory buffer, or None on error
+    :rtype: membuf_t or None
+    """
     size = _sscanf_int(path) if path else None
     membuf = membuf_t(size or DEFAULT_MEMBUF_SIZE)
     msg.s = "membuf sizebuf=%d" % membuf.bufsize
@@ -1633,10 +2413,24 @@ def openmembuf(path, msg):
 
 
 def closemembuf(membuf):  # pylint: disable=unused-argument
+    """
+    Close memory buffer.
+
+    :param membuf_t membuf: memory buffer
+    """
     return
 
 
 def readmembuf(membuf, n, msg):  # pylint: disable=unused-argument
+    """
+    Read memory buffer.
+
+    :param membuf_t membuf: memory buffer
+    :param int n: number of items
+    :param str msg: message text
+    :return: data read
+    :rtype: bytes
+    """
     if not membuf:
         return b""
     with membuf.lock:
@@ -1652,6 +2446,15 @@ def readmembuf(membuf, n, msg):  # pylint: disable=unused-argument
 
 
 def writemembuf(membuf, buff, msg):
+    """
+    Write memory buffer.
+
+    :param membuf_t membuf: memory buffer
+    :param bytes buff: data buffer
+    :param str msg: message text
+    :return: number of bytes written
+    :rtype: int
+    """
     if not membuf:
         return 0
     with membuf.lock:
@@ -1668,23 +2471,39 @@ def writemembuf(membuf, buff, msg):
 
 
 def statemembuf(membuf):
+    """
+    Get state memory buffer.
+
+    :param membuf_t membuf: memory buffer
+    :return: state (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    """
     return membuf.state if membuf else 0
 
 
 def statexmembuf(membuf, msg):
+    """
+    Get extended state memory buffer.
+
+    :param membuf_t membuf: memory buffer
+    :param str msg: message text
+    :return: state (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    """
     state = membuf.state if membuf else 0
     msg.s = "membuf:\n  state   = %d\n" % state
     if not state:
         return 0
     msg.s += "  buffsize= %d\n  wp      = %d\n  rp      = %d\n" % (
-        membuf.bufsize, membuf.wp, membuf.rp)
+        membuf.bufsize,
+        membuf.wp,
+        membuf.rp,
+    )
     return state
 
 
 # public api -------------------------------------------------------------------------
 _OPEN = {
-    STR_SERIAL: lambda p, m, msg: openserial(p, m, msg),
-    STR_FILE: lambda p, m, msg: openfile(p, m, msg),
+    STR_SERIAL: openserial,
+    STR_FILE: openfile,
     STR_TCPSVR: lambda p, m, msg: opentcpsvr(p, msg),
     STR_TCPCLI: lambda p, m, msg: opentcpcli(p, msg),
     STR_NTRIPSVR: lambda p, m, msg: openntrip(p, 0, msg),
@@ -1697,49 +2516,99 @@ _OPEN = {
     STR_HTTP: lambda p, m, msg: openftp(p, 1, msg),
 }
 _CLOSE = {
-    STR_SERIAL: closeserial, STR_FILE: closefile, STR_TCPSVR: closetcpsvr,
-    STR_TCPCLI: closetcpcli, STR_NTRIPSVR: closentrip, STR_NTRIPCLI: closentrip,
-    STR_NTRIPCAS: closentripc, STR_UDPSVR: closeudpsvr, STR_UDPCLI: closeudpcli,
-    STR_MEMBUF: closemembuf, STR_FTP: closeftp, STR_HTTP: closeftp,
+    STR_SERIAL: closeserial,
+    STR_FILE: closefile,
+    STR_TCPSVR: closetcpsvr,
+    STR_TCPCLI: closetcpcli,
+    STR_NTRIPSVR: closentrip,
+    STR_NTRIPCLI: closentrip,
+    STR_NTRIPCAS: closentripc,
+    STR_UDPSVR: closeudpsvr,
+    STR_UDPCLI: closeudpcli,
+    STR_MEMBUF: closemembuf,
+    STR_FTP: closeftp,
+    STR_HTTP: closeftp,
 }
 _READ = {
-    STR_SERIAL: readserial, STR_FILE: readfile, STR_TCPSVR: readtcpsvr,
-    STR_TCPCLI: readtcpcli, STR_NTRIPSVR: readntrip, STR_NTRIPCLI: readntrip,
-    STR_NTRIPCAS: readntripc, STR_UDPSVR: readudpsvr, STR_MEMBUF: readmembuf,
-    STR_FTP: readftp, STR_HTTP: readftp,
+    STR_SERIAL: readserial,
+    STR_FILE: readfile,
+    STR_TCPSVR: readtcpsvr,
+    STR_TCPCLI: readtcpcli,
+    STR_NTRIPSVR: readntrip,
+    STR_NTRIPCLI: readntrip,
+    STR_NTRIPCAS: readntripc,
+    STR_UDPSVR: readudpsvr,
+    STR_MEMBUF: readmembuf,
+    STR_FTP: readftp,
+    STR_HTTP: readftp,
 }
 _WRITE = {
-    STR_SERIAL: writeserial, STR_FILE: writefile, STR_TCPSVR: writetcpsvr,
-    STR_TCPCLI: writetcpcli, STR_NTRIPSVR: writentrip, STR_NTRIPCLI: writentrip,
-    STR_NTRIPCAS: writentripc, STR_UDPCLI: writeudpcli, STR_MEMBUF: writemembuf,
+    STR_SERIAL: writeserial,
+    STR_FILE: writefile,
+    STR_TCPSVR: writetcpsvr,
+    STR_TCPCLI: writetcpcli,
+    STR_NTRIPSVR: writentrip,
+    STR_NTRIPCLI: writentrip,
+    STR_NTRIPCAS: writentripc,
+    STR_UDPCLI: writeudpcli,
+    STR_MEMBUF: writemembuf,
 }
 _STATE = {
-    STR_SERIAL: stateserial, STR_FILE: statefile, STR_TCPSVR: statetcpsvr,
-    STR_TCPCLI: statetcpcli, STR_NTRIPSVR: statentrip, STR_NTRIPCLI: statentrip,
-    STR_NTRIPCAS: statentripc, STR_UDPSVR: stateudpsvr, STR_UDPCLI: stateudpcli,
-    STR_MEMBUF: statemembuf, STR_FTP: stateftp, STR_HTTP: stateftp,
+    STR_SERIAL: stateserial,
+    STR_FILE: statefile,
+    STR_TCPSVR: statetcpsvr,
+    STR_TCPCLI: statetcpcli,
+    STR_NTRIPSVR: statentrip,
+    STR_NTRIPCLI: statentrip,
+    STR_NTRIPCAS: statentripc,
+    STR_UDPSVR: stateudpsvr,
+    STR_UDPCLI: stateudpcli,
+    STR_MEMBUF: statemembuf,
+    STR_FTP: stateftp,
+    STR_HTTP: stateftp,
 }
 _STATEX = {
-    STR_SERIAL: statexserial, STR_FILE: statexfile, STR_TCPSVR: statextcpsvr,
-    STR_TCPCLI: statextcpcli, STR_NTRIPSVR: statexntrip, STR_NTRIPCLI: statexntrip,
-    STR_NTRIPCAS: statexntripc, STR_UDPSVR: statexudpsvr, STR_UDPCLI: statexudpcli,
-    STR_MEMBUF: statexmembuf, STR_FTP: statexftp, STR_HTTP: statexftp,
+    STR_SERIAL: statexserial,
+    STR_FILE: statexfile,
+    STR_TCPSVR: statextcpsvr,
+    STR_TCPCLI: statextcpcli,
+    STR_NTRIPSVR: statexntrip,
+    STR_NTRIPCLI: statexntrip,
+    STR_NTRIPCAS: statexntripc,
+    STR_UDPSVR: statexudpsvr,
+    STR_UDPCLI: statexudpcli,
+    STR_MEMBUF: statexmembuf,
+    STR_FTP: statexftp,
+    STR_HTTP: statexftp,
 }
 
 
 def strinitcom():
-    """initialize stream environment (nothing to do in Python)"""
+    """Initialize the stream environment (nothing to do in Python)."""
     tracet(3, "strinitcom:\n")
 
 
 def strinit(stream):
-    """initialize stream"""
+    """
+    Initialize a stream.
+
+    :param stream_t stream: stream
+    """
     tracet(3, "strinit:\n")
     stream.__init__()  # pylint: disable=unnecessary-dunder-call
 
 
 def stropen(stream, type_, mode, path):
-    """open stream (1:ok, 0:error)"""
+    """
+    Open a stream.
+
+    :param stream_t stream: stream
+    :param int type_: stream type (``STR_???``)
+    :param int mode: stream mode (``STR_MODE_???``)
+    :param str path: stream path
+    :return: status (0: error, 1: ok)
+    :rtype: int
+    """
     tracet(3, "stropen: type=%d mode=%d path=%s\n" % (type_, mode, path))
     stream.type = type_
     stream.mode = mode
@@ -1759,7 +2628,11 @@ def stropen(stream, type_, mode, path):
 
 
 def strclose(stream):
-    """close stream"""
+    """
+    Close a stream.
+
+    :param stream_t stream: stream
+    """
     tracet(3, "strclose: type=%d mode=%d\n" % (stream.type, stream.mode))
     with stream.lock:
         if stream.port is not None:
@@ -1776,7 +2649,12 @@ def strclose(stream):
 
 
 def strsync(stream1, stream2):
-    """sync time for streams (file replay)"""
+    """
+    Synchronize the time of two file replay streams.
+
+    :param stream_t stream1: stream 1
+    :param stream_t stream2: stream 2
+    """
     if stream1.type != STR_FILE or stream2.type != STR_FILE:
         return
     if stream1.port and stream2.port:
@@ -1784,15 +2662,32 @@ def strsync(stream1, stream2):
 
 
 def strlock(stream):
+    """
+    Lock a stream.
+
+    :param stream_t stream: stream
+    """
     stream.lock.acquire()
 
 
 def strunlock(stream):
+    """
+    Unlock a stream.
+
+    :param stream_t stream: stream
+    """
     stream.lock.release()
 
 
 def strread(stream, n):
-    """read stream -> bytes (C: nr = strread(stream, buff, n))"""
+    """
+    Read from a stream (without blocking).
+
+    :param stream_t stream: stream
+    :param int n: maximum number of bytes
+    :return: data read
+    :rtype: bytes
+    """
     tick = tickget()
     if not stream.mode & STR_MODE_R or stream.port is None:
         return b""
@@ -1813,7 +2708,14 @@ def strread(stream, n):
 
 
 def strwrite(stream, buff):
-    """write stream -> number of bytes written"""
+    """
+    Write to a stream (without blocking).
+
+    :param stream_t stream: stream unsinged
+    :param bytes buff: data buffer
+    :return: status (0: error, 1: ok)
+    :rtype: int
+    """
     tick = tickget()
     if not stream.mode & STR_MODE_W or stream.port is None:
         return 0
@@ -1834,11 +2736,19 @@ def strwrite(stream, buff):
 
 
 def strstat(stream, msg=None):
-    """stream status (-1:error,0:close,1:wait,2:connect,3:active)
-    msg: optional list to receive the status message as msg[0]"""
+    """
+    Get the stream status.
+
+    :param stream_t stream: stream
+    :param msg: list that receives the status message as its first item (None: no
+        output)
+    :type msg: list or None
+    :return: status (-1: error, 0: close, 1: wait, 2: connect, 3: active)
+    :rtype: int
+    """
     with stream.lock:
         if msg is not None:
-            msg[:] = [stream.msg.s[:MAXSTRMSG - 1]]
+            msg[:] = [stream.msg.s[: MAXSTRMSG - 1]]
         if stream.port is None:
             return stream.state
         fn = _STATE.get(stream.type)
@@ -1851,7 +2761,13 @@ def strstat(stream, msg=None):
 
 
 def strstatx(stream):
-    """extended stream status -> (state, message)"""
+    """
+    Get the extended stream status.
+
+    :param stream_t stream: stream
+    :return: (state, message)
+    :rtype: tuple
+    """
     with stream.lock:
         if stream.port is None:
             return stream.state, ""
@@ -1866,13 +2782,24 @@ def strstatx(stream):
 
 
 def strsum(stream):
-    """-> (inb, inr, outb, outr)"""
+    """
+    Get the stream statistics.
+
+    :param stream_t stream: stream
+    :return: (input bytes, input rate (bps), output bytes, output rate (bps))
+    :rtype: tuple
+    """
     with stream.lock:
         return stream.inb, stream.inr, stream.outb, stream.outr
 
 
 def strsetopt(opt):
-    """set global stream options [toinact, ticonnect, tirate, buffsize, fswapmargin]"""
+    """
+    Set the global stream options.
+
+    :param list opt: {inactive timeout (ms), reconnect interval (ms), rate averaging
+        time (ms), buffer size (bytes), file swap margin (s)}
+    """
     tracet(3, "strsetopt: opt=%s\n" % " ".join("%d" % v for v in opt))
     _G.toinact = 1000 if 0 < opt[0] < 1000 else opt[0]
     _G.ticonnect = 1000 if opt[1] < 1000 else opt[1]
@@ -1882,7 +2809,13 @@ def strsetopt(opt):
 
 
 def strsettimeout(stream, toinact, tirecon):
-    """set timeout (ms) and reconnect interval (ms) of a tcp/ntrip client stream"""
+    """
+    Set the timeouts of a TCP or NTRIP client stream.
+
+    :param stream_t stream: stream (STR_TCPCLI,STR_NTRIPCLI,STR_NTRIPSVR)
+    :param int toinact: inactive timeout (ms) (0: no timeout)
+    :param int tirecon: reconnect interval (ms) (0: no reconnect)
+    """
     if stream.type == STR_TCPCLI:
         tcpcli = stream.port
     elif stream.type in (STR_NTRIPCLI, STR_NTRIPSVR):
@@ -1896,25 +2829,47 @@ def strsettimeout(stream, toinact, tirecon):
 
 
 def strsetdir(dir_):
-    """set local directory for ftp/http download"""
+    """
+    Set the local directory for FTP/HTTP downloads.
+
+    :param str dir_: directory for download files
+    """
     _G.localdir = dir_
 
 
 def strsetproxy(addr):
-    """set http/ntrip proxy address"""
+    """
+    Set the HTTP/NTRIP proxy address.
+
+    :param str addr: http/NTRIP proxy address <address>:<port>
+    """
     _G.proxyaddr = addr
 
 
 def strgettime(stream):
-    """stream time (replay start time for file input, else current gpst)"""
+    """
+    Get the stream time (start time of a file replay, otherwise the current time).
+
+    :param stream_t stream: stream
+    :return: time (GPST)
+    :rtype: gtime_t
+    """
     if stream.type == STR_FILE and stream.mode & STR_MODE_R and stream.port:
         return timeadd(stream.port.time, stream.port.start)
     return utc2gpst(timeget())
 
 
 def strsendnmea(stream, sol):
-    """send NMEA GGA request"""
-    from pyrtklib.rtklib.solution import outnmea_gga  # pylint: disable=import-outside-toplevel
+    """
+    Send an NMEA GGA request.
+
+    :param stream_t stream: stream
+    :param sol_t sol: solution
+    """
+    from pyrtklib.rtklib.solution import (
+        outnmea_gga,
+    )
+
     tracet(3, "strsendnmea: rr=%.3f %.3f %.3f\n" % (sol.rr[0], sol.rr[1], sol.rr[2]))
     buff = outnmea_gga(sol)
     if isinstance(buff, str):
@@ -1923,6 +2878,13 @@ def strsendnmea(stream, sol):
 
 
 def gen_hex(msg):
+    """
+    Generate general hex message.
+
+    :param str msg: hexadecimal text
+    :return: message bytes
+    :rtype: bytes
+    """
     out = bytearray()
     for a in msg.split(" ")[:256]:
         if not a:
@@ -1939,6 +2901,14 @@ def gen_hex(msg):
 
 
 def set_brate(stream, brate):
+    """
+    Set bitrate.
+
+    :param stream_t stream: stream
+    :param int brate: bit rate (bps)
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     if stream.type != STR_SERIAL:
         return 0
     type_, mode, path = stream.type, stream.mode, stream.path
@@ -1956,11 +2926,17 @@ def _gen_rcv(kind, msg):
     """receiver command generators (ublox/skytraq/nvs modules when available)"""
     try:
         if kind == "UBX":
-            from pyrtklib.rtklib.rcv.ublox import gen_ubx as fn  # pylint: disable=import-outside-toplevel
+            from pyrtklib.rtklib.rcv.ublox import (
+                gen_ubx as fn,
+            )
         elif kind == "STQ":
-            from pyrtklib.rtklib.rcv.skytraq import gen_stq as fn  # pylint: disable=import-outside-toplevel
+            from pyrtklib.rtklib.rcv.skytraq import (
+                gen_stq as fn,
+            )
         else:
-            from pyrtklib.rtklib.rcv.nvs import gen_nvs as fn  # pylint: disable=import-outside-toplevel
+            from pyrtklib.rtklib.rcv.nvs import (
+                gen_nvs as fn,
+            )
     except ImportError:
         tracet(2, "strsendcmd: %s command generator not available\n" % kind)
         return b""
@@ -1968,7 +2944,13 @@ def _gen_rcv(kind, msg):
 
 
 def strsendcmd(stream, cmd):
-    """send receiver commands (lines; !WAIT, !BRATE, !UBX, !STQ, !NVS, !HEX)"""
+    """
+    Send receiver commands, one per line (!WAIT, !BRATE, !UBX, !STQ, !NVS and !HEX are
+    special).
+
+    :param stream_t stream: stream
+    :param str cmd: receiver command strings
+    """
     tracet(3, "strsendcmd: cmd=%s\n" % cmd)
     for msg in cmd.replace("\r", "\n").split("\n"):
         if not msg or msg[0] == "#":
@@ -1994,5 +2976,8 @@ def strsendcmd(stream, cmd):
             strwrite(stream, (msg + "\r\n").encode("latin-1"))
 
 
-__all__ = [n for n in dir() if n.startswith("str") or n in ("stream_t", "decodetcppath",
-                                                             "decodeftppath")]
+__all__ = [
+    n
+    for n in dir()
+    if n.startswith("str") or n in ("stream_t", "decodetcppath", "decodeftppath")
+]

@@ -7,15 +7,38 @@ ionospheric delay, plus VTEC spherical harmonics (RTCM SSR MT1264).
 import math
 
 from pyrtklib.rtklib.rtklib_h import (
-    MAXSAT, R2D, PI, FREQL1, TECK, tec_t, gtime_t,
+    MAXSAT,
+    R2D,
+    PI,
+    FREQL1,
+    TECK,
+    tec_t,
+    gtime_t,
 )
 from pyrtklib.rtklib.rtkcmn import (
-    trace, satid2no, str2num, str2time, timediff, time2str, expath,
-    ionppp, f32, norm, pos2ecef, time2gpst,
+    trace,
+    satid2no,
+    str2num,
+    str2time,
+    timediff,
+    time2str,
+    expath,
+    ionppp,
+    f32,
+    norm,
+    pos2ecef,
+    time2gpst,
 )
 
 
 def SQR(x):
+    """
+    Square of a value.
+
+    :param float x: input value
+    :return: ``x * x``
+    :rtype: float
+    """
     return x * x
 
 
@@ -26,6 +49,14 @@ MIN_HGT = -1000.0
 
 
 def getindex(value, range_):
+    """
+    Get index.
+
+    :param float value: grid coordinate
+    :param list range_: grid range {start,end,interval}
+    :return: index in the range (-1: out of range)
+    :rtype: int
+    """
     if range_[2] == 0.0:
         return 0
     if range_[1] > 0.0 and (value < range_[0] or range_[1] < value):
@@ -36,16 +67,44 @@ def getindex(value, range_):
 
 
 def nitem(range_):
+    """
+    Get number of items.
+
+    :param list range_: grid range {start,end,interval}
+    :return: number of grid points
+    :rtype: int
+    """
     return getindex(range_[1], range_) + 1
 
 
 def dataindex(i, j, k, ndata):
+    """
+    Data index (i:lat,j:lon,k:hgt).
+
+    :param int i: latitude index
+    :param int j: longitude index
+    :param int k: height index
+    :param list ndata: numbers of grid points {lat,lon,h}
+    :return: index in the grid data (-1: out of range)
+    :rtype: int
+    """
     if i < 0 or ndata[0] <= i or j < 0 or ndata[1] <= j or k < 0 or ndata[2] <= k:
         return -1
     return i + ndata[0] * (j + ndata[1] * k)
 
 
 def addtec(lats, lons, hgts, rb, nav):
+    """
+    Add TEC data to navigation data.
+
+    :param list lats: latitude range {start,end,interval} (deg)
+    :param list lons: longitude range {start,end,interval} (deg)
+    :param list hgts: height range {start,end,interval} (km)
+    :param float rb: earth radius (km)
+    :param nav_t nav: navigation data
+    :return: the new TEC grid record, or None on error
+    :rtype: tec_t or None
+    """
     trace(3, "addtec  :\n")
     ndata = [nitem(lats), nitem(lons), nitem(hgts)]
     if ndata[0] > 1 and ndata[1] > 1 and ndata[2] > 0:
@@ -73,6 +132,12 @@ class _Lines:
         self.fp = fp
 
     def fgets(self):
+        """
+        Read a line.
+
+        :return: line, or None at the end of the file
+        :rtype: str or None
+        """
         line = self.fp.readline(1023)
         return line if line else None
 
@@ -82,6 +147,13 @@ def _label_is(buff, text):
 
 
 def readionexdcb(fp, dcb, rms):
+    """
+    Read IONEX DCB aux data.
+
+    :param file fp: file object
+    :param list dcb: differential code biases (m)
+    :param list rms: RMS of the differential code biases (m)
+    """
     trace(3, "readionexdcb:\n")
     for i in range(MAXSAT):
         dcb[i] = rms[i] = 0.0
@@ -104,7 +176,16 @@ def readionexdcb(fp, dcb, rms):
 
 
 def readionexh(fp, h, dcb, rms):
-    """read header into dict h (lats,lons,hgts,rb,nexp); returns version"""
+    """
+    Read the IONEX header into h (lats, lons, hgts, rb and nexp).
+
+    :param file fp: file object
+    :param h: header data
+    :param list dcb: differential code biases (m)
+    :param list rms: RMS of the differential code biases (m)
+    :return: IONEX version (0.0: error)
+    :rtype: float
+    """
     ver = 0.0
     trace(3, "readionexh:\n")
     while True:
@@ -114,19 +195,21 @@ def readionexh(fp, h, dcb, rms):
         if len(buff) < 60:
             continue
         if _label_is(buff, "IONEX VERSION / TYPE"):
-            if len(buff) > 20 and buff[20] == 'I':
+            if len(buff) > 20 and buff[20] == "I":
                 ver = str2num(buff, 0, 8)
         elif _label_is(buff, "BASE RADIUS"):
-            h['rb'] = str2num(buff, 0, 8)
+            h["rb"] = str2num(buff, 0, 8)
         elif _label_is(buff, "HGT1 / HGT2 / DHGT"):
-            h['hgts'] = [str2num(buff, 2, 6), str2num(buff, 8, 6), str2num(buff, 14, 6)]
+            h["hgts"] = [str2num(buff, 2, 6), str2num(buff, 8, 6), str2num(buff, 14, 6)]
         elif _label_is(buff, "LAT1 / LAT2 / DLAT"):
-            h['lats'] = [str2num(buff, 2, 6), str2num(buff, 8, 6), str2num(buff, 14, 6)]
+            h["lats"] = [str2num(buff, 2, 6), str2num(buff, 8, 6), str2num(buff, 14, 6)]
         elif _label_is(buff, "LON1 / LON2 / DLON"):
-            h['lons'] = [str2num(buff, 2, 6), str2num(buff, 8, 6), str2num(buff, 14, 6)]
+            h["lons"] = [str2num(buff, 2, 6), str2num(buff, 8, 6), str2num(buff, 14, 6)]
         elif _label_is(buff, "EXPONENT"):
-            h['nexp'] = str2num(buff, 0, 6)
-        elif _label_is(buff, "START OF AUX DATA") and "DIFFERENTIAL CODE BIASES" in buff:
+            h["nexp"] = str2num(buff, 0, 6)
+        elif (
+            _label_is(buff, "START OF AUX DATA") and "DIFFERENTIAL CODE BIASES" in buff
+        ):
             readionexdcb(fp, dcb, rms)
         elif _label_is(buff, "END OF HEADER"):
             return ver
@@ -134,6 +217,19 @@ def readionexh(fp, h, dcb, rms):
 
 
 def readionexb(fp, lats, lons, hgts, rb, nexp, nav):
+    """
+    Read IONEX body.
+
+    :param file fp: file object
+    :param list lats: latitude range {start,end,interval} (deg)
+    :param list lons: longitude range {start,end,interval} (deg)
+    :param list hgts: height range {start,end,interval} (km)
+    :param float rb: earth radius (km)
+    :param float nexp: exponent of the TEC values
+    :param nav_t nav: navigation data
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     p = None
     time = gtime_t()
     type_ = 0
@@ -200,6 +296,11 @@ def readionexb(fp, lats, lons, hgts, rb, nexp, nav):
 
 
 def combtec(nav):
+    """
+    Combine TEC grid data.
+
+    :param nav_t nav: navigation data
+    """
     trace(3, "combtec : nav->nt=%d\n" % len(nav.tec))
     tec = nav.tec
     nt = len(tec)
@@ -220,7 +321,13 @@ def combtec(nav):
 
 
 def readtec(file, nav, opt):
-    """read IONEX TEC grid file(s) (wild-card expanded) into nav.tec"""
+    """
+    Read IONEX TEC grid file(s) (wild-card expanded) into nav.TEC.
+
+    :param str file: IONEX TEC grid file (wild-card ``*`` is expanded)
+    :param nav_t nav: navigation data, updated
+    :param int opt: read option (1: no clear of TEC data, 0: clear)
+    """
     dcb = [0.0] * MAXSAT
     rms = [0.0] * MAXSAT
     trace(3, "readtec : file=%s\n" % file)
@@ -229,24 +336,37 @@ def readtec(file, nav, opt):
         nav.nt = nav.ntmax = 0
     for f in expath(file):
         try:
-            fh = open(f, 'r', encoding='latin-1', newline=None)
+            fh = open(f, "r", encoding="latin-1", newline=None)
         except OSError:
             trace(2, "ionex file open error %s\n" % f)
             continue
         with fh:
             fp = _Lines(fh)
-            h = {'lats': [0.0] * 3, 'lons': [0.0] * 3, 'hgts': [0.0] * 3,
-                 'rb': 0.0, 'nexp': -1.0}
+            h = {
+                "lats": [0.0] * 3,
+                "lons": [0.0] * 3,
+                "hgts": [0.0] * 3,
+                "rb": 0.0,
+                "nexp": -1.0,
+            }
             if readionexh(fp, h, dcb, rms) <= 0.0:
                 trace(2, "ionex file format error %s\n" % f)
                 continue
-            readionexb(fp, h['lats'], h['lons'], h['hgts'], h['rb'], h['nexp'], nav)
+            readionexb(fp, h["lats"], h["lons"], h["hgts"], h["rb"], h["nexp"], nav)
     if len(nav.tec) > 0:
         combtec(nav)
 
 
 def interptec(tec, k, posp):
-    """interpolate tec grid; returns (stat, value, rms)"""
+    """
+    Interpolate a TEC grid.
+
+    :param tec_t tec: TEC grid data
+    :param int k: height index
+    :param list posp: ionospheric pierce point position {lat,lon,h} (rad,m)
+    :return: (status (1: ok, 0: error), TEC (TECU), RMS (TECU))
+    :rtype: tuple
+    """
     trace(3, "interptec: k=%d posp=%.2f %.2f\n" % (k, posp[0] * R2D, posp[1] * R2D))
     value = rms = 0.0
     if tec.lats[2] == 0.0 or tec.lons[2] == 0.0:
@@ -272,13 +392,23 @@ def interptec(tec, k, posp):
         d[n] = tec.data[index]
         r[n] = tec.rms[index]
     if d[0] > 0.0 and d[1] > 0.0 and d[2] > 0.0 and d[3] > 0.0:
-        value = (1.0 - a) * (1.0 - b) * d[0] + a * (1.0 - b) * d[1] + (1.0 - a) * b * d[2] + a * b * d[3]
-        rms = (1.0 - a) * (1.0 - b) * r[0] + a * (1.0 - b) * r[1] + (1.0 - a) * b * r[2] + a * b * r[3]
+        value = (
+            (1.0 - a) * (1.0 - b) * d[0]
+            + a * (1.0 - b) * d[1]
+            + (1.0 - a) * b * d[2]
+            + a * b * d[3]
+        )
+        rms = (
+            (1.0 - a) * (1.0 - b) * r[0]
+            + a * (1.0 - b) * r[1]
+            + (1.0 - a) * b * r[2]
+            + a * b * r[3]
+        )
     elif a <= 0.5 and b <= 0.5 and d[0] > 0.0:
         value, rms = d[0], r[0]
-    elif a > 0.5 and b <= 0.5 and d[1] > 0.0:
+    elif b <= 0.5 < a and d[1] > 0.0:
         value, rms = d[1], r[1]
-    elif a <= 0.5 and b > 0.5 and d[2] > 0.0:
+    elif a <= 0.5 < b and d[2] > 0.0:
         value, rms = d[2], r[2]
     elif a > 0.5 and b > 0.5 and d[3] > 0.0:
         value, rms = d[3], r[3]
@@ -297,11 +427,25 @@ def interptec(tec, k, posp):
 
 
 def iondelay(time, tec, pos, azel, opt):
-    """ionosphere delay by one tec grid; returns (stat, delay, var)"""
+    """
+    Ionosphere delay by one TEC grid.
+
+    :param gtime_t time: time
+    :param tec_t tec: TEC grid data
+    :param list pos: geodetic position {lat,lon,h} (rad,m)
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :param int opt: model options (bit 0: 0: earth-fixed, 1: sun-fixed, bit 1: 0:
+        single-layer, 1: modified single-layer)
+    :return: (status (1: ok, 0: error), delay (m), variance (m^2))
+    :rtype: tuple
+    """
     fact = TECK / SQR(FREQL1)  # tecu->L1 iono (m)
     posp = [0.0] * 3
-    trace(3, "iondelay: time=%s pos=%.1f %.1f azel=%.1f %.1f\n" % (
-        time2str(time, 0), pos[0] * R2D, pos[1] * R2D, azel[0] * R2D, azel[1] * R2D))
+    trace(
+        3,
+        "iondelay: time=%s pos=%.1f %.1f azel=%.1f %.1f\n"
+        % (time2str(time, 0), pos[0] * R2D, pos[1] * R2D, azel[0] * R2D, azel[1] * R2D),
+    )
     delay = var = 0.0
     for i in range(tec.ndata[2]):
         hion = tec.hgts[0] + tec.hgts[2] * i
@@ -321,9 +465,25 @@ def iondelay(time, tec, pos, azel, opt):
 
 
 def iontec(time, nav, pos, azel, opt, delay, var):
-    """ionospheric delay by tec grid data; delay/var are 1-element lists"""
-    trace(3, "iontec  : time=%s pos=%.1f %.1f azel=%.1f %.1f\n" % (
-        time2str(time, 0), pos[0] * R2D, pos[1] * R2D, azel[0] * R2D, azel[1] * R2D))
+    """
+    Ionospheric delay by TEC grid data.
+
+    :param gtime_t time: time (GPST)
+    :param nav_t nav: navigation data
+    :param list pos: receiver position {lat,lon,h} (rad,m)
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :param int opt: model options (bit 0: 0: earth-fixed, 1: sun-fixed, bit 1: 0:
+        single-layer, 1: modified single-layer)
+    :param list delay: ionospheric delay (L1) (m), output
+    :param list var: ionospheric delay (L1) variance (m^2), output
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
+    trace(
+        3,
+        "iontec  : time=%s pos=%.1f %.1f azel=%.1f %.1f\n"
+        % (time2str(time, 0), pos[0] * R2D, pos[1] * R2D, azel[0] * R2D, azel[1] * R2D),
+    )
     if azel[1] < MIN_EL or pos[2] < MIN_HGT:
         delay[0] = 0.0
         var[0] = VAR_NOTEC
@@ -345,8 +505,17 @@ def iontec(time, nav, pos, azel, opt, delay, var):
     s0, d0, v0 = iondelay(time, tec[i - 1], pos, azel, opt)
     s1, d1, v1 = iondelay(time, tec[i], pos, azel, opt)
     if not s0 and not s1:
-        trace(2, "%s: tec grid out of area pos=%6.2f %7.2f azel=%6.1f %5.1f\n" % (
-            time2str(time, 0), pos[0] * R2D, pos[1] * R2D, azel[0] * R2D, azel[1] * R2D))
+        trace(
+            2,
+            "%s: tec grid out of area pos=%6.2f %7.2f azel=%6.1f %5.1f\n"
+            % (
+                time2str(time, 0),
+                pos[0] * R2D,
+                pos[1] * R2D,
+                azel[0] * R2D,
+                azel[1] * R2D,
+            ),
+        )
         return 0
     if s0 and s1:
         a = timediff(time, tec[i - 1].time) / tt
@@ -363,11 +532,27 @@ def iontec(time, nav, pos, azel, opt, delay, var):
 
 
 def ionvtec(time, nav, pos, azel, freq, delay, var):
-    """ionospheric delay by VTEC spherical harmonics; delay/var 1-elem lists.
-    delay is positive for code at freq, i.e. corrected = meas - delay"""
+    """
+    Ionospheric delay by VTEC spherical harmonics.
+
+    The delay is positive for the code at freq: corrected = measured - delay.
+
+    :param gtime_t time: time (GPST)
+    :param nav_t nav: navigation data (VTEC coefficients)
+    :param list pos: receiver position {lat,lon,h} (rad,rad,m)
+    :param list azel: azimuth/elevation {az,el} (rad)
+    :param float freq: signal frequency (Hz)
+    :param list delay: ionospheric delay (m), output
+    :param list var: variance output (m^2), as a one-element list
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     re = 6370.0  # IGS SSR spherical Earth radius (km)
-    trace(4, "ionvtec: time=%s pos=%.3f %.3f azel=%.3f %.3f\n" % (
-        time2str(time, 0), pos[0] * R2D, pos[1] * R2D, azel[0] * R2D, azel[1] * R2D))
+    trace(
+        4,
+        "ionvtec: time=%s pos=%.3f %.3f azel=%.3f %.3f\n"
+        % (time2str(time, 0), pos[0] * R2D, pos[1] * R2D, azel[0] * R2D, azel[1] * R2D),
+    )
     delay[0] = var[0] = 0.0
     v = nav.vtec
     if v.nlay <= 0 or v.nlay > 4:
@@ -379,8 +564,11 @@ def ionvtec(time, nav, pos, azel, freq, delay, var):
     if not math.isfinite(v.qi) or v.qi < 0.0 or v.qi >= 25.55:
         return 0
     r = pos2ecef(pos)
-    spos = [math.atan2(r[2], math.sqrt(SQR(r[0]) + SQR(r[1]))), pos[1],
-            norm(r, 3) - re * 1000.0]
+    spos = [
+        math.atan2(r[2], math.sqrt(SQR(r[0]) + SQR(r[1]))),
+        pos[1],
+        norm(r, 3) - re * 1000.0,
+    ]
     # Retain geodetic az/el: local vertical differs by at most ~0.2 deg. An
     # exact spherical line of sight would require changing the caller.
     tod = math.fmod(time2gpst(time)[0], 86400.0)  # SSR time is GPST, not UTC
@@ -413,8 +601,12 @@ def ionvtec(time, nav, pos, azel, freq, delay, var):
         for j in range(2, nmax + 1):
             for k in range(j - 1):
                 anm = math.sqrt((2 * j + 1) * (2 * j - 1) / (float(j - k) * (j + k)))
-                bnm = math.sqrt((2 * j + 1) * (j + k - 1) * (j - k - 1) /
-                                (float(j - k) * (j + k) * (2 * j - 3)))
+                bnm = math.sqrt(
+                    (2 * j + 1)
+                    * (j + k - 1)
+                    * (j - k - 1)
+                    / (float(j - k) * (j + k) * (2 * j - 3))
+                )
                 P[j][k] = anm * sinp * P[j - 1][k] - bnm * P[j - 2][k]
             P[j][j - 1] = math.sqrt(2 * j + 1) * sinp * P[j - 1][j - 1]
             P[j][j] = math.sqrt((2 * j + 1) / (2.0 * j)) * cosp * P[j - 1][j - 1]
@@ -429,7 +621,9 @@ def ionvtec(time, nav, pos, azel, freq, delay, var):
         for j in range(nmax + 1):
             vtec += v.cosC[i][j][0] * P[j][0]
             for k in range(1, min(j, mmax) + 1):
-                vtec += (v.cosC[i][j][k] * cosl[k] + v.sinC[i][j][k] * sinl[k]) * P[j][k]
+                vtec += (v.cosC[i][j][k] * cosl[k] + v.sinC[i][j][k] * sinl[k]) * P[j][
+                    k
+                ]
         stec += max(vtec, 0.0) * fs
     fact = TECK / SQR(freq)
     delay[0] = fact * stec
@@ -437,6 +631,9 @@ def ionvtec(time, nav, pos, azel, freq, delay, var):
     # the largest shell mapping once. The spec does not define QI as sigma;
     # retain a conservative 10 m L1 vertical uncertainty floor.
     var[0] = SQR(maxfs) * (VAR_SSR_VTEC * SQR(SQR(FREQL1 / freq)) + SQR(fact * v.qi))
-    trace(4, "ionvtec: pppos=%.3f %.3f stec=%.1f delay=%.3f var=%.2f, freq=%.1f\n" % (
-        pppos[0] * R2D, pppos[1] * R2D, stec, delay[0], var[0], freq))
+    trace(
+        4,
+        "ionvtec: pppos=%.3f %.3f stec=%.1f delay=%.3f var=%.2f, freq=%.1f\n"
+        % (pppos[0] * R2D, pppos[1] * R2D, stec, delay[0], var[0], freq),
+    )
     return 1

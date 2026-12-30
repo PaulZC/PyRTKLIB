@@ -8,16 +8,34 @@ Copyright (C) 2007-2020 T.Takasu, rtklibexplorer contributors (BSD-2-Clause).
 Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-arguments,too-many-locals,too-many-branches
-
 import copy
 import math
 
 from pyrtklib.rtklib.rtklib_h import *  # pylint: disable=wildcard-import,unused-wildcard-import
 from pyrtklib.rtklib.rtkcmn import (
-    SQR, chisqr, dops, dot, dot3, ecef2pos, f32, geodist, ionmodel, lsq,
-    matmul, norm, sat2freq, satazel, satexclude, satsys_, seliflc, testsnr,
-    timeadd, time2str, trace, tropmodel, xyz2enu,
+    SQR,
+    chisqr,
+    dops,
+    dot,
+    dot3,
+    ecef2pos,
+    f32,
+    geodist,
+    ionmodel,
+    lsq,
+    matmul,
+    norm,
+    sat2freq,
+    satazel,
+    satexclude,
+    satsys_,
+    seliflc,
+    testsnr,
+    timeadd,
+    time2str,
+    trace,
+    tropmodel,
+    xyz2enu,
 )
 from pyrtklib.rtklib.ephemeris import getseleph, satposs
 from pyrtklib.rtklib.preceph import code2bias
@@ -33,15 +51,29 @@ REL_HUMI = 0.7
 MIN_EL = 5.0 * D2R
 MAX_GDOP = 30
 
-_EFACT = {SYS_GPS: EFACT_GPS, SYS_GLO: EFACT_GLO, SYS_SBS: EFACT_SBS,
-          SYS_CMP: EFACT_CMP, SYS_QZS: EFACT_QZS, SYS_IRN: EFACT_IRN}
+_EFACT = {
+    SYS_GPS: EFACT_GPS,
+    SYS_GLO: EFACT_GLO,
+    SYS_SBS: EFACT_SBS,
+    SYS_CMP: EFACT_CMP,
+    SYS_QZS: EFACT_QZS,
+    SYS_IRN: EFACT_IRN,
+}
 
 
 def varerr(opt, obs, el: float, sys: int) -> float:
-    """pseudorange measurement error variance"""
+    """
+    Pseudorange measurement error variance.
+
+    :param prcopt_t opt: processing options
+    :param obsd_t obs: observation data record
+    :param float el: elevation angle (rad)
+    :param int sys: satellite system (``SYS_???``)
+    :return: variance (m^2)
+    :rtype: float
+    """
     fact = 1.0 * _EFACT.get(sys, EFACT_GPS)
-    if el < MIN_EL:
-        el = MIN_EL
+    el = max(el, MIN_EL)
     varr = SQR(opt.err[1]) + SQR(opt.err[2]) / math.sin(el)
     if opt.err[6] > 0.0:
         varr += SQR(opt.err[6]) * math.pow(10, 0.1 * max(opt.err[5] - obs.SNR[0], 0))
@@ -54,7 +86,15 @@ def varerr(opt, obs, el: float, sys: int) -> float:
 
 
 def gettgd(sat: int, nav, type_: int) -> float:
-    """group delay parameter (m)"""
+    """
+    Group delay parameter.
+
+    :param int sat: satellite number
+    :param nav_t nav: navigation data
+    :param int type_: index in eph.tgd
+    :return: group delay (m)
+    :rtype: float
+    """
     sys = satsys_(sat)
     if sys == SYS_GLO:
         for i in range(nav.ng):
@@ -68,7 +108,15 @@ def gettgd(sat: int, nav, type_: int) -> float:
 
 
 def snrmask(obs, azel, opt) -> int:
-    """test SNR mask"""
+    """
+    Test the SNR mask.
+
+    :param obsd_t obs: observation data record
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :param prcopt_t opt: processing options
+    :return: 0 if the observation is masked, otherwise 1
+    :rtype: int
+    """
     if testsnr(0, 0, azel[1], obs.SNR[0], opt.snrmask):
         return 0
     if opt.ionoopt == IONOOPT_IFLC:
@@ -79,7 +127,15 @@ def snrmask(obs, azel, opt) -> int:
 
 
 def prange(obs, nav, opt):
-    """iono-free or pseudo iono-free pseudorange: returns (P, var)"""
+    """
+    Iono-free or pseudo iono-free pseudorange with code bias correction.
+
+    :param obsd_t obs: observation data record
+    :param nav_t nav: navigation data
+    :param prcopt_t opt: processing options
+    :return: (pseudorange (m), variance (m^2))
+    :rtype: tuple
+    """
     sat = obs.sat
     sys = satsys_(sat)
     P1 = obs.P[0]
@@ -96,7 +152,9 @@ def prange(obs, nav, opt):
             gamma = SQR(FREQL1 / FREQL2) if f2 == 1 else SQR(FREQL1 / FREQL5)
             return (P2 - gamma * P1) / (1.0 - gamma), 0.0
         if sys == SYS_GLO:
-            gamma = SQR(FREQ1_GLO / FREQ2_GLO) if f2 == 1 else SQR(FREQ1_GLO / FREQ3_GLO)
+            gamma = (
+                SQR(FREQ1_GLO / FREQ2_GLO) if f2 == 1 else SQR(FREQ1_GLO / FREQ3_GLO)
+            )
             return (P2 - gamma * P1) / (1.0 - gamma), 0.0
         if sys == SYS_GAL:
             gamma = SQR(FREQL1 / FREQE5b) if f2 == 1 else SQR(FREQL1 / FREQL5)
@@ -143,18 +201,46 @@ def prange(obs, nav, opt):
 
 
 def ionocorr(time, nav, sat, pos, azel, ionoopt):
-    """ionospheric correction: returns (stat, ion, var)"""
+    """
+    Ionospheric correction.
+
+    :param gtime_t time: time
+    :param nav_t nav: navigation data
+    :param int sat: satellite number
+    :param list pos: receiver position {lat,lon,h} (rad, m)
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :param int ionoopt: ionospheric correction option (``IONOOPT_???``)
+    :return: (status (1: ok, 0: error), delay (m), variance (m^2))
+    :rtype: tuple
+    """
     err = 0
-    trace(4, "ionocorr: time=%s opt=%d sat=%2d pos=%.3f %.3f azel=%.3f %.3f\n" % (
-        time2str(time, 3), ionoopt, sat, pos[0] * R2D, pos[1] * R2D, azel[0] * R2D, azel[1] * R2D))
+    trace(
+        4,
+        "ionocorr: time=%s opt=%d sat=%2d pos=%.3f %.3f azel=%.3f %.3f\n"
+        % (
+            time2str(time, 3),
+            ionoopt,
+            sat,
+            pos[0] * R2D,
+            pos[1] * R2D,
+            azel[0] * R2D,
+            azel[1] * R2D,
+        ),
+    )
     if ionoopt == IONOOPT_SBAS:
-        from pyrtklib.rtklib.sbas import sbsioncorr  # pylint: disable=import-outside-toplevel
+        from pyrtklib.rtklib.sbas import (
+            sbsioncorr,
+        )
+
         ion, var = [0.0], [0.0]
         if sbsioncorr(time, nav, pos, azel, ion, var):
             return 1, ion[0], var[0]
         err = 1
     if ionoopt == IONOOPT_TEC:
-        from pyrtklib.rtklib.ionex import iontec  # pylint: disable=import-outside-toplevel
+        from pyrtklib.rtklib.ionex import (
+            iontec,
+        )
+
         ion, var = [0.0], [0.0]
         if iontec(time, nav, pos, azel, 1, ion, var):
             return 1, ion[0], var[0]
@@ -169,14 +255,37 @@ def ionocorr(time, nav, sat, pos, azel, ionoopt):
 
 
 def tropcorr(time, nav, pos, azel, tropopt):  # pylint: disable=unused-argument
-    """tropospheric correction: returns (stat, trp, var)"""
-    trace(4, "tropcorr: time=%s opt=%d pos=%.3f %.3f azel=%.3f %.3f\n" % (
-        time2str(time, 3), tropopt, pos[0] * R2D, pos[1] * R2D, azel[0] * R2D, azel[1] * R2D))
+    """
+    Tropospheric correction.
+
+    :param gtime_t time: time
+    :param nav_t nav: navigation data
+    :param list pos: receiver position {lat,lon,h} (rad, m)
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :param int tropopt: tropospheric correction option (``TROPOPT_???``)
+    :return: (status (1: ok, 0: error), delay (m), variance (m^2))
+    :rtype: tuple
+    """
+    trace(
+        4,
+        "tropcorr: time=%s opt=%d pos=%.3f %.3f azel=%.3f %.3f\n"
+        % (
+            time2str(time, 3),
+            tropopt,
+            pos[0] * R2D,
+            pos[1] * R2D,
+            azel[0] * R2D,
+            azel[1] * R2D,
+        ),
+    )
     if tropopt in (TROPOPT_SAAS, TROPOPT_EST, TROPOPT_ESTG):
         trp = tropmodel(time, pos, azel, REL_HUMI)
         return 1, trp, SQR(ERR_SAAS / (math.sin(azel[1]) + 0.1))
     if tropopt == TROPOPT_SBAS:
-        from pyrtklib.rtklib.sbas import sbstropcorr  # pylint: disable=import-outside-toplevel
+        from pyrtklib.rtklib.sbas import (
+            sbstropcorr,
+        )
+
         var = [0.0]
         trp = sbstropcorr(time, pos, azel, var)
         return 1, trp, var[0]
@@ -184,7 +293,28 @@ def tropcorr(time, nav, pos, azel, tropopt):  # pylint: disable=unused-argument
 
 
 def rescode(it, obs, n, rs, dts, vare, svh, nav, x, opt, v, H, var, azel, vsat, resp):
-    """pseudorange residuals: returns (nv, ns)"""
+    """
+    Pseudorange residuals.
+
+    :param int it: iteration number
+    :param list obs: observation data records
+    :param int n: number of items
+    :param list rs: satellite positions and velocities (ECEF) (m, m/s)
+    :param list dts: satellite clock bias and drift {bias,drift} (s, s/s)
+    :param list vare: variances of satellite position and clock (m^2)
+    :param list svh: satellite health flags
+    :param nav_t nav: navigation data
+    :param list x: states {x,y,z,clock biases} (m)
+    :param prcopt_t opt: processing options
+    :param list v: residuals (m), output
+    :param list H: design matrix (transposed, column-major)
+    :param list var: variances (m^2)
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :param list vsat: valid satellite flags
+    :param list resp: pseudorange residuals (m)
+    :return: (number of measurements, number of valid satellites)
+    :rtype: tuple
+    """
     dion = dtrp = vion = vtrp = 0.0
     mask = [0] * (NX - 3)
     rr = x[0:3]
@@ -211,7 +341,7 @@ def rescode(it, obs, n, rs, dts, vare, svh, nav, x, opt, v, H, var, azel, vsat, 
         if satexclude(sat, vare[i], svh[i], opt):
             i += 1
             continue
-        r = geodist(rs[i * 6:i * 6 + 3], rr, e)
+        r = geodist(rs[i * 6 : i * 6 + 3], rr, e)
         if r <= 0.0:
             i += 1
             continue
@@ -288,12 +418,26 @@ def rescode(it, obs, n, rs, dts, vare, svh, nav, x, opt, v, H, var, azel, vsat, 
 
 
 def valsol(azel, vsat, n, opt, v, nv, nx):
-    """validate solution: returns (stat, msg)"""
+    """
+    Validate the solution.
+
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :param list vsat: valid satellite flags
+    :param int n: number of items
+    :param prcopt_t opt: processing options
+    :param list v: residuals (m)
+    :param int nv: number of measurements
+    :param int nx: number of estimated states
+    :return: (status (1: ok, 0: error), error message)
+    :rtype: tuple
+    """
     msg = ""
     vv = dot(v, v, nv)
     if nv > nx and vv > chisqr[nv - nx - 1]:
-        msg = (f"Warning: large chi-square error nv={nv} vv={vv:.1f} "
-               f"cs={chisqr[nv - nx - 1]:.1f}")
+        msg = (
+            f"Warning: large chi-square error nv={nv} vv={vv:.1f} "
+            f"cs={chisqr[nv - nx - 1]:.1f}"
+        )
     azels = []
     ns = 0
     for i in range(n):
@@ -311,9 +455,19 @@ _CLKIDX = {SYS_GLO: 4, SYS_GAL: 5, SYS_CMP: 6, SYS_IRN: 7, SYS_QZS: 8}
 
 
 def rcvclk(obs, n, vsat, x) -> float:
-    """receiver clock bias for solution time (m). x[3] is constrained to 0 if no
-    satellite uses it (e.g. GLONASS only). The clock bias is then in the time
-    system offset of the used satellites"""
+    """
+    Receiver clock bias for the solution time.
+
+    x[3] is constrained to 0 if no satellite uses it, such as with GLONASS only. The
+    clock bias is then in the time system offset of the used satellites.
+
+    :param list obs: observation data records
+    :param int n: number of items
+    :param list vsat: valid satellite flags
+    :param list x: states {x,y,z,clock biases} (m)
+    :return: clock bias (m)
+    :rtype: float
+    """
     k = 0
     for i in range(min(n, MAXOBS)):
         if not vsat[i]:
@@ -325,7 +479,24 @@ def rcvclk(obs, n, vsat, x) -> float:
 
 
 def estpos(obs, n, rs, dts, vare, svh, nav, opt, sol, azel, vsat, resp):
-    """estimate receiver position: returns (stat, msg)"""
+    """
+    Estimate the receiver position.
+
+    :param list obs: observation data records
+    :param int n: number of items
+    :param list rs: satellite positions and velocities (ECEF) (m, m/s)
+    :param list dts: satellite clock bias and drift {bias,drift} (s, s/s)
+    :param list vare: variances of satellite position and clock (m^2)
+    :param list svh: satellite health flags
+    :param nav_t nav: navigation data
+    :param prcopt_t opt: processing options
+    :param sol_t sol: solution
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :param list vsat: valid satellite flags
+    :param list resp: pseudorange residuals (m)
+    :return: (status (1: ok, 0: error), error message)
+    :rtype: tuple
+    """
     x = [0.0] * NX
     dx = [0.0] * NX
     Q = [0.0] * (NX * NX)
@@ -337,8 +508,9 @@ def estpos(obs, n, rs, dts, vare, svh, nav, opt, sol, azel, vsat, resp):
     for i in range(3):
         x[i] = sol.rr[i]
     for i in range(MAXITR):
-        nv, ns = rescode(i, obs, n, rs, dts, vare, svh, nav, x, opt, v, H, var,
-                         azel, vsat, resp)
+        nv, ns = rescode(
+            i, obs, n, rs, dts, vare, svh, nav, x, opt, v, H, var, azel, vsat, resp
+        )
         if nv < NX:
             return 0, f"lack of valid sats ns={nv}"
         for j in range(nv):
@@ -377,7 +549,24 @@ def estpos(obs, n, rs, dts, vare, svh, nav, opt, sol, azel, vsat, resp):
 
 
 def raim_fde(obs, n, rs, dts, vare, svh, nav, opt, sol, azel, vsat, resp):
-    """RAIM FDE (failure detection and exclusion): returns (stat, msg)"""
+    """
+    RAIM FDE (failure detection and exclusion).
+
+    :param obsd_t obs: observation data record
+    :param int n: number of items
+    :param list rs: satellite positions and velocities (ECEF) (m, m/s)
+    :param list dts: satellite clock bias and drift {bias,drift} (s, s/s)
+    :param list vare: variances of satellite position and clock (m^2)
+    :param list svh: satellite health flags
+    :param nav_t nav: navigation data
+    :param prcopt_t opt: processing options
+    :param sol_t sol: solution
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :param list vsat: valid satellite flags
+    :param list resp: pseudorange residuals (m)
+    :return: (status (1: ok, 0: error), error message)
+    :rtype: tuple
+    """
     stat = 0
     rms = 100.0
     msg = ""
@@ -392,8 +581,20 @@ def raim_fde(obs, n, rs, dts, vare, svh, nav, opt, sol, azel, vsat, resp):
         vsat_e = [0] * n
         resp_e = [0.0] * n
         sol_e = sol_t()
-        st, msg_e = estpos(obs_e, n - 1, rs_e, dts_e, vare_e, svh_e, nav, opt,
-                           sol_e, azel_e, vsat_e, resp_e)
+        st, msg_e = estpos(
+            obs_e,
+            n - 1,
+            rs_e,
+            dts_e,
+            vare_e,
+            svh_e,
+            nav,
+            opt,
+            sol_e,
+            azel_e,
+            vsat_e,
+            resp_e,
+        )
         if not st:
             continue
         nvsat = 0
@@ -423,27 +624,56 @@ def raim_fde(obs, n, rs, dts, vare, svh, nav, opt, sol, azel, vsat, resp):
 
 
 def resdop(obs, n, rs, dts, nav, rr, x, azel, vsat, err, v, H) -> int:
-    """range rate residuals"""
+    """
+    Range rate residuals.
+
+    :param list obs: observation data records
+    :param int n: number of items
+    :param list rs: satellite positions and velocities (ECEF) (m, m/s)
+    :param list dts: satellite clock bias and drift {bias,drift} (s, s/s)
+    :param nav_t nav: navigation data
+    :param list rr: receiver position (ECEF) (m)
+    :param list x: states {vx,vy,vz,clock drift} (m/s)
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :param list vsat: valid satellite flags
+    :param float err: Doppler error (Hz)
+    :param list v: residuals (m/s), output
+    :param list H: design matrix (transposed, column-major)
+    :return: number of measurements
+    :rtype: int
+    """
     pos = ecef2pos(rr)
     E = xyz2enu(pos)
     nv = 0
     e = [0.0] * 3
     for i in range(min(n, MAXOBS)):
         freq = sat2freq(obs[i].sat, obs[i].code[0], nav)
-        if obs[i].D[0] == 0.0 or freq == 0.0 or not vsat[i] or \
-                norm(rs[3 + i * 6:6 + i * 6], 3) <= 0.0:
+        if (
+            obs[i].D[0] == 0.0
+            or freq == 0.0
+            or not vsat[i]
+            or norm(rs[3 + i * 6 : 6 + i * 6], 3) <= 0.0
+        ):
             continue
         cosel = math.cos(azel[1 + i * 2])
-        a = [math.sin(azel[i * 2]) * cosel, math.cos(azel[i * 2]) * cosel,
-             math.sin(azel[1 + i * 2])]
+        a = [
+            math.sin(azel[i * 2]) * cosel,
+            math.cos(azel[i * 2]) * cosel,
+            math.sin(azel[1 + i * 2]),
+        ]
         matmul("TN", 3, 1, 3, E, a, e)
         vs = [rs[j + 3 + i * 6] - x[j] for j in range(3)]
         # range rate with earth rotation correction (derivative of geodist())
         rate = dot3(vs, e) + OMGE / CLIGHT * (
-            rs[3 + i * 6] * rr[1] + rs[i * 6] * x[1]
-            - rs[4 + i * 6] * rr[0] - rs[1 + i * 6] * x[0])
+            rs[3 + i * 6] * rr[1]
+            + rs[i * 6] * x[1]
+            - rs[4 + i * 6] * rr[0]
+            - rs[1 + i * 6] * x[0]
+        )
         sig = 1.0 if err <= 0.0 else err * CLIGHT / freq
-        v[nv] = (-obs[i].D[0] * CLIGHT / freq - (rate + x[3] - CLIGHT * dts[1 + i * 2])) / sig
+        v[nv] = (
+            -obs[i].D[0] * CLIGHT / freq - (rate + x[3] - CLIGHT * dts[1 + i * 2])
+        ) / sig
         for j in range(4):
             H[j + nv * 4] = (-e[j] if j < 3 else 1.0) / sig
         nv += 1
@@ -451,7 +681,19 @@ def resdop(obs, n, rs, dts, nav, rr, x, azel, vsat, err, v, H) -> int:
 
 
 def estvel(obs, n, rs, dts, nav, opt, sol, azel, vsat):
-    """estimate receiver velocity"""
+    """
+    Estimate receiver velocity.
+
+    :param list obs: observation data records
+    :param int n: number of items
+    :param list rs: satellite positions and velocities (ECEF) (m, m/s)
+    :param list dts: satellite clock bias and drift {bias,drift} (s, s/s)
+    :param nav_t nav: navigation data
+    :param prcopt_t opt: processing options
+    :param sol_t sol: solution
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :param list vsat: valid satellite flags
+    """
     x = [0.0] * 4
     dx = [0.0] * 4
     Q = [0.0] * 16
@@ -478,8 +720,21 @@ def estvel(obs, n, rs, dts, nav, opt, sol, azel, vsat):
 
 
 def pntpos(obs, n: int, nav, opt, sol, azel=None, ssat=None):
-    """single-point positioning: returns (stat, msg).
-    obs: list of obsd_t (first n used), sol: sol_t (IO; sol.rr initial pos)"""
+    """
+    Single-point positioning.
+
+    :param list obs: observation data records (the first n are used)
+    :param int n: number of observation data
+    :param nav_t nav: navigation data
+    :param prcopt_t opt: processing options
+    :param sol_t sol: solution (sol.rr is the initial position), output
+    :param azel: azimuth/elevation angle (rad) (None: no output)
+    :type azel: list or None
+    :param ssat: satellite status (None: no output)
+    :type ssat: list or None
+    :return: (status (1: ok, 0: error), error message)
+    :rtype: tuple
+    """
     opt_ = copy.copy(opt)
     sol.stat = SOLQ_NONE
     if n <= 0:
@@ -500,12 +755,13 @@ def pntpos(obs, n: int, nav, opt, sol, azel=None, ssat=None):
     satposs(sol.time, obs, n, nav, opt_.sateph, rs, dts, var, svh)
     stat, msg = estpos(obs, n, rs, dts, var, svh, nav, opt_, sol, azel_, vsat, resp)
     if not stat and n >= 6 and opt.posopt[4]:
-        stat, msg = raim_fde(obs, n, rs, dts, var, svh, nav, opt_, sol, azel_,
-                             vsat, resp)
+        stat, msg = raim_fde(
+            obs, n, rs, dts, var, svh, nav, opt_, sol, azel_, vsat, resp
+        )
     if stat:
         estvel(obs, n, rs, dts, nav, opt_, sol, azel_, vsat)
     if azel is not None:
-        azel[0:2 * n] = azel_
+        azel[0 : 2 * n] = azel_
     if ssat is not None:
         for s in ssat[:MAXSAT]:
             s.vs = 0

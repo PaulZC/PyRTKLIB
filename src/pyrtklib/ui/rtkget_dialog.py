@@ -12,29 +12,63 @@ Options / Log / Test / Download buttons. Downloads run in a worker thread;
 messages from the backend (showmsg) are shown in the three message lines.
 """
 
-# pylint: disable=too-many-instance-attributes,too-many-statements,unnecessary-lambda
-
 import json
 import os
 import queue
-import subprocess
+import subprocess  # nosec B404
 import sys
 import threading
 from tkinter import (
-    DISABLED, END, EW, EXTENDED, NORMAL, NSEW, Button, Checkbutton, Entry,
-    Frame, IntVar, Label, LabelFrame, Listbox, Scrollbar, StringVar, Text, Toplevel,
-    W, filedialog,
+    DISABLED,
+    END,
+    EW,
+    EXTENDED,
+    NORMAL,
+    NSEW,
+    Button,
+    Checkbutton,
+    Entry,
+    Frame,
+    IntVar,
+    Label,
+    LabelFrame,
+    Listbox,
+    Scrollbar,
+    StringVar,
+    Text,
+    Toplevel,
+    W,
+    filedialog,
 )
 from tkinter.ttk import Combobox, Spinbox
 
 from pyrtklib.rtklib import download as DL
 from pyrtklib.rtklib import rtkcmn
-from pyrtklib.rtklib.rtkcmn import (epoch2time, reppath, timediff, timeget,
-                                    traceclose, tracelevel, traceopen, utc2gpst)
-from pyrtklib.rtklib.rtklib_h import (DLOPT_FORCE, DLOPT_HOLDERR, DLOPT_HOLDLST,
-                                      DLOPT_KEEPCMP)
-from pyrtklib.ui.globals import (CLICK_CURSOR, CONFIGDIR, DLG_RTKGET, ERRCOL,
-                                 INFOCOL, OKCOL, READONLY)
+from pyrtklib.rtklib.rtkcmn import (
+    epoch2time,
+    reppath,
+    timediff,
+    timeget,
+    traceclose,
+    tracelevel,
+    traceopen,
+    utc2gpst,
+)
+from pyrtklib.rtklib.rtklib_h import (
+    DLOPT_FORCE,
+    DLOPT_HOLDERR,
+    DLOPT_HOLDLST,
+    DLOPT_KEEPCMP,
+)
+from pyrtklib.ui.globals import (
+    CLICK_CURSOR,
+    CONFIGDIR,
+    DLG_RTKGET,
+    ERRCOL,
+    INFOCOL,
+    OKCOL,
+    READONLY,
+)
 from pyrtklib.ui.toplevel_dialog import ToplevelDialog
 
 CONFIGFILE = os.path.join(CONFIGDIR, "rtkget.json")
@@ -84,8 +118,12 @@ class _TextViewer(Toplevel):
         fb = Frame(self)
         fb.grid(column=0, row=2, columnspan=2, sticky="e", pady=3)
         if savable:
-            Button(fb, text="Save...", width=10, command=self._save).grid(column=0, row=0, padx=3)
-        Button(fb, text="Close", width=10, command=self.destroy).grid(column=1, row=0, padx=3)
+            Button(fb, text="Save...", width=10, command=self._save).grid(
+                column=0, row=0, padx=3
+            )
+        Button(fb, text="Close", width=10, command=self.destroy).grid(
+            column=1, row=0, padx=3
+        )
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
@@ -118,42 +156,69 @@ class _OptDialog(Toplevel):
         v = self._v
         r = 0
         Label(self, text="Proxy Address").grid(column=0, row=r, sticky=W, padx=3)
-        Entry(self, textvariable=v["proxy"], width=40).grid(column=1, row=r, columnspan=2, sticky=EW, padx=3)
+        Entry(self, textvariable=v["proxy"], width=40).grid(
+            column=1, row=r, columnspan=2, sticky=EW, padx=3
+        )
         r += 1
         Label(self, text="URL List File").grid(column=0, row=r, sticky=W, padx=3)
-        Entry(self, textvariable=v["urlfile"], width=40).grid(column=1, row=r, sticky=EW, padx=3)
-        Button(self, text="...", command=lambda: self._browse("urlfile")).grid(column=2, row=r)
+        Entry(self, textvariable=v["urlfile"], width=40).grid(
+            column=1, row=r, sticky=EW, padx=3
+        )
+        Button(self, text="...", command=lambda: self._browse("urlfile")).grid(
+            column=2, row=r
+        )
         r += 1
         Label(self, text="Log File").grid(column=0, row=r, sticky=W, padx=3)
-        Entry(self, textvariable=v["logfile"], width=40).grid(column=1, row=r, sticky=EW, padx=3)
-        Button(self, text="...", command=lambda: self._browse("logfile", save=True)).grid(column=2, row=r)
+        Entry(self, textvariable=v["logfile"], width=40).grid(
+            column=1, row=r, sticky=EW, padx=3
+        )
+        Button(
+            self, text="...", command=lambda: self._browse("logfile", save=True)
+        ).grid(column=2, row=r)
         r += 1
-        Checkbutton(self, text="Append Log", variable=v["logappend"]).grid(column=1, row=r, sticky=W)
+        Checkbutton(self, text="Append Log", variable=v["logappend"]).grid(
+            column=1, row=r, sticky=W
+        )
         r += 1
-        Checkbutton(self, text="Keep Error Files (.err)", variable=v["holderr"]).grid(column=1, row=r, sticky=W)
+        Checkbutton(self, text="Keep Error Files (.err)", variable=v["holderr"]).grid(
+            column=1, row=r, sticky=W
+        )
         r += 1
-        Checkbutton(self, text="Keep Remote File Listing (.listing)", variable=v["holdlist"]).grid(
-            column=1, row=r, sticky=W)
+        Checkbutton(
+            self, text="Keep Remote File Listing (.listing)", variable=v["holdlist"]
+        ).grid(column=1, row=r, sticky=W)
         r += 1
         Label(self, text="Test Columns").grid(column=0, row=r, sticky=W, padx=3)
-        Spinbox(self, from_=1, to=200, textvariable=v["ncol"], width=6).grid(column=1, row=r, sticky=W, padx=3)
+        Spinbox(self, from_=1, to=200, textvariable=v["ncol"], width=6).grid(
+            column=1, row=r, sticky=W, padx=3
+        )
         r += 1
         Label(self, text="Test Date Format").grid(column=0, row=r, sticky=W, padx=3)
-        Combobox(self, values=DATEFMTS, textvariable=v["datefmt"], state=READONLY, width=16).grid(
-            column=1, row=r, sticky=W, padx=3)
+        Combobox(
+            self, values=DATEFMTS, textvariable=v["datefmt"], state=READONLY, width=16
+        ).grid(column=1, row=r, sticky=W, padx=3)
         r += 1
         Label(self, text="Debug Trace").grid(column=0, row=r, sticky=W, padx=3)
-        Combobox(self, values=[str(i) for i in range(6)], textvariable=v["trace"], state=READONLY,
-                 width=6).grid(column=1, row=r, sticky=W, padx=3)
+        Combobox(
+            self,
+            values=[str(i) for i in range(6)],
+            textvariable=v["trace"],
+            state=READONLY,
+            width=6,
+        ).grid(column=1, row=r, sticky=W, padx=3)
         r += 1
         fb = Frame(self)
         fb.grid(column=0, row=r, columnspan=3, sticky="e", pady=4)
         Button(fb, text="OK", width=10, command=self._ok).grid(column=0, row=0, padx=3)
-        Button(fb, text="Cancel", width=10, command=self.destroy).grid(column=1, row=0, padx=3)
+        Button(fb, text="Cancel", width=10, command=self.destroy).grid(
+            column=1, row=0, padx=3
+        )
         self.grab_set()
 
     def _browse(self, key, save=False):
-        f = (filedialog.asksaveasfilename if save else filedialog.askopenfilename)(parent=self)
+        f = (filedialog.asksaveasfilename if save else filedialog.askopenfilename)(
+            parent=self
+        )
         if f:
             self._v[key].set(f)
 
@@ -163,25 +228,46 @@ class _OptDialog(Toplevel):
             ncol = int(v["ncol"].get())
         except ValueError:
             ncol = 1
-        self._on_ok({
-            "proxy": v["proxy"].get(), "urlfile": v["urlfile"].get(),
-            "logfile": v["logfile"].get(), "logappend": v["logappend"].get(),
-            "holderr": v["holderr"].get(), "holdlist": v["holdlist"].get(),
-            "ncol": ncol, "datefmt": DATEFMTS.index(v["datefmt"].get()),
-            "trace": int(v["trace"].get()),
-        })
+        self._on_ok(
+            {
+                "proxy": v["proxy"].get(),
+                "urlfile": v["urlfile"].get(),
+                "logfile": v["logfile"].get(),
+                "logappend": v["logappend"].get(),
+                "holderr": v["holderr"].get(),
+                "holdlist": v["holdlist"].get(),
+                "ncol": ncol,
+                "datefmt": DATEFMTS.index(v["datefmt"].get()),
+                "trace": int(v["trace"].get()),
+            }
+        )
         self.destroy()
 
 
 class RTKGETDialog(ToplevelDialog):
-    """RTKGET window"""
+    """
+    RTKGET window.
+
+    :param App app: launcher application
+    :param args: positional arguments
+    :param kwargs: keyword arguments
+    """
 
     def __init__(self, app, *args, **kwargs):
         kwargs.pop("files", None)
         super().__init__(app, DLG_RTKGET, *args, resizable=True, **kwargs)
         self._types, self._urls, self._locals = [], [], []
-        self._opts = {"proxy": "", "urlfile": "", "logfile": "", "logappend": 0,
-                      "holderr": 0, "holdlist": 0, "ncol": 35, "datefmt": 0, "trace": 0}
+        self._opts = {
+            "proxy": "",
+            "urlfile": "",
+            "logfile": "",
+            "logappend": 0,
+            "holderr": 0,
+            "holdlist": 0,
+            "ncol": 35,
+            "datefmt": 0,
+            "trace": 0,
+        }
         self._tstart = StringVar(value="2025/01/01 00:00")
         self._tend = StringVar(value="2025/01/01 00:00")
         self._tint = StringVar(value="24 H")
@@ -198,6 +284,8 @@ class RTKGETDialog(ToplevelDialog):
         self._msg = [StringVar(), StringVar(), StringVar()]
         self._q = queue.Queue()
         self._thread = None
+        self._test = False
+        self._result = None
         self._abort = False
         self._busy = 0
         self._body()
@@ -209,7 +297,9 @@ class RTKGETDialog(ToplevelDialog):
             traceopen(TRACE_FILE)
             tracelevel(self._opts["trace"])
         self._finalise()
-        self.set_status_label("Select data types, stations and time span, then Download", INFOCOL)
+        self.set_status_label(
+            "Select data types, stations and time span, then Download", INFOCOL
+        )
 
     # layout --------------------------------------------------------------
     def _body(self):
@@ -224,25 +314,34 @@ class RTKGETDialog(ToplevelDialog):
         self._ent_end = Entry(ft, textvariable=self._tend, width=18)
         self._ent_end.grid(column=3, row=0, padx=3)
         Label(ft, text="Interval").grid(column=4, row=0, sticky=W, padx=3)
-        cb = Combobox(ft, values=INTERVALS, textvariable=self._tint, state=READONLY, width=8)
+        cb = Combobox(
+            ft, values=INTERVALS, textvariable=self._tint, state=READONLY, width=8
+        )
         cb.grid(column=5, row=0, padx=3)
         cb.bind("<<ComboboxSelected>>", lambda e: self._update_enable())
         Label(ft, text="No.").grid(column=6, row=0, sticky=W, padx=3)
         Entry(ft, textvariable=self._number, width=8).grid(column=7, row=0, padx=3)
         Label(ft, text="(yyyy/mm/dd hh:mm; No.: e.g. 2 or 1-5)", fg=INFOCOL).grid(
-            column=8, row=0, sticky=W, padx=3)
+            column=8, row=0, sticky=W, padx=3
+        )
         self._time_panel = ft
 
         # data types
         fd = LabelFrame(c, text="Data Type")
         fd.grid(column=0, row=1, sticky=NSEW, padx=3, pady=3)
-        self._cb_dtype = Combobox(fd, textvariable=self._dtype, state=READONLY, width=12)
+        self._cb_dtype = Combobox(
+            fd, textvariable=self._dtype, state=READONLY, width=12
+        )
         self._cb_dtype.grid(column=0, row=0, sticky=W, padx=3, pady=2)
-        self._cb_stype = Combobox(fd, textvariable=self._stype, state=READONLY, width=12)
+        self._cb_stype = Combobox(
+            fd, textvariable=self._stype, state=READONLY, width=12
+        )
         self._cb_stype.grid(column=1, row=0, sticky=W, padx=3, pady=2)
         for w in (self._cb_dtype, self._cb_stype):
             w.bind("<<ComboboxSelected>>", lambda e: self._update_data_list())
-        self._lst_data = Listbox(fd, selectmode=EXTENDED, height=16, width=34, exportselection=False)
+        self._lst_data = Listbox(
+            fd, selectmode=EXTENDED, height=16, width=34, exportselection=False
+        )
         sy = Scrollbar(fd, command=self._lst_data.yview)
         self._lst_data.configure(yscrollcommand=sy.set)
         self._lst_data.grid(column=0, row=1, columnspan=2, sticky=NSEW, padx=3)
@@ -258,9 +357,15 @@ class RTKGETDialog(ToplevelDialog):
         self._lbl_sta.grid(column=0, row=0, sticky=W, padx=3)
         self._btn_all = Button(fs, text="All", width=6, command=self._on_all)
         self._btn_all.grid(column=1, row=0, padx=2)
-        Button(fs, text="Edit...", width=6, command=self._on_edit_stations).grid(column=2, row=0, padx=2)
-        Button(fs, text="Load...", width=6, command=self._on_load_stations).grid(column=3, row=0, padx=2)
-        self._lst_sta = Listbox(fs, selectmode=EXTENDED, height=16, width=24, exportselection=False)
+        Button(fs, text="Edit...", width=6, command=self._on_edit_stations).grid(
+            column=2, row=0, padx=2
+        )
+        Button(fs, text="Load...", width=6, command=self._on_load_stations).grid(
+            column=3, row=0, padx=2
+        )
+        self._lst_sta = Listbox(
+            fs, selectmode=EXTENDED, height=16, width=24, exportselection=False
+        )
         sy2 = Scrollbar(fs, command=self._lst_sta.yview)
         self._lst_sta.configure(yscrollcommand=sy2.set)
         self._lst_sta.grid(column=0, row=1, columnspan=4, sticky=NSEW, padx=3)
@@ -274,20 +379,33 @@ class RTKGETDialog(ToplevelDialog):
         fl = LabelFrame(c, text="FTP Login / Local Directory")
         fl.grid(column=0, row=2, columnspan=2, sticky=EW, padx=3, pady=3)
         Label(fl, text="User").grid(column=0, row=0, sticky=W, padx=3)
-        Entry(fl, textvariable=self._login, width=16).grid(column=1, row=0, padx=3, sticky=W)
+        Entry(fl, textvariable=self._login, width=16).grid(
+            column=1, row=0, padx=3, sticky=W
+        )
         Label(fl, text="Password").grid(column=2, row=0, sticky=W, padx=3)
         self._ent_pw = Entry(fl, textvariable=self._passwd, width=16)
         self._ent_pw.grid(column=3, row=0, padx=3, sticky=W)
-        Checkbutton(fl, text="Hide", variable=self._hidepw, command=self._update_enable).grid(
-            column=4, row=0, sticky=W)
-        Checkbutton(fl, text="Skip Existing Files", variable=self._skip).grid(column=5, row=0, sticky=W, padx=6)
-        Checkbutton(fl, text="Unzip/Uncompact Files", variable=self._unzip).grid(column=6, row=0, sticky=W)
-        Checkbutton(fl, text="Local Directory", variable=self._localena,
-                    command=self._on_local_toggle).grid(column=0, row=1, columnspan=2, sticky=W)
+        Checkbutton(
+            fl, text="Hide", variable=self._hidepw, command=self._update_enable
+        ).grid(column=4, row=0, sticky=W)
+        Checkbutton(fl, text="Skip Existing Files", variable=self._skip).grid(
+            column=5, row=0, sticky=W, padx=6
+        )
+        Checkbutton(fl, text="Unzip/Uncompact Files", variable=self._unzip).grid(
+            column=6, row=0, sticky=W
+        )
+        Checkbutton(
+            fl,
+            text="Local Directory",
+            variable=self._localena,
+            command=self._on_local_toggle,
+        ).grid(column=0, row=1, columnspan=2, sticky=W)
         self._cb_dir = Combobox(fl, textvariable=self._localdir, width=60)
         self._cb_dir.grid(column=2, row=1, columnspan=4, sticky=EW, padx=3, pady=2)
         self._cb_dir.bind("<KeyRelease>", lambda e: self._update_message())
-        self._btn_dir = Button(fl, image=self.img_load, command=self._on_dir, cursor=CLICK_CURSOR)
+        self._btn_dir = Button(
+            fl, image=self.img_load, command=self._on_dir, cursor=CLICK_CURSOR
+        )
         self._btn_dir.grid(column=6, row=1, sticky=W, padx=3)
         fl.grid_columnconfigure(5, weight=1)
 
@@ -305,12 +423,16 @@ class RTKGETDialog(ToplevelDialog):
         fb = Frame(c)
         fb.grid(column=0, row=4, columnspan=2, sticky=EW, padx=3, pady=3)
         self._btns = {}
-        for i, (name, cmd) in enumerate((("Keywords...", self._on_keywords),
-                                         ("Files...", self._on_files),
-                                         ("Log...", self._on_log),
-                                         ("Options...", self._on_options),
-                                         ("Test...", self._on_test),
-                                         ("Download", self._on_download))):
+        for i, (name, cmd) in enumerate(
+            (
+                ("Keywords...", self._on_keywords),
+                ("Files...", self._on_files),
+                ("Log...", self._on_log),
+                ("Options...", self._on_options),
+                ("Test...", self._on_test),
+                ("Download", self._on_download),
+            )
+        ):
             b = Button(fb, text=name, width=11, cursor=CLICK_CURSOR, command=cmd)
             b.grid(column=i, row=0, padx=3)
             self._btns[name] = b
@@ -333,12 +455,12 @@ class RTKGETDialog(ToplevelDialog):
         self._locals = [u.dir for u in urls[:n]]
         dtypes, stypes = ["ALL"], [""]
         for t in self._types:
-            p = t.find('_')
+            p = t.find("_")
             if p < 0:
                 continue
             if t[:p] not in dtypes:
                 dtypes.append(t[:p])
-            sub = t[p + 1:].split('_')[0]
+            sub = t[p + 1 :].split("_")[0]
             if sub not in stypes:
                 stypes.append(sub)
         self._cb_dtype["values"] = dtypes
@@ -351,7 +473,7 @@ class RTKGETDialog(ToplevelDialog):
     def _update_data_list(self):
         self._lst_data.delete(0, END)
         for t in self._types:
-            tok = t.split('_')
+            tok = t.split("_")
             typ = tok[0]
             sub = tok[1] if len(tok) > 1 else ""
             if self._dtype.get() != "ALL" and self._dtype.get() != typ:
@@ -363,7 +485,9 @@ class RTKGETDialog(ToplevelDialog):
         self._msg[1].set("")
 
     def _selected_types(self):
-        return [self._lst_data.get(i) for i in self._lst_data.curselection()][:MAX_URL_SEL]
+        return [self._lst_data.get(i) for i in self._lst_data.curselection()][
+            :MAX_URL_SEL
+        ]
 
     def _on_data_select(self):
         self._update_message()
@@ -375,7 +499,9 @@ class RTKGETDialog(ToplevelDialog):
             if t in self._types:
                 j = self._types.index(t)
                 self._msg[0].set(self._urls[j])
-                self._msg[1].set(self._localdir.get() if self._localena.get() else self._locals[j])
+                self._msg[1].set(
+                    self._localdir.get() if self._localena.get() else self._locals[j]
+                )
                 n += 1
         if n >= 2:
             self._msg[0].set(self._msg[0].get() + " ...")
@@ -420,14 +546,17 @@ class RTKGETDialog(ToplevelDialog):
         def ok():
             stas = []
             for line in txt.get("1.0", END).splitlines():
-                line = line.split('#')[0]
-                stas.extend(s for s in line.replace(',', ' ').split() if s)
+                line = line.split("#")[0]
+                stas.extend(s for s in line.replace(",", " ").split() if s)
             self._set_stations(stas)
             top.destroy()
+
         fb = Frame(top)
         fb.grid(column=0, row=1, sticky="e", pady=3)
         Button(fb, text="OK", width=10, command=ok).grid(column=0, row=0, padx=3)
-        Button(fb, text="Cancel", width=10, command=top.destroy).grid(column=1, row=0, padx=3)
+        Button(fb, text="Cancel", width=10, command=top.destroy).grid(
+            column=1, row=0, padx=3
+        )
         top.grid_columnconfigure(0, weight=1)
         top.grid_rowconfigure(0, weight=1)
 
@@ -435,15 +564,15 @@ class RTKGETDialog(ToplevelDialog):
         out = []
         for i in self._lst_sta.curselection()[:MAX_STA]:
             s = self._lst_sta.get(i)
-            if ' ' in s:
-                s = s[:s.find(' ')]
+            if " " in s:
+                s = s[: s.find(" ")]
             out.append(s[:15])
         return out
 
     # time ----------------------------------------------------------------
     @staticmethod
     def _parse_time(s: str):
-        s = s.replace('-', '/').replace(':', ' ').replace('/', ' ').split()
+        s = s.replace("-", "/").replace(":", " ").replace("/", " ").split()
         v = [float(x) for x in s[:5]] + [0.0] * (6 - min(5, len(s)))
         if len(v) < 6 or v[0] < 1900:
             raise ValueError
@@ -486,7 +615,9 @@ class RTKGETDialog(ToplevelDialog):
         self._update_enable()
 
     def _on_dir(self):
-        d = filedialog.askdirectory(parent=self, initialdir=self._localdir.get() or None)
+        d = filedialog.askdirectory(
+            parent=self, initialdir=self._localdir.get() or None
+        )
         if d:
             d = os.path.normpath(d)
             self._localdir.set(d)
@@ -516,9 +647,11 @@ class RTKGETDialog(ToplevelDialog):
             self.set_status_label("Directory not found: %s" % path, ERRCOL)
             return
         if sys.platform.startswith("win"):
-            os.startfile(path)  # pylint: disable=no-member
+            os.startfile(path)  # pylint: disable=no-member # nosec B606
         else:
-            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])  # pylint: disable=consider-using-with
+            subprocess.Popen(  # pylint: disable=consider-using-with # nosec B603
+                ["open" if sys.platform == "darwin" else "xdg-open", path]
+            )
 
     def _on_log(self):
         f = self._opts["logfile"]
@@ -526,7 +659,9 @@ class RTKGETDialog(ToplevelDialog):
             self.set_status_label("No log file set (Options...)", ERRCOL)
             return
         try:
-            with open(reppath(f, utc2gpst(timeget()), "", "")[1], encoding="latin-1") as fp:
+            with open(
+                reppath(f, utc2gpst(timeget()), "", "")[1], encoding="latin-1"
+            ) as fp:
                 text = fp.read()
         except OSError:
             text = ""
@@ -540,18 +675,19 @@ class RTKGETDialog(ToplevelDialog):
             if self._opts["urlfile"] != old:
                 self._load_url_list(self._opts["urlfile"])
                 self._update_data_list()
+
         _OptDialog(self, self._opts, ok)
 
     def _showmsg(self, msg: str) -> int:
         """showmsg callback (worker thread): queue messages for the GUI"""
         k = msg.find("STAT=")
         if k >= 0:
-            self._q.put((3, msg[k + 5:]))
+            self._q.put((3, msg[k + 5 :]))
         else:
             k = msg.find("->")
             if k >= 0:
                 self._q.put((0, msg[:k]))
-                self._q.put((1, msg[k + 2:]))
+                self._q.put((1, msg[k + 2 :]))
         return 1 if self._abort else 0
 
     def _prepare(self, test: bool):
@@ -562,7 +698,11 @@ class RTKGETDialog(ToplevelDialog):
             return None
         urls = []
         types = self._selected_types()
-        nurl = DL.dl_readurls(self._url_file(), types, len(types), urls, MAX_URL_SEL) if types else 0
+        nurl = (
+            DL.dl_readurls(self._url_file(), types, len(types), urls, MAX_URL_SEL)
+            if types
+            else 0
+        )
         if timediff(ts, te) > 0.0 or nurl <= 0:
             self._msg[2].set("No local data" if test else "No download data")
             return None
@@ -584,8 +724,10 @@ class RTKGETDialog(ToplevelDialog):
         def work():
             os.makedirs(CONFIGDIR, exist_ok=True)
             with open(TEST_FILE, "w", encoding="utf-8") as fp:
-                DL.dl_test(ts, te, ti, urls, nurl, stas, len(stas), d, ncol, datefmt, fp)
-            return None
+                DL.dl_test(
+                    ts, te, ti, urls, nurl, stas, len(stas), d, ncol, datefmt, fp
+                )
+
         self._start(work, True)
 
     def _on_download(self):
@@ -593,7 +735,7 @@ class RTKGETDialog(ToplevelDialog):
             self._abort = True
             self._btns["Download"].config(state=DISABLED)
             return
-        tok = self._number.get().split('-')
+        tok = self._number.get().split("-")
         try:
             if len(tok) == 2:
                 seqnos, seqnoe = int(tok[0] or 0), int(tok[1] or 0)
@@ -623,17 +765,36 @@ class RTKGETDialog(ToplevelDialog):
             fp = None
             if logfile:
                 try:
-                    fp = open(reppath(logfile, utc2gpst(timeget()), "", "")[1],  # pylint: disable=consider-using-with
-                              "a" if append else "w", encoding="utf-8")
+                    fp = open(  # pylint: disable=consider-using-with
+                        reppath(logfile, utc2gpst(timeget()), "", "")[1],
+                        "a" if append else "w",
+                        encoding="utf-8",
+                    )
                 except OSError:
                     fp = None
             try:
-                _, msg = DL.dl_exec(ts, te, ti, seqnos, seqnoe, urls, nurl, stas, len(stas),
-                                    d, usr, pwd, proxy, opts, fp)
+                _, msg = DL.dl_exec(
+                    ts,
+                    te,
+                    ti,
+                    seqnos,
+                    seqnoe,
+                    urls,
+                    nurl,
+                    stas,
+                    len(stas),
+                    d,
+                    usr,
+                    pwd,
+                    proxy,
+                    opts,
+                    fp,
+                )
             finally:
                 if fp:
                     fp.close()
             return msg
+
         self._start(work, False)
 
     def _start(self, work, test: bool):
@@ -653,6 +814,7 @@ class RTKGETDialog(ToplevelDialog):
                 self._result = work()
             except Exception as err:  # pylint: disable=broad-exception-caught
                 self._result = "error: %s" % err
+
         self._thread = threading.Thread(target=run, daemon=True)
         self._thread.start()
         self.set_status_label("Test running..." if test else "Downloading...", INFOCOL)
@@ -694,8 +856,10 @@ class RTKGETDialog(ToplevelDialog):
         else:
             msg = self._result or ""
             self._msg[2].set(msg)
-            self.set_status_label("Download finished" if not msg.startswith("error") else msg,
-                                  ERRCOL if msg.startswith("error") else OKCOL)
+            self.set_status_label(
+                "Download finished" if not msg.startswith("error") else msg,
+                ERRCOL if msg.startswith("error") else OKCOL,
+            )
         self._update_message()
         self._update_enable()
 
@@ -706,29 +870,50 @@ class RTKGETDialog(ToplevelDialog):
                 cfg = json.load(fp)
         except (OSError, ValueError):
             return
-        for key, var in (("startd", self._tstart), ("endd", self._tend), ("timeint", self._tint),
-                         ("number", self._number), ("login", self._login),
-                         ("passwd", self._passwd), ("localdir", self._localdir),
-                         ("datatype", self._dtype)):
+        for key, var in (
+            ("startd", self._tstart),
+            ("endd", self._tend),
+            ("timeint", self._tint),
+            ("number", self._number),
+            ("login", self._login),
+            ("passwd", self._passwd),
+            ("localdir", self._localdir),
+            ("datatype", self._dtype),
+        ):
             if key in cfg:
                 var.set(cfg[key])
-        for key, var in (("unzip", self._unzip), ("skipexist", self._skip),
-                         ("hidepasswd", self._hidepw), ("localdirena", self._localena)):
+        for key, var in (
+            ("unzip", self._unzip),
+            ("skipexist", self._skip),
+            ("hidepasswd", self._hidepw),
+            ("localdirena", self._localena),
+        ):
             if key in cfg:
                 var.set(int(cfg[key]))
-        self._opts.update({k: v for k, v in cfg.get("opts", {}).items() if k in self._opts})
+        self._opts.update(
+            {k: v for k, v in cfg.get("opts", {}).items() if k in self._opts}
+        )
         self._cb_dir["values"] = cfg.get("dirhist", [])[:MAX_HIST]
         self._set_stations(cfg.get("stations", []))
 
     def _save_config(self):
-        cfg = {"startd": self._tstart.get(), "endd": self._tend.get(),
-               "timeint": self._tint.get(), "number": self._number.get(),
-               "login": self._login.get(), "passwd": self._passwd.get(),
-               "unzip": self._unzip.get(), "skipexist": self._skip.get(),
-               "hidepasswd": self._hidepw.get(), "localdirena": self._localena.get(),
-               "localdir": self._localdir.get(), "datatype": self._dtype.get(),
-               "stations": list(self._lst_sta.get(0, END)),
-               "dirhist": list(self._cb_dir["values"]), "opts": self._opts}
+        cfg = {
+            "startd": self._tstart.get(),
+            "endd": self._tend.get(),
+            "timeint": self._tint.get(),
+            "number": self._number.get(),
+            "login": self._login.get(),
+            "passwd": self._passwd.get(),
+            "unzip": self._unzip.get(),
+            "skipexist": self._skip.get(),
+            "hidepasswd": self._hidepw.get(),
+            "localdirena": self._localena.get(),
+            "localdir": self._localdir.get(),
+            "datatype": self._dtype.get(),
+            "stations": list(self._lst_sta.get(0, END)),
+            "dirhist": list(self._cb_dir["values"]),
+            "opts": self._opts,
+        }
         try:
             os.makedirs(CONFIGDIR, exist_ok=True)
             with open(CONFIGFILE, "w", encoding="utf-8") as fp:
@@ -738,7 +923,12 @@ class RTKGETDialog(ToplevelDialog):
 
     # scripting helpers -----------------------------------------------------
     def select(self, types=(), stations=()):
-        """select data types and stations by name (for scripting / tests)"""
+        """
+        Select data types and stations by name (for scripts and tests).
+
+        :param list types: types
+        :param list stations: station names
+        """
         self._dtype.set("ALL")
         self._stype.set("")
         self._update_data_list()
@@ -752,6 +942,12 @@ class RTKGETDialog(ToplevelDialog):
         self._update_message()
 
     def on_exit(self, *args, **kwargs):
+        """
+        Handle the exit button and the closing of the window.
+
+        :param args: event arguments (unused)
+        :param kwargs: event keyword arguments (unused)
+        """
         if self._thread is not None:
             self._abort = True
         rtkcmn.set_showmsg(None)

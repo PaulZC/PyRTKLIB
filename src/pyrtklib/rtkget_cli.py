@@ -31,8 +31,12 @@ import sys
 
 from pyrtklib.rtklib import download as DL
 from pyrtklib.rtklib.rtkcmn import set_showmsg, str2time
-from pyrtklib.rtklib.rtklib_h import (DLOPT_FORCE, DLOPT_HOLDERR, DLOPT_HOLDLST,
-                                      DLOPT_KEEPCMP)
+from pyrtklib.rtklib.rtklib_h import (
+    DLOPT_FORCE,
+    DLOPT_HOLDERR,
+    DLOPT_HOLDLST,
+    DLOPT_KEEPCMP,
+)
 
 URL_FILE = os.path.join(os.path.dirname(DL.__file__), "data", "URL_LIST.txt")
 
@@ -46,7 +50,14 @@ def _time(date: str, tim: str):
 
 
 def main(argv=None) -> int:
-    """main"""
+    """
+    Main entry point of the command line tool.
+
+    :param argv: command line arguments (None: sys.argv)
+    :type argv: list or None
+    :return: exit status (0: ok)
+    :rtype: int
+    """
     argv = sys.argv[1:] if argv is None else argv
     urlfile, stas, stafile, dir_ = URL_FILE, [], "", ""
     usr, pwd, proxy, logfile = "anonymous", "user@", "", ""
@@ -59,31 +70,43 @@ def main(argv=None) -> int:
         while i < len(argv):
             a = argv[i]
             if a == "-u":
-                urlfile = argv[i + 1]; i += 1
+                urlfile = argv[i + 1]
+                i += 1
             elif a == "-ts":
-                ts = _time(argv[i + 1], argv[i + 2]); i += 2
+                ts = _time(argv[i + 1], argv[i + 2])
+                i += 2
             elif a == "-te":
-                te = _time(argv[i + 1], argv[i + 2]); i += 2
+                te = _time(argv[i + 1], argv[i + 2])
+                i += 2
             elif a == "-ti":
-                ti = float(argv[i + 1]); i += 1
+                ti = float(argv[i + 1])
+                i += 1
             elif a == "-n":
-                tok = argv[i + 1].split("-"); i += 1
+                tok = argv[i + 1].split("-")
+                i += 1
                 seqnos = int(tok[0])
                 seqnoe = int(tok[1]) if len(tok) > 1 else seqnos
             elif a == "-s":
-                stas += [s for s in argv[i + 1].split(",") if s]; i += 1
+                stas += [s for s in argv[i + 1].split(",") if s]
+                i += 1
             elif a == "-S":
-                stafile = argv[i + 1]; i += 1
+                stafile = argv[i + 1]
+                i += 1
             elif a == "-d":
-                dir_ = argv[i + 1]; i += 1
+                dir_ = argv[i + 1]
+                i += 1
             elif a == "-usr":
-                usr = argv[i + 1]; i += 1
+                usr = argv[i + 1]
+                i += 1
             elif a == "-pwd":
-                pwd = argv[i + 1]; i += 1
+                pwd = argv[i + 1]
+                i += 1
             elif a == "-proxy":
-                proxy = argv[i + 1]; i += 1
+                proxy = argv[i + 1]
+                i += 1
             elif a == "-l":
-                logfile = argv[i + 1]; i += 1
+                logfile = argv[i + 1]
+                i += 1
             elif a == "-f":
                 opts |= DLOPT_FORCE
             elif a == "-k":
@@ -95,9 +118,11 @@ def main(argv=None) -> int:
             elif a == "-test":
                 test = True
             elif a == "-ncol":
-                ncol = int(argv[i + 1]); i += 1
+                ncol = int(argv[i + 1])
+                i += 1
             elif a == "-datefmt":
-                datefmt = int(argv[i + 1]); i += 1
+                datefmt = int(argv[i + 1])
+                i += 1
             elif a == "-list":
                 listonly = True
             elif a in ("-h", "--help", "-?"):
@@ -137,14 +162,34 @@ def main(argv=None) -> int:
         if logfile and not test and "->" in msg and "STAT=" not in msg:
             sys.stderr.write("\r%-79.79s" % msg)
         return 0
+
     set_showmsg(showmsg)
-    fp = open(logfile, "a", encoding="utf-8") if logfile else sys.stdout  # pylint: disable=consider-using-with
+    fp = (
+        open(logfile, "a", encoding="utf-8")  # pylint: disable=consider-using-with
+        if logfile
+        else sys.stdout
+    )
     try:
         if test:
             DL.dl_test(ts, te, ti, urls, nurl, stas, len(stas), dir_, ncol, datefmt, fp)
             return 0
-        stat, msg = DL.dl_exec(ts, te, ti, seqnos, seqnoe, urls, nurl, stas, len(stas), dir_,
-                               usr, pwd, proxy, opts, fp)
+        stat, msg = DL.dl_exec(
+            ts,
+            te,
+            ti,
+            seqnos,
+            seqnoe,
+            urls,
+            nurl,
+            stas,
+            len(stas),
+            dir_,
+            usr,
+            pwd,
+            proxy,
+            opts,
+            fp,
+        )
         sys.stderr.write("\r%-79s\r%s\n" % ("", msg))
         return 0 if stat else 1
     finally:

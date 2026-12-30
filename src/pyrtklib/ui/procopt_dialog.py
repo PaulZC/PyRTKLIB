@@ -13,7 +13,7 @@ loaded from a .conf file by the C tools. Load/Save read and write .conf
 files with loadopts()/saveopts().
 """
 
-# pylint: disable=too-many-instance-attributes,unnecessary-lambda
+# pylint: disable=unnecessary-lambda
 
 import os
 from tkinter import EW, Button, E, Entry, Frame, Label, StringVar, W, filedialog
@@ -36,13 +36,27 @@ ROWS_PER_COL = 17
 
 
 def opts_to_text(prcopt, solopt, filopt) -> dict:
-    """processing options -> {option name: value text}"""
+    """
+    Convert the options to texts.
+
+    :param prcopt_t prcopt: processing options
+    :param solopt_t solopt: solution options
+    :param filopt_t filopt: file options
+    :return: option value texts, by name
+    :rtype: dict
+    """
     rtkopts.setsysopts(prcopt, solopt, filopt)
     return {o.name: rtkopts.opt2str(o) for o in rtkopts.sysopts}
 
 
 def text_to_opts(values: dict):
-    """{option name: value text} -> (prcopt, solopt, filopt); raises ValueError"""
+    """
+    Convert option texts to options.
+
+    :param dict values: option value texts, by name
+    :return: (processing options, solution options, file options)
+    :rtype: tuple
+    """
     rtkopts.resetsysopts()
     bad = []
     for o in rtkopts.sysopts:
@@ -54,7 +68,13 @@ def text_to_opts(values: dict):
 
 
 def load_conf(file: str):
-    """.conf file -> (prcopt, solopt, filopt) or None"""
+    """
+    Load the options from a .conf file.
+
+    :param str file: file path
+    :return: (processing options, solution options, file options), or None on error
+    :rtype: tuple or None
+    """
     rtkopts.resetsysopts()
     if not rtkopts.loadopts(file, rtkopts.sysopts):
         return None
@@ -62,13 +82,23 @@ def load_conf(file: str):
 
 
 def save_conf(file: str, prcopt, solopt, filopt, comment="") -> int:
-    """(prcopt, solopt, filopt) -> .conf file"""
+    """
+    Save the options to a .conf file.
+
+    :param str file: file path
+    :param prcopt_t prcopt: processing options
+    :param solopt_t solopt: solution options
+    :param filopt_t filopt: file options
+    :param str comment: comment
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     rtkopts.setsysopts(prcopt, solopt, filopt)
     return rtkopts.saveopts(file, "w", comment, rtkopts.sysopts)
 
 
 class ProcOptDialog(ToplevelDialog):
-    """Processing options window"""
+    """Processing options window."""
 
     def __init__(self, parent, dlgname, opts, callback, *args, **kwargs):
         """
@@ -99,41 +129,76 @@ class ProcOptDialog(ToplevelDialog):
                 self._add_item(page, o, row, col * 3)
         frm = Frame(c)
         frm.grid(column=0, row=1, sticky=E, pady=4)
-        Button(frm, image=self.img_load, width=45, height=35, cursor=CLICK_CURSOR,
-               command=lambda: self._on_load()).grid(column=0, row=0, padx=4)
+        Button(
+            frm,
+            image=self.img_load,
+            width=45,
+            height=35,
+            cursor=CLICK_CURSOR,
+            command=lambda: self._on_load(),
+        ).grid(column=0, row=0, padx=4)
         Label(frm, text="Load").grid(column=0, row=1)
-        Button(frm, image=self.img_save, width=45, height=35, cursor=CLICK_CURSOR,
-               command=lambda: self._on_save()).grid(column=1, row=0, padx=4)
+        Button(
+            frm,
+            image=self.img_save,
+            width=45,
+            height=35,
+            cursor=CLICK_CURSOR,
+            command=lambda: self._on_save(),
+        ).grid(column=1, row=0, padx=4)
         Label(frm, text="Save").grid(column=1, row=1)
-        Button(frm, image=self.img_confirmed, width=45, height=35, cursor=CLICK_CURSOR,
-               command=lambda: self._on_ok()).grid(column=2, row=0, padx=4)
+        Button(
+            frm,
+            image=self.img_confirmed,
+            width=45,
+            height=35,
+            cursor=CLICK_CURSOR,
+            command=lambda: self._on_ok(),
+        ).grid(column=2, row=0, padx=4)
         Label(frm, text="OK").grid(column=2, row=1)
-        Button(frm, image=self.img_cancel, width=45, height=35, cursor=CLICK_CURSOR,
-               command=lambda: self.on_exit()).grid(column=3, row=0, padx=4)
+        Button(
+            frm,
+            image=self.img_cancel,
+            width=45,
+            height=35,
+            cursor=CLICK_CURSOR,
+            command=lambda: self.on_exit(),
+        ).grid(column=3, row=0, padx=4)
         Label(frm, text="Cancel").grid(column=3, row=1)
 
     def _add_item(self, page, o, row, col):
         var = StringVar()
         self._vars[o.name] = var
         label = o.name.split("-", 1)[1]
-        Label(page, text=label, anchor=W).grid(column=col, row=row, sticky=W, padx=(6, 2))
+        Label(page, text=label, anchor=W).grid(
+            column=col, row=row, sticky=W, padx=(6, 2)
+        )
         if o.format == 3:
             values = [s.split(":", 1)[1] for s in o.comment.split(",") if ":" in s]
-            w = Combobox(page, textvariable=var, values=values, width=18, state=READONLY)
+            w = Combobox(
+                page, textvariable=var, values=values, width=18, state=READONLY
+            )
             w.grid(column=col + 1, row=row, sticky=W, pady=1)
         else:
             width = 40 if o.name.startswith("file-") else 20
             w = Entry(page, textvariable=var, width=width)
             w.grid(column=col + 1, row=row, sticky=EW, pady=1)
             if o.name.startswith("file-"):
-                Button(page, text="...", cursor=CLICK_CURSOR,
-                       command=lambda v=var: self._browse(v)).grid(column=col + 2, row=row)
+                Button(
+                    page,
+                    text="...",
+                    cursor=CLICK_CURSOR,
+                    command=lambda v=var: self._browse(v),
+                ).grid(column=col + 2, row=row)
             elif o.comment:
-                Label(page, text=o.comment, fg="grey").grid(column=col + 2, row=row, sticky=W)
+                Label(page, text=o.comment, fg="grey").grid(
+                    column=col + 2, row=row, sticky=W
+                )
 
     def _browse(self, var):
-        path = filedialog.askopenfilename(parent=self, initialdir=os.path.dirname(var.get())
-                                          or os.getcwd())
+        path = filedialog.askopenfilename(
+            parent=self, initialdir=os.path.dirname(var.get()) or os.getcwd()
+        )
         if path:
             var.set(os.path.normpath(path))
 
@@ -145,8 +210,11 @@ class ProcOptDialog(ToplevelDialog):
         return {name: var.get() for name, var in self._vars.items()}
 
     def _on_load(self):
-        path = filedialog.askopenfilename(parent=self, title="Load Options",
-                                          filetypes=(("Options", "*.conf"), ("All", "*.*")))
+        path = filedialog.askopenfilename(
+            parent=self,
+            title="Load Options",
+            filetypes=(("Options", "*.conf"), ("All", "*.*")),
+        )
         if not path:
             return
         opts = load_conf(path)
@@ -157,9 +225,12 @@ class ProcOptDialog(ToplevelDialog):
         self.set_status_label(f"Loaded {os.path.basename(path)}", OKCOL)
 
     def _on_save(self):
-        path = filedialog.asksaveasfilename(parent=self, title="Save Options",
-                                            defaultextension=".conf",
-                                            filetypes=(("Options", "*.conf"), ("All", "*.*")))
+        path = filedialog.asksaveasfilename(
+            parent=self,
+            title="Save Options",
+            defaultextension=".conf",
+            filetypes=(("Options", "*.conf"), ("All", "*.*")),
+        )
         if not path:
             return
         try:

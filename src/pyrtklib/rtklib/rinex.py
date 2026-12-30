@@ -14,15 +14,42 @@ Copyright (C) 2007-2020 T.Takasu, rtklibexplorer contributors (BSD-2-Clause).
 Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-branches,too-many-statements
-
 import math
+import os
 import re
 
 from pyrtklib.rtklib.rtklib_h import *  # pylint: disable=wildcard-import,unused-wildcard-import
 from pyrtklib.rtklib.rtkcmn import (
-    code2obs, gpst2bdt, gpst2utc, norm, obs2code, satno, satsys, satsys_,
-    time2bdt, time2epoch, time2epoch_n, time2gpst, timediff, timeget, trace,
+    bdt2gpst,
+    bdt2time,
+    code2idx,
+    code2obs,
+    expath,
+    f32,
+    getcodepri,
+    gpst2bdt,
+    gpst2time,
+    gpst2utc,
+    norm,
+    obs2code,
+    rtk_uncompress,
+    satid2no,
+    satno,
+    satsys,
+    satsys_,
+    screent,
+    setstr,
+    str2num,
+    str2time,
+    time2bdt,
+    time2epoch,
+    time2epoch_n,
+    time2gpst,
+    timeadd,
+    timediff,
+    timeget,
+    trace,
+    utc2gpst,
 )
 
 NAVEXP = "D"
@@ -31,14 +58,51 @@ navsys = [SYS_GPS, SYS_GLO, SYS_GAL, SYS_QZS, SYS_SBS, SYS_CMP, SYS_IRN]
 syscodes = "GREJSCI"
 obscodes_ = "CLDS"
 
-ura_eph = [2.4, 3.4, 4.85, 6.85, 9.65, 13.65, 24.0, 48.0, 96.0, 192.0, 384.0,
-           768.0, 1536.0, 3072.0, 6144.0, 0.0]
-ura_nominal = [2.0, 2.8, 4.0, 5.7, 8.0, 11.3, 16.0, 32.0, 64.0, 128.0, 256.0,
-               512.0, 1024.0, 2048.0, 4096.0, 8192.0]
+ura_eph = [
+    2.4,
+    3.4,
+    4.85,
+    6.85,
+    9.65,
+    13.65,
+    24.0,
+    48.0,
+    96.0,
+    192.0,
+    384.0,
+    768.0,
+    1536.0,
+    3072.0,
+    6144.0,
+    0.0,
+]
+ura_nominal = [
+    2.0,
+    2.8,
+    4.0,
+    5.7,
+    8.0,
+    11.3,
+    16.0,
+    32.0,
+    64.0,
+    128.0,
+    256.0,
+    512.0,
+    1024.0,
+    2048.0,
+    4096.0,
+    8192.0,
+]
 
 
 def timestr_rnx() -> str:
-    """time string for ver.3 (yyyymmdd hhmmss UTC)"""
+    """
+    Current time for the RINEX header (yyyymmdd hhmmss UTC).
+
+    :return: time string
+    :rtype: str
+    """
     t = timeget()
     t.sec = 0.0
     ep = time2epoch(t)
@@ -46,7 +110,13 @@ def timestr_rnx() -> str:
 
 
 def sat2code(sat: int) -> str:
-    """satellite number to RINEX satellite code ("" on error)"""
+    """
+    Satellite number to RINEX satellite code.
+
+    :param int sat: satellite number
+    :return: satellite code ("" on error)
+    :rtype: str
+    """
     sys, prn = satsys(sat)
     if sys == SYS_GPS:
         return "G%02d" % (prn - MINPRNGPS + 1)
@@ -66,10 +136,24 @@ def sat2code(sat: int) -> str:
 
 
 def uravalue(sva: int) -> float:
+    """
+    URA index to URA nominal value (m).
+
+    :param int sva: URA index
+    :return: URA nominal value (m)
+    :rtype: float
+    """
     return ura_nominal[sva] if 0 <= sva < 15 else 8192.0
 
 
 def uraindex(value: float) -> int:
+    """
+    URA value (m) to URA index.
+
+    :param float value: value
+    :return: URA index
+    :rtype: int
+    """
     i = 0
     while i < 15:
         if ura_eph[i] >= value:
@@ -79,6 +163,13 @@ def uraindex(value: float) -> int:
 
 
 def sisa_value(sisa: int) -> float:
+    """
+    Galileo SISA index to SISA nominal value (m).
+
+    :param int sisa: SISA index
+    :return: SISA nominal value (m)
+    :rtype: float
+    """
     if sisa < 0:
         return -1.0
     if sisa <= 49:
@@ -93,8 +184,17 @@ def sisa_value(sisa: int) -> float:
 
 
 def sisa_index(value: float) -> int:
+    """
+    Galileo SISA value (m) to SISA index.
+
+    :param float value: value
+    :return: SISA index
+    :rtype: int
+    """
+
     def cround(x):
         return int(math.floor(x + 0.5)) if x >= 0 else -int(math.floor(-x + 0.5))
+
     if value < 0.0 or value > 6.0:
         return 255
     if value <= 0.49:
@@ -107,8 +207,16 @@ def sisa_index(value: float) -> int:
 
 
 def rnxcomment(opt, text: str) -> int:
-    """add a comment to RINEX options, wrapping at 60 columns (the caller
-    formats the text, as vsnprintf does in C; max 255 chars)"""
+    """
+    Add a comment to the RINEX options, wrapped at 60 columns.
+
+    The caller formats the text, as vsnprintf() does in C (at most 255 characters).
+
+    :param rnxopt_t opt: RINEX options
+    :param str text: text
+    :return: status (1: ok, 0: no room)
+    :rtype: int
+    """
     buff = text[:255]
     if len(buff) == 0:
         return 1
@@ -124,7 +232,7 @@ def rnxcomment(opt, text: str) -> int:
             return 0
         indent = 2 if j > 0 else 0
         n = 60 - indent if rem > 60 - indent else rem
-        opt.comment[i] = ("  " if indent else "") + buff[j:j + n]
+        opt.comment[i] = ("  " if indent else "") + buff[j : j + n]
         rem -= n
         j += n
         i += 1
@@ -133,6 +241,12 @@ def rnxcomment(opt, text: str) -> int:
 
 # output obs header ---------------------------------------------------------
 def outobstype_ver2(fp, opt):
+    """
+    Output obs-types RINEX ver.2.
+
+    :param file fp: file object
+    :param rnxopt_t opt: RINEX options
+    """
     label = "# / TYPES OF OBSERV"
     nobs = opt.nobs[RNX_SYS_GPS]
     fp.write("%6d" % nobs)
@@ -150,6 +264,12 @@ def outobstype_ver2(fp, opt):
 
 
 def outobstype_ver3(fp, opt):
+    """
+    Output obs-types RINEX ver.3.
+
+    :param file fp: file object
+    :param rnxopt_t opt: RINEX options
+    """
     label = "SYS / # / OBS TYPES"
     for i in range(RNX_NUMSYS):
         if not navsys[i] & opt.navsys or not opt.nobs[i]:
@@ -182,6 +302,13 @@ _REF_CODE = [
 
 
 def outrnx_phase_shift(fp, opt, nav):  # pylint: disable=unused-argument
+    """
+    Output RINEX phase shift.
+
+    :param file fp: file object
+    :param rnxopt_t opt: RINEX options
+    :param nav_t nav: navigation data
+    """
     label = "SYS / PHASE SHIFT"
     for i in range(RNX_NUMSYS):
         if not navsys[i] & opt.navsys or not opt.nobs[i]:
@@ -196,11 +323,20 @@ def outrnx_phase_shift(fp, opt, nav):  # pylint: disable=unused-argument
             if isref:
                 fp.write("%c %3s %54s%-20s\n" % (syscodes[i], obs, "", label))
             else:
-                fp.write("%c %3s %8.5f%46s%-20s\n" % (syscodes[i], obs,
-                                                      opt.shift[i][j], "", label))
+                fp.write(
+                    "%c %3s %8.5f%46s%-20s\n"
+                    % (syscodes[i], obs, opt.shift[i][j], "", label)
+                )
 
 
 def outrnx_glo_fcn(fp, opt, nav):
+    """
+    Output RINEX GLONASS slot/freq #.
+
+    :param file fp: file object
+    :param rnxopt_t opt: RINEX options
+    :param nav_t nav: navigation data
+    """
     label = "GLONASS SLOT / FRQ #"
     prn = []
     fcn = []
@@ -231,18 +367,32 @@ def outrnx_glo_fcn(fp, opt, nav):
 
 
 def outrnx_glo_bias(fp, opt):
+    """
+    Output RINEX GLONASS code/phase/bias.
+
+    :param file fp: file object
+    :param rnxopt_t opt: RINEX options
+    """
     label = "GLONASS COD/PHS/BIS"
     tobs = ["C1C", "C1P", "C2C", "C2P"]
     if opt.navsys & SYS_GLO:
         b = opt.glo_cp_bias
-        fp.write(" %s %8.3f %s %8.3f %s %8.3f %s %8.3f%8s%-20s\n" % (
-            tobs[0], b[0], tobs[1], b[1], tobs[2], b[2], tobs[3], b[3], "", label))
+        fp.write(
+            " %s %8.3f %s %8.3f %s %8.3f %s %8.3f%8s%-20s\n"
+            % (tobs[0], b[0], tobs[1], b[1], tobs[2], b[2], tobs[3], b[3], "", label)
+        )
     else:
         fp.write("%*s%-20s\n" % (60, "", label))
 
 
 def igsanttype(anttype: str) -> str:
-    """canonicalize to IGS antenna format (20 chars)"""
+    """
+    Convert an antenna type to the IGS format.
+
+    :param str anttype: antenna type
+    :return: antenna type (20 characters)
+    :rtype: str
+    """
     buff = [" "] * 20
     s = anttype + "\0"
     i = 0
@@ -300,32 +450,52 @@ def _out_comments(fp, opt):
 
 
 def outrnxobsh(fp, opt, nav) -> int:
-    """output RINEX observation data file header"""
+    """
+    Output RINEX observation data file header.
+
+    :param file fp: output file pointer
+    :param rnxopt_t opt: RINEX options
+    :param nav_t nav: navigation data
+    :return: status (1: ok, 0: output error)
+    :rtype: int
+    """
     tsys = "GPS"
     date = timestr_rnx()
     sys = _sysname(opt) or "M: Mixed"
-    fp.write("%9.2f%-11s%-20s%-20s%-20s\n" % (opt.rnxver / 100.0, "",
-                                             "OBSERVATION DATA", sys,
-                                             "RINEX VERSION / TYPE"))
-    fp.write("%-20.20s%-20.20s%-20.20s%-20s\n" % (opt.prog, opt.runby, date,
-                                                 "PGM / RUN BY / DATE"))
+    fp.write(
+        "%9.2f%-11s%-20s%-20s%-20s\n"
+        % (opt.rnxver / 100.0, "", "OBSERVATION DATA", sys, "RINEX VERSION / TYPE")
+    )
+    fp.write(
+        "%-20.20s%-20.20s%-20.20s%-20s\n"
+        % (opt.prog, opt.runby, date, "PGM / RUN BY / DATE")
+    )
     _out_comments(fp, opt)
     fp.write("%-60.60s%-20s\n" % (opt.marker, "MARKER NAME"))
     fp.write("%-20.20s%-40.40s%-20s\n" % (opt.markerno, "", "MARKER NUMBER"))
     if opt.rnxver >= 300:
         fp.write("%-20.20s%-40.40s%-20s\n" % (opt.markertype, "", "MARKER TYPE"))
-    fp.write("%-20.20s%-40.40s%-20s\n" % (opt.name[0], opt.name[1],
-                                         "OBSERVER / AGENCY"))
-    fp.write("%-20.20s%-20.20s%-20.20s%-20s\n" % (opt.rec[0], opt.rec[1],
-                                                 opt.rec[2], "REC # / TYPE / VERS"))
-    fp.write("%-20.20s%-20.20s%-20.20s%-20s\n" % (opt.ant[0], igsanttype(opt.ant[1]),
-                                                 "", "ANT # / TYPE"))
+    fp.write(
+        "%-20.20s%-40.40s%-20s\n" % (opt.name[0], opt.name[1], "OBSERVER / AGENCY")
+    )
+    fp.write(
+        "%-20.20s%-20.20s%-20.20s%-20s\n"
+        % (opt.rec[0], opt.rec[1], opt.rec[2], "REC # / TYPE / VERS")
+    )
+    fp.write(
+        "%-20.20s%-20.20s%-20.20s%-20s\n"
+        % (opt.ant[0], igsanttype(opt.ant[1]), "", "ANT # / TYPE")
+    )
     pos = [opt.apppos[i] if abs(opt.apppos[i]) < 1e8 else 0.0 for i in range(3)]
     dl = [opt.antdel[i] if abs(opt.antdel[i]) < 1e8 else 0.0 for i in range(3)]
-    fp.write("%14.4f%14.4f%14.4f%-18s%-20s\n" % (pos[0], pos[1], pos[2], "",
-                                                "APPROX POSITION XYZ"))
-    fp.write("%14.4f%14.4f%14.4f%-18s%-20s\n" % (dl[0], dl[1], dl[2], "",
-                                                "ANTENNA: DELTA H/E/N"))
+    fp.write(
+        "%14.4f%14.4f%14.4f%-18s%-20s\n"
+        % (pos[0], pos[1], pos[2], "", "APPROX POSITION XYZ")
+    )
+    fp.write(
+        "%14.4f%14.4f%14.4f%-18s%-20s\n"
+        % (dl[0], dl[1], dl[2], "", "ANTENNA: DELTA H/E/N")
+    )
     if opt.rnxver <= 299:
         fp.write("%6d%6d%-48s%-20s\n" % (1, 1, "", "WAVELENGTH FACT L1/2"))
         outobstype_ver2(fp, opt)
@@ -333,10 +503,11 @@ def outrnxobsh(fp, opt, nav) -> int:
         outobstype_ver3(fp, opt)
     if opt.tint > 0.0:
         fp.write("%10.3f%50s%-20s\n" % (opt.tint, "", "INTERVAL"))
-    fmt = ("  %04.0f    %02.0f    %02.0f    %02.0f    %02.0f   %010.7f     "
-           "%-12s%-20s\n")
+    fmt = "  %04.0f    %02.0f    %02.0f    %02.0f    %02.0f   %010.7f     %-12s%-20s\n"
     ep = time2epoch(opt.tstart)
-    fp.write(fmt % (ep[0], ep[1], ep[2], ep[3], ep[4], ep[5], tsys, "TIME OF FIRST OBS"))
+    fp.write(
+        fmt % (ep[0], ep[1], ep[2], ep[3], ep[4], ep[5], tsys, "TIME OF FIRST OBS")
+    )
     ep = time2epoch(opt.tend)
     fp.write(fmt % (ep[0], ep[1], ep[2], ep[3], ep[4], ep[5], tsys, "TIME OF LAST OBS"))
     if opt.rnxver >= 301:
@@ -350,7 +521,14 @@ def outrnxobsh(fp, opt, nav) -> int:
 
 # output obs body -----------------------------------------------------------
 def outrnxobsf(fp, obs: float, lli: int, std: int):
-    """output observation data field"""
+    """
+    Output observation data field.
+
+    :param file fp: file object
+    :param float obs: observation value
+    :param int lli: loss of lock indicator
+    :param int std: standard deviation (negative: no output)
+    """
     if obs == 0.0:
         s = "              "
     else:
@@ -367,7 +545,17 @@ def outrnxobsf(fp, obs: float, lli: int, std: int):
 
 
 def obsindex(rnxver: int, sys: int, code, tobs: str, mask: str) -> int:
-    """search observation data index"""
+    """
+    Search the index of an observation type.
+
+    :param int rnxver: RINEX version (x100)
+    :param int sys: satellite system (``SYS_???``)
+    :param list code: observation code (such as "1C")
+    :param str tobs: observation type
+    :param str mask: signal mask text
+    :return: index in tobs (-1: not found)
+    :rtype: int
+    """
     for i in range(NFREQ + NEXOBS):
         c = code[i]
         if c == CODE_NONE:
@@ -416,7 +604,14 @@ def obsindex(rnxver: int, sys: int, code, tobs: str, mask: str) -> int:
 
 
 def outrinexevent(fp, opt, obs, epdiff: float):
-    """output rinex event time"""
+    """
+    Output the time of an event.
+
+    :param file fp: file object
+    :param rnxopt_t opt: RINEX options
+    :param obsd_t obs: observation data record
+    :param float epdiff: digits offset of the RINEX version
+    """
     if abs(epdiff) > 60:
         return
     epe = time2epoch(obs[0].eventime)
@@ -424,24 +619,44 @@ def outrinexevent(fp, opt, obs, epdiff: float):
     if opt.rnxver <= 299:
         if epdiff < 0:
             fp.write("\n")
-        fp.write(" %02d %02.0f %02.0f %02.0f %02.0f%11.7f  %d%3d" % (
-            int(epe[0]) % 100, epe[1], epe[2], epe[3], epe[4], epe[5], 5, n))
+        fp.write(
+            " %02d %02.0f %02.0f %02.0f %02.0f%11.7f  %d%3d"
+            % (int(epe[0]) % 100, epe[1], epe[2], epe[3], epe[4], epe[5], 5, n)
+        )
         if epdiff >= 0:
             fp.write("\n")
     else:
-        fp.write("> %04.0f %02.0f %02.0f %02.0f %02.0f%11.7f  %d%3d\n" % (
-            epe[0], epe[1], epe[2], epe[3], epe[4], epe[5], 5, n))
+        fp.write(
+            "> %04.0f %02.0f %02.0f %02.0f %02.0f%11.7f  %d%3d\n"
+            % (epe[0], epe[1], epe[2], epe[3], epe[4], epe[5], 5, n)
+        )
     if n:
         fp.write("%-60.60s%-20s\n" % (" Time mark is not valid", "COMMENT"))
 
 
-_SYS2RNX = {SYS_GPS: RNX_SYS_GPS, SYS_GLO: RNX_SYS_GLO, SYS_GAL: RNX_SYS_GAL,
-            SYS_QZS: RNX_SYS_QZS, SYS_SBS: RNX_SYS_SBS, SYS_CMP: RNX_SYS_CMP,
-            SYS_IRN: RNX_SYS_IRN}
+_SYS2RNX = {
+    SYS_GPS: RNX_SYS_GPS,
+    SYS_GLO: RNX_SYS_GLO,
+    SYS_GAL: RNX_SYS_GAL,
+    SYS_QZS: RNX_SYS_QZS,
+    SYS_SBS: RNX_SYS_SBS,
+    SYS_CMP: RNX_SYS_CMP,
+    SYS_IRN: RNX_SYS_IRN,
+}
 
 
 def outrnxobsb(fp, opt, obs, n: int, flag: int) -> int:
-    """output RINEX observation data body (obs: list of obsd_t)"""
+    """
+    Output RINEX observation data body (obs: list of obsd_t).
+
+    :param file fp: output file pointer
+    :param rnxopt_t opt: RINEX options
+    :param list obs: observation data
+    :param int n: number of observation data
+    :param int flag: epoch flag (0: ok, 1: power failure,>1: event flag)
+    :return: status (1: ok, 0: output error)
+    :rtype: int
+    """
     ep = time2epoch_n(obs[0].time, 7)
     sats = []
     ind = []
@@ -477,15 +692,19 @@ def outrnxobsb(fp, opt, obs, n: int, flag: int) -> int:
     if flag == 5 and epdiff >= 0:
         outrinexevent(fp, opt, obs, epdiff)
     if opt.rnxver <= 299:
-        fp.write(" %02d %02.0f %02.0f %02.0f %02.0f %010.7f  %d%3d" % (
-            int(ep[0]) % 100, ep[1], ep[2], ep[3], ep[4], ep[5], 0, ns))
+        fp.write(
+            " %02d %02.0f %02.0f %02.0f %02.0f %010.7f  %d%3d"
+            % (int(ep[0]) % 100, ep[1], ep[2], ep[3], ep[4], ep[5], 0, ns)
+        )
         for i in range(ns):
             if i > 0 and i % 12 == 0:
                 fp.write("\n%32s" % "")
             fp.write("%-3s" % sats[i])
     else:
-        fp.write("> %04.0f %02.0f %02.0f %02.0f %02.0f %010.7f  %d%3d%21s\n" % (
-            ep[0], ep[1], ep[2], ep[3], ep[4], ep[5], 0, ns, ""))
+        fp.write(
+            "> %04.0f %02.0f %02.0f %02.0f %02.0f %010.7f  %d%3d%21s\n"
+            % (ep[0], ep[1], ep[2], ep[3], ep[4], ep[5], 0, ns, "")
+        )
     for i in range(ns):
         o = obs[ind[i]]
         sys = satsys_(o.sat)
@@ -536,19 +755,45 @@ def _fmt_navf_n(value: float, n: int) -> str:
             return " %s.%*s%s+inf" % ("-" if value < 0.0 else " ", n, "-nan", NAVEXP)
         return " %s.%*s%s+nan" % (" ", n, "nan", NAVEXP)
     e = 0.0 if abs(value) < 1e-99 else math.floor(math.log10(abs(value)) + 1.0)
-    return " %s.%0*.0f%s%+03.0f" % ("-" if value < 0.0 else " ", n,
-                                    abs(value) / math.pow(10.0, e - n), NAVEXP, e)
+    return " %s.%0*.0f%s%+03.0f" % (  # pylint: disable=bad-string-format-type
+        "-" if value < 0.0 else " ",
+        n,
+        abs(value) / math.pow(10.0, e - n),
+        NAVEXP,
+        e,
+    )
 
 
 def outnavf_n(fp, value: float, n: int):
+    """
+    Output data field in RINEX navigation data.
+
+    :param file fp: file object
+    :param float value: value
+    :param int n: number of digits
+    """
     fp.write(_fmt_navf_n(float(value), n))
 
 
 def outnavf(fp, value: float):
+    """
+    Output a data field with 12 digits in RINEX navigation data.
+
+    :param file fp: file object
+    :param float value: value
+    """
     outnavf_n(fp, value, 12)
 
 
 def out_iono_sys(fp, sys: str, ion, n: int):
+    """
+    Output iono correction for a system.
+
+    :param file fp: file object
+    :param str sys: system name in the header
+    :param list ion: ionosphere parameters
+    :param int n: number of parameters
+    """
     label1 = ["ION ALPHA", "ION BETA"]
     label2 = "IONOSPHERIC CORR"
     if norm(ion, n) <= 0.0:
@@ -561,11 +806,25 @@ def out_iono_sys(fp, sys: str, ion, n: int):
             fp.write(" ")
             outnavf_n(fp, ion[i * 4 + j], 4)
             j += 1
-        fp.write("%*s%-20s\n" % (10 if not sys else 7 + 12 * (4 - j), "",
-                                 label1[i] if not sys else label2))
+        fp.write(
+            "%*s%-20s\n"
+            % (
+                10 if not sys else 7 + 12 * (4 - j),
+                "",
+                label1[i] if not sys else label2,
+            )
+        )
 
 
 def out_iono(fp, sys: int, opt, nav):
+    """
+    Output iono corrections.
+
+    :param file fp: file object
+    :param int sys: satellite system (``SYS_???``)
+    :param rnxopt_t opt: RINEX options
+    :param nav_t nav: navigation data
+    """
     if not opt.outiono:
         return
     if sys & opt.navsys & SYS_GPS:
@@ -584,6 +843,13 @@ def out_iono(fp, sys: int, opt, nav):
 
 
 def out_time_sys(fp, sys: str, utc):
+    """
+    Output time system correction for a system.
+
+    :param file fp: file object
+    :param str sys: system name in the header
+    :param list utc: UTC parameters
+    """
     label1 = "TIME SYSTEM CORR"
     label2 = "DELTA-UTC: A0,A1,T,W"
     if norm(utc, 3) <= 0.0:
@@ -601,6 +867,14 @@ def out_time_sys(fp, sys: str, utc):
 
 
 def out_time(fp, sys: int, opt, nav):
+    """
+    Output time system corrections.
+
+    :param file fp: file object
+    :param int sys: satellite system (``SYS_???``)
+    :param rnxopt_t opt: RINEX options
+    :param nav_t nav: navigation data
+    """
     if not opt.outtime:
         return
     if sys & opt.navsys & SYS_GPS:
@@ -622,6 +896,14 @@ def out_time(fp, sys: int, opt, nav):
 
 
 def out_leaps(fp, sys: int, opt, nav):
+    """
+    Output leap seconds.
+
+    :param file fp: file object
+    :param int sys: satellite system (``SYS_???``)
+    :param rnxopt_t opt: RINEX options
+    :param nav_t nav: navigation data
+    """
     label = "LEAP SECONDS"
     if not opt.outleaps:
         return
@@ -644,21 +926,35 @@ def out_leaps(fp, sys: int, opt, nav):
     elif norm(leaps[1:4], 3) <= 0.0:
         fp.write("%6.0f%18s%3s%33s%-20s\n" % (leaps[0], "", bds, "", label))
     else:
-        fp.write("%6.0f%6.0f%6.0f%6.0f%3s%33s%-20s\n" % (
-            leaps[0], leaps[3], leaps[1], leaps[2], bds, "", label))
+        fp.write(
+            "%6.0f%6.0f%6.0f%6.0f%3s%33s%-20s\n"
+            % (leaps[0], leaps[3], leaps[1], leaps[2], bds, "", label)
+        )
 
 
 def _navh_common(fp, opt, typ: str, sysname: str):
     date = timestr_rnx()
-    fp.write("%9.2f           %-20s%-20s%-20s\n" % (opt.rnxver / 100.0, typ, sysname,
-                                                   "RINEX VERSION / TYPE"))
-    fp.write("%-20.20s%-20.20s%-20.20s%-20s\n" % (opt.prog, opt.runby, date,
-                                                 "PGM / RUN BY / DATE"))
+    fp.write(
+        "%9.2f           %-20s%-20s%-20s\n"
+        % (opt.rnxver / 100.0, typ, sysname, "RINEX VERSION / TYPE")
+    )
+    fp.write(
+        "%-20.20s%-20.20s%-20.20s%-20s\n"
+        % (opt.prog, opt.runby, date, "PGM / RUN BY / DATE")
+    )
     _out_comments(fp, opt)
 
 
 def outrnxnavh(fp, opt, nav) -> int:
-    """output RINEX navigation data file header"""
+    """
+    Output RINEX navigation data file header.
+
+    :param file fp: output file pointer
+    :param rnxopt_t opt: RINEX options
+    :param nav_t nav: navigation data (None: no input)
+    :return: status (1: ok, 0: output error)
+    :rtype: int
+    """
     if opt.rnxver <= 299:
         _navh_common(fp, opt, "N: GPS NAV DATA", "")
     else:
@@ -674,7 +970,15 @@ def outrnxnavh(fp, opt, nav) -> int:
 
 
 def outrnxnavb(fp, opt, eph) -> int:
-    """output RINEX navigation data file body"""
+    """
+    Output RINEX navigation data file body.
+
+    :param file fp: output file pointer
+    :param rnxopt_t opt: RINEX options
+    :param eph_t eph: ephemeris
+    :return: status (1: ok, 0: output error)
+    :rtype: int
+    """
     sys, prn = satsys(eph.sat)
     if not sys or not sys & opt.navsys:
         return 0
@@ -682,18 +986,26 @@ def outrnxnavb(fp, opt, eph) -> int:
         ep = time2epoch(eph.toc)
     else:
         ep = time2epoch(gpst2bdt(eph.toc))
-    if ((opt.rnxver >= 300 and sys == SYS_GPS) or (opt.rnxver >= 212 and sys == SYS_GAL)
-            or (opt.rnxver >= 302 and sys == SYS_QZS) or (opt.rnxver >= 302 and sys == SYS_CMP)
-            or (opt.rnxver >= 303 and sys == SYS_IRN)):
+    if (
+        (opt.rnxver >= 300 and sys == SYS_GPS)
+        or (opt.rnxver >= 212 and sys == SYS_GAL)
+        or (opt.rnxver >= 302 and sys == SYS_QZS)
+        or (opt.rnxver >= 302 and sys == SYS_CMP)
+        or (opt.rnxver >= 303 and sys == SYS_IRN)
+    ):
         code = sat2code(eph.sat)
         if not code:
             return 0
-        fp.write("%-3s %04.0f %02.0f %02.0f %02.0f %02.0f %02.0f" % (
-            code, ep[0], ep[1], ep[2], ep[3], ep[4], ep[5]))
+        fp.write(
+            "%-3s %04.0f %02.0f %02.0f %02.0f %02.0f %02.0f"
+            % (code, ep[0], ep[1], ep[2], ep[3], ep[4], ep[5])
+        )
         sep = "    "
     elif opt.rnxver <= 299 and sys == SYS_GPS:
-        fp.write("%2d %02d %02.0f %02.0f %02.0f %02.0f %04.1f" % (
-            prn, int(ep[0]) % 100, ep[1], ep[2], ep[3], ep[4], ep[5]))
+        fp.write(
+            "%2d %02d %02.0f %02.0f %02.0f %02.0f %04.1f"
+            % (prn, int(ep[0]) % 100, ep[1], ep[2], ep[3], ep[4], ep[5])
+        )
         sep = "   "
     else:
         return 0
@@ -754,7 +1066,15 @@ def outrnxnavb(fp, opt, eph) -> int:
 
 
 def outrnxgnavh(fp, opt, nav) -> int:
-    """output RINEX GLONASS navigation data file header"""
+    """
+    Output RINEX GLONASS navigation data file header.
+
+    :param file fp: output file pointer
+    :param rnxopt_t opt: RINEX options
+    :param nav_t nav: navigation data (None: no input)
+    :return: status (1: ok, 0: output error)
+    :rtype: int
+    """
     if opt.rnxver <= 299:
         _navh_common(fp, opt, "GLONASS NAV DATA", "")
     else:
@@ -766,7 +1086,15 @@ def outrnxgnavh(fp, opt, nav) -> int:
 
 
 def outrnxgnavb(fp, opt, geph) -> int:
-    """output RINEX GLONASS navigation data file body"""
+    """
+    Output RINEX GLONASS navigation data file body.
+
+    :param file fp: output file pointer
+    :param rnxopt_t opt: RINEX options
+    :param geph_t geph: GLONASS ephemeris
+    :return: status (1: ok, 0: output error)
+    :rtype: int
+    """
     sys, prn = satsys(geph.sat)
     if (sys & opt.navsys) != SYS_GLO:
         return 0
@@ -775,15 +1103,19 @@ def outrnxgnavb(fp, opt, geph) -> int:
         tof = math.fmod(tof, 86400.0)
     ep = time2epoch(gpst2utc(geph.toe))
     if opt.rnxver <= 299:
-        fp.write("%2d %02d %02.0f %02.0f %02.0f %02.0f %04.1f" % (
-            prn, int(ep[0]) % 100, ep[1], ep[2], ep[3], ep[4], ep[5]))
+        fp.write(
+            "%2d %02d %02.0f %02.0f %02.0f %02.0f %04.1f"
+            % (prn, int(ep[0]) % 100, ep[1], ep[2], ep[3], ep[4], ep[5])
+        )
         sep = "   "
     else:
         code = sat2code(geph.sat)
         if not code:
             return 0
-        fp.write("%-3s %04.0f %02.0f %02.0f %02.0f %02.0f %02.0f" % (
-            code, ep[0], ep[1], ep[2], ep[3], ep[4], ep[5]))
+        fp.write(
+            "%-3s %04.0f %02.0f %02.0f %02.0f %02.0f %02.0f"
+            % (code, ep[0], ep[1], ep[2], ep[3], ep[4], ep[5])
+        )
         sep = "    "
     outnavf(fp, -geph.taun)
     outnavf(fp, geph.gamn)
@@ -814,7 +1146,15 @@ def outrnxgnavb(fp, opt, geph) -> int:
 
 
 def outrnxhnavh(fp, opt, nav) -> int:
-    """output RINEX SBAS (GEO) navigation data file header"""
+    """
+    Output RINEX SBAS (GEO) navigation data file header.
+
+    :param file fp: output file pointer
+    :param rnxopt_t opt: RINEX options
+    :param nav_t nav: navigation data (None: no input)
+    :return: status (1: ok, 0: output error)
+    :rtype: int
+    """
     if opt.rnxver <= 299:
         _navh_common(fp, opt, "H: GEO NAV MSG DATA", "")
     else:
@@ -826,21 +1166,33 @@ def outrnxhnavh(fp, opt, nav) -> int:
 
 
 def outrnxhnavb(fp, opt, seph) -> int:
-    """output RINEX SBAS (GEO) navigation data file body"""
+    """
+    Output RINEX SBAS (GEO) navigation data file body.
+
+    :param file fp: output file pointer
+    :param rnxopt_t opt: RINEX options
+    :param seph_t seph: SBAS ephemeris
+    :return: status (1: ok, 0: output error)
+    :rtype: int
+    """
     sys, prn = satsys(seph.sat)
     if (sys & opt.navsys) != SYS_SBS:
         return 0
     ep = time2epoch(seph.t0)
     if opt.rnxver <= 299:
-        fp.write("%2d %02d %02.0f %02.0f %02.0f %02.0f %04.1f" % (
-            prn - 100, int(ep[0]) % 100, ep[1], ep[2], ep[3], ep[4], ep[5]))
+        fp.write(
+            "%2d %02d %02.0f %02.0f %02.0f %02.0f %04.1f"
+            % (prn - 100, int(ep[0]) % 100, ep[1], ep[2], ep[3], ep[4], ep[5])
+        )
         sep = "   "
     else:
         code = sat2code(seph.sat)
         if not code:
             return 0
-        fp.write("%-3s %04.0f %02.0f %02.0f %02.0f %02.0f %02.0f" % (
-            code, ep[0], ep[1], ep[2], ep[3], ep[4], ep[5]))
+        fp.write(
+            "%-3s %04.0f %02.0f %02.0f %02.0f %02.0f %02.0f"
+            % (code, ep[0], ep[1], ep[2], ep[3], ep[4], ep[5])
+        )
         sep = "    "
     outnavf(fp, seph.af0)
     outnavf(fp, seph.af1)
@@ -876,36 +1228,60 @@ def _sysnavh(fp, opt, nav, minver, sysname, sys) -> int:
 
 
 def outrnxlnavh(fp, opt, nav) -> int:
-    """output RINEX Galileo NAV header"""
+    """
+    Output RINEX Galileo NAV header.
+
+    :param file fp: output file pointer
+    :param rnxopt_t opt: RINEX options
+    :param nav_t nav: navigation data (None: no input)
+    :return: status (1: ok, 0: output error)
+    :rtype: int
+    """
     return _sysnavh(fp, opt, nav, 212, "E: Galileo", SYS_GAL)
 
 
 def outrnxqnavh(fp, opt, nav) -> int:
-    """output RINEX QZSS NAV header"""
+    """
+    Output RINEX QZSS NAV header.
+
+    :param file fp: output file pointer
+    :param rnxopt_t opt: RINEX options
+    :param nav_t nav: navigation data (None: no input)
+    :return: status (1: ok, 0: output error)
+    :rtype: int
+    """
     return _sysnavh(fp, opt, nav, 302, "J: QZSS", SYS_QZS)
 
 
 def outrnxcnavh(fp, opt, nav) -> int:
-    """output RINEX BDS NAV header"""
+    """
+    Output RINEX BDS NAV header.
+
+    :param file fp: output file pointer
+    :param rnxopt_t opt: RINEX options
+    :param nav_t nav: navigation data (None: no input)
+    :return: status (1: ok, 0: output error)
+    :rtype: int
+    """
     return _sysnavh(fp, opt, nav, 302, "C: BeiDou", SYS_CMP)
 
 
 def outrnxinavh(fp, opt, nav) -> int:
-    """output RINEX NavIC/IRNSS NAV header"""
+    """
+    Output RINEX NavIC/IRNSS NAV header.
+
+    :param file fp: output file pointer
+    :param rnxopt_t opt: RINEX options
+    :param nav_t nav: navigation data (None: no input)
+    :return: status (1: ok, 0: output error)
+    :rtype: int
+    """
     return _sysnavh(fp, opt, nav, 303, "I: IRNSS", SYS_IRN)
 
 
 # =============================================================================
 # input RINEX functions
 # =============================================================================
-import os as _os  # noqa: E402
-
-from pyrtklib.rtklib.rtkcmn import (  # noqa: E402
-    adjgpsweek, bdt2gpst, bdt2time, code2idx, epoch2time, expath, getcodepri,
-    gpst2time, rtk_uncompress, satid2no, screent, setstr, str2num, str2time,
-    utc2gpst, timeadd, f32,
-)
-
 MAXRNXLEN = 16 * MAXOBSTYPE + 4
 MAXPOSHEAD = 1024
 NINCOBS = 262144
@@ -924,24 +1300,32 @@ class _Reader:
         self.raw = ""
 
     def fgets(self, size: int = MAXRNXLEN):
+        """
+        Read a line, as the C fgets().
+
+        :param int size: size of the C line buffer
+        :return: line, or None at the end of the file
+        :rtype: str or None
+        """
         if self.i >= len(self.lines):
             return None
         line = self.lines[self.i]
         if len(line) > size - 1:  # fgets splits over-long lines
-            self.lines[self.i] = line[size - 1:]
+            self.lines[self.i] = line[size - 1 :]
             line = line[: size - 1]
         else:
             self.i += 1
-        self.raw = line + "\0" + self.raw[len(line) + 1:]
+        self.raw = line + "\0" + self.raw[len(line) + 1 :]
         return line
 
     def rewind(self):
+        """Go back to the first line."""
         self.i = 0
 
 
 def _num(raw: str, i: int, n: int) -> float:
     """str2num(buff+i,0,n) on the raw buffer (stops at NUL, may read stale)"""
-    s = raw[i: i + n]
+    s = raw[i : i + n]
     k = s.find("\0")
     if k >= 0:
         s = s[:k]
@@ -949,7 +1333,7 @@ def _num(raw: str, i: int, n: int) -> float:
 
 
 class sigind_t:
-    """signal index type"""
+    """Signal index type."""
 
     def __init__(self):
         self.n = 0
@@ -962,6 +1346,11 @@ class sigind_t:
 
 
 def init_sta(sta):
+    """
+    Initialize station parameter.
+
+    :param sta_t sta: station parameters
+    """
     sta.name = sta.markerno = sta.markertype = sta.observer = sta.agency = ""
     sta.antdes = sta.antsno = sta.rectype = sta.recver = sta.recsno = ""
     sta.antsetup = sta.itrf = sta.deltype = 0
@@ -971,7 +1360,15 @@ def init_sta(sta):
 
 
 def convcode(ver: float, sys: int, s: str) -> str:
-    """convert RINEX obs-type ver.2 -> ver.3"""
+    """
+    Convert RINEX obs-type ver.2.
+
+    :param float ver: RINEX version
+    :param int sys: satellite system (``SYS_???``)
+    :param str s: text
+    :return: RINEX 3 observation type
+    :rtype: str
+    """
     t = "   "
     c0 = s[0:1]
     c1 = s[1:2]
@@ -1049,7 +1446,19 @@ def convcode(ver: float, sys: int, s: str) -> str:
 
 
 def decode_obsh(fp, buff: str, ver: float, tsys: list, tobs, nav, sta):
-    """decode RINEX observation data file header (tsys: one-element list)"""
+    """
+    Decode RINEX observation data file header (tsys: one-element list).
+
+    :param file fp: file object
+    :param str buff: text line
+    :param float ver: RINEX version
+    :param list tsys: time system, as a one-element list
+    :param list tobs: observation types
+    :param nav: navigation data
+    :type nav: nav_t or None
+    :param sta: station parameters
+    :type sta: sta_t or None
+    """
     label = buff[60:]
     if "MARKER NAME" in label:
         if sta:
@@ -1083,9 +1492,17 @@ def decode_obsh(fp, buff: str, ver: float, tsys: list, tobs, nav, sta):
             sta.del_[2] = d[0]
             sta.del_[0] = d[1]
             sta.del_[1] = d[2]
-    elif any(k in label for k in ("ANTENNA: DELTA X/Y/Z", "ANTENNA: PHASECENTER",
-                                  "ANTENNA: B.SIGHT XYZ", "ANTENNA: ZERODIR AZI",
-                                  "ANTENNA: ZERODIR XYZ", "CENTER OF MASS: XYZ")):
+    elif any(
+        k in label
+        for k in (
+            "ANTENNA: DELTA X/Y/Z",
+            "ANTENNA: PHASECENTER",
+            "ANTENNA: B.SIGHT XYZ",
+            "ANTENNA: ZERODIR AZI",
+            "ANTENNA: ZERODIR XYZ",
+            "CENTER OF MASS: XYZ",
+        )
+    ):
         pass
     elif "SYS / # / OBS TYPES" in label:
         c = buff[0:1]
@@ -1155,13 +1572,21 @@ def decode_obsh(fp, buff: str, ver: float, tsys: list, tobs, nav, sta):
             tsys[0] = TSYS_CMP
         elif s == "IRN":
             tsys[0] = TSYS_IRN
-    elif any(k in label for k in ("TIME OF LAST OBS", "RCV CLOCK OFFS APPL",
-                                  "SYS / DCBS APPLIED", "SYS / PCVS APPLIED",
-                                  "SYS / SCALE FACTOR", "SYS / PHASE SHIFTS")):
+    elif any(
+        k in label
+        for k in (
+            "TIME OF LAST OBS",
+            "RCV CLOCK OFFS APPL",
+            "SYS / DCBS APPLIED",
+            "SYS / PCVS APPLIED",
+            "SYS / SCALE FACTOR",
+            "SYS / PHASE SHIFTS",
+        )
+    ):
         pass
     elif "GLONASS SLOT / FRQ #" in label:
         for i in range(8):
-            if buff[4 + i * 7: 5 + i * 7] != "R":
+            if buff[4 + i * 7 : 5 + i * 7] != "R":
                 continue
             prn = int(str2num(buff, 5 + i * 7, 2))
             fcn = int(str2num(buff, 8 + i * 7, 2))
@@ -1184,6 +1609,12 @@ def decode_obsh(fp, buff: str, ver: float, tsys: list, tobs, nav, sta):
 
 
 def decode_navh(buff: str, nav):
+    """
+    Decode RINEX NAV header.
+
+    :param str buff: text line
+    :param nav_t nav: navigation data
+    """
     label = buff[60:]
     if not nav:
         return
@@ -1268,7 +1699,18 @@ class _hdr:
 
 
 def readrnxh(fp, h, nav, sta, flag: int) -> int:
-    """read RINEX file header into h (_hdr)"""
+    """
+    Read a RINEX file header.
+
+    :param file fp: file object
+    :param object h: header data
+    :param nav_t nav: navigation data
+    :param sta: station parameters
+    :type sta: sta_t or None
+    :param int flag: flag
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(3, "readrnxh:\n")
     h.ver = 2.10
     h.type = " "
@@ -1287,6 +1729,7 @@ def readrnxh(fp, h, nav, sta, flag: int) -> int:
 
             def ch(k):
                 return buff[k] if k < len(buff) else "\0"
+
             if h.ver >= 3.04:
                 if flag == 1:
                     h.type = ch(21)
@@ -1303,11 +1746,17 @@ def readrnxh(fp, h, nav, sta, flag: int) -> int:
             else:
                 h.type = ch(20)
                 sc = ch(40)
-            tbl = {" ": (SYS_GPS, TSYS_GPS), "G": (SYS_GPS, TSYS_GPS),
-                   "R": (SYS_GLO, TSYS_UTC), "E": (SYS_GAL, TSYS_GAL),
-                   "S": (SYS_SBS, TSYS_GPS), "J": (SYS_QZS, TSYS_QZS),
-                   "C": (SYS_CMP, TSYS_CMP), "I": (SYS_IRN, TSYS_IRN),
-                   "M": (SYS_NONE, TSYS_GPS)}
+            tbl = {
+                " ": (SYS_GPS, TSYS_GPS),
+                "G": (SYS_GPS, TSYS_GPS),
+                "R": (SYS_GLO, TSYS_UTC),
+                "E": (SYS_GAL, TSYS_GAL),
+                "S": (SYS_SBS, TSYS_GPS),
+                "J": (SYS_QZS, TSYS_QZS),
+                "C": (SYS_CMP, TSYS_CMP),
+                "I": (SYS_IRN, TSYS_IRN),
+                "M": (SYS_NONE, TSYS_GPS),
+            }
             if sc in tbl:
                 h.sys, h.tsys[0] = tbl[sc]
             else:
@@ -1328,7 +1777,17 @@ def readrnxh(fp, h, nav, sta, flag: int) -> int:
 
 
 def decode_obsepoch(fp, buff: str, ver: float, st, sats) -> int:
-    """st: state with .time and .flag; return number of sats"""
+    """
+    Decode the epoch line of RINEX observation data.
+
+    :param file fp: file object
+    :param str buff: text line
+    :param float ver: RINEX version
+    :param _obsstate st: state with the epoch time and flag, output
+    :param list sats: satellites in the epoch, output
+    :return: number of satellites (0: error)
+    :rtype: int
+    """
     if ver <= 2.99:
         st.flag = int(str2num(buff, 28, 1))
         if st.flag == 5:
@@ -1354,7 +1813,7 @@ def decode_obsepoch(fp, buff: str, ver: float, st, sats) -> int:
                 buff = nb
                 j = 32
             if i < MAXOBS:
-                sid = fp.raw[j:j + 3]
+                sid = fp.raw[j : j + 3]
                 k = sid.find("\0")
                 sats[i] = satid2no(sid[:k] if k >= 0 else sid)
             j += 3
@@ -1381,6 +1840,18 @@ _SYSIND = {SYS_GLO: 1, SYS_GAL: 2, SYS_QZS: 3, SYS_SBS: 4, SYS_CMP: 5, SYS_IRN: 
 
 
 def decode_obsdata(fp, buff: str, ver: float, mask: int, index, obs) -> int:
+    """
+    Decode observation data.
+
+    :param file fp: file object
+    :param str buff: text line
+    :param float ver: RINEX version
+    :param int mask: signal mask
+    :param list index: input file indices
+    :param obsd_t obs: observation data record
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     val = [0.0] * MAXOBSTYPE
     lli = [0] * MAXOBSTYPE
     std = [0.0] * MAXOBSTYPE
@@ -1389,7 +1860,7 @@ def decode_obsdata(fp, buff: str, ver: float, mask: int, index, obs) -> int:
         obs.sat = satid2no(buff[:3]) & 0xFF
     if not obs.sat:
         stat = 0
-    elif not (satsys_(obs.sat) & mask):
+    elif not satsys_(obs.sat) & mask:
         stat = 0
     ind = index[_SYSIND.get(satsys_(obs.sat), 0)]
     j = 0 if ver <= 2.99 else 3
@@ -1464,12 +1935,24 @@ def decode_obsdata(fp, buff: str, ver: float, mask: int, index, obs) -> int:
 
 
 def saveslips(slips, data):
+    """
+    Save cycle slips.
+
+    :param list slips: saved cycle slip flags
+    :param obsd_t data: observation data record
+    """
     for i in range(NFREQ + NEXOBS):
         if data.LLI[i] & 1:
             slips[data.sat - 1][i] |= LLI_SLIP
 
 
 def restslips(slips, data):
+    """
+    Restore cycle slips.
+
+    :param list slips: saved cycle slip flags
+    :param obsd_t data: observation data record
+    """
     for i in range(NFREQ + NEXOBS):
         if slips[data.sat - 1][i] & 1:
             data.LLI[i] |= LLI_SLIP
@@ -1477,13 +1960,27 @@ def restslips(slips, data):
 
 
 def set_sysmask(opt: str) -> int:
+    """
+    Set system mask.
+
+    :param str opt: RINEX options text
+    :return: mask of the systems (``SYS_???``)
+    :rtype: int
+    """
     k = opt.find("-SYS=")
     if k < 0:
         return SYS_ALL
     mask = SYS_NONE
-    tbl = {"G": SYS_GPS, "R": SYS_GLO, "E": SYS_GAL, "J": SYS_QZS, "C": SYS_CMP,
-           "I": SYS_IRN, "S": SYS_SBS}
-    for c in opt[k + 5:]:
+    tbl = {
+        "G": SYS_GPS,
+        "R": SYS_GLO,
+        "E": SYS_GAL,
+        "J": SYS_QZS,
+        "C": SYS_CMP,
+        "I": SYS_IRN,
+        "S": SYS_SBS,
+    }
+    for c in opt[k + 5 :]:
         if c == " ":
             break
         mask |= tbl.get(c, 0)
@@ -1493,7 +1990,18 @@ def set_sysmask(opt: str) -> int:
 _SHIFT_RE = re.compile(r"\s*(\S{1,2})=\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)")
 
 
-def set_index(ver: float, sys: int, opt: str, tobs, ind):
+def set_index(  # pylint: disable=unused-argument
+    ver: float, sys: int, opt: str, tobs, ind
+):
+    """
+    Set signal index.
+
+    :param float ver: RINEX version
+    :param int sys: satellite system (``SYS_???``)
+    :param str opt: RINEX options text
+    :param list tobs: observation types
+    :param sigind_t ind: signal index table, output
+    """
     n = 0
     while n < MAXOBSTYPE and tobs[n]:
         t = tobs[n]
@@ -1503,8 +2011,15 @@ def set_index(ver: float, sys: int, opt: str, tobs, ind):
         ind.pri[n] = getcodepri(sys, ind.code[n], opt)
         ind.pos[n] = -1
         n += 1
-    pre = {SYS_GPS: "-GL", SYS_GLO: "-RL", SYS_GAL: "-EL", SYS_QZS: "-JL",
-           SYS_SBS: "-SL", SYS_CMP: "-CL", SYS_IRN: "-IL"}.get(sys, "")
+    pre = {
+        SYS_GPS: "-GL",
+        SYS_GLO: "-RL",
+        SYS_GAL: "-EL",
+        SYS_QZS: "-JL",
+        SYS_SBS: "-SL",
+        SYS_CMP: "-CL",
+        SYS_IRN: "-IL",
+    }.get(sys, "")
     p = 0
     while pre:
         p = opt.find("-", p)
@@ -1518,7 +2033,11 @@ def set_index(ver: float, sys: int, opt: str, tobs, ind):
                     if code2obs(ind.code[i]) != s:
                         continue
                     ind.shift[i] = shift
-                    trace(2, "phase shift: sys=%2d tobs=%s shift=%.3f\n" % (sys, tobs[i], shift))
+                    trace(
+                        2,
+                        "phase shift: sys=%2d tobs=%s shift=%.3f\n"
+                        % (sys, tobs[i], shift),
+                    )
         p += 1
     for i in range(NFREQ):
         k = -1
@@ -1558,7 +2077,20 @@ _INDSYS = (SYS_GPS, SYS_GLO, SYS_GAL, SYS_QZS, SYS_SBS, SYS_CMP, SYS_IRN)
 
 
 def readrnxobsb(fp, opt: str, ver: float, tsys, tobs, st, data, sta) -> int:
-    """read RINEX observation data body (one epoch). st.flag is output"""
+    """
+    Read one epoch of RINEX observation data.
+
+    :param file fp: file object
+    :param str opt: receiver or file dependent options
+    :param float ver: RINEX version
+    :param list tsys: time system, as a one-element list
+    :param list tobs: observation types
+    :param _obsstate st: state with the epoch flag, output
+    :param list data: observation records, output
+    :param sta_t sta: station parameters
+    :return: number of observations (-1: end of file)
+    :rtype: int
+    """
     mask = set_sysmask(opt)
     index = [sigind_t() for _ in range(RNX_NUMSYS)]
     for k in range(RNX_NUMSYS):
@@ -1591,6 +2123,23 @@ def readrnxobsb(fp, opt: str, ver: float, tsys, tobs, st, data, sta) -> int:
 
 
 def readrnxobs(fp, ts, te, tint, opt, rcv, ver, tsys, tobs, obs, sta) -> int:
+    """
+    Read RINEX observation data.
+
+    :param file fp: file object
+    :param gtime_t ts: start time (time.time == 0: no limit)
+    :param gtime_t te: end time (time.time == 0: no limit)
+    :param float tint: time interval (s) (0: all)
+    :param str opt: receiver or file dependent options
+    :param int rcv: receiver number (1: rover, 2: base)
+    :param float ver: RINEX version
+    :param list tsys: time system, as a one-element list
+    :param list tobs: observation types
+    :param obs_t obs: observation data
+    :param sta_t sta: station parameters
+    :return: status (1: ok, 0: no data, -1: error)
+    :rtype: int
+    """
     trace(4, "readrnxobs: rcv=%d ver=%.2f tsys=%d\n" % (rcv, ver, tsys[0]))
     if obs is None or rcv > MAXRCV:
         return 0
@@ -1659,9 +2208,19 @@ def _adjday(t, t0):
     return t
 
 
-def decode_eph(ver, sat, toc, data):
+def decode_eph(ver, sat, toc, data):  # pylint: disable=unused-argument
+    """
+    Decode ephemeris.
+
+    :param float ver: RINEX version
+    :param int sat: satellite number
+    :param gtime_t toc: time of clock
+    :param list data: values of the record
+    :return: ephemeris, or None on error
+    :rtype: eph_t or None
+    """
     sys = satsys_(sat)
-    if not (sys & (SYS_GPS | SYS_GAL | SYS_QZS | SYS_CMP | SYS_IRN)):
+    if not sys & (SYS_GPS | SYS_GAL | SYS_QZS | SYS_CMP | SYS_IRN):
         trace(4, "ephemeris error: invalid satellite sat=%2d\n" % sat)
         return None
     eph = eph_t()
@@ -1741,6 +2300,16 @@ def decode_eph(ver, sat, toc, data):
 
 
 def decode_geph(ver, sat, toc, data):
+    """
+    Decode GLONASS ephemeris.
+
+    :param float ver: RINEX version
+    :param int sat: satellite number
+    :param gtime_t toc: time of clock
+    :param list data: values of the record
+    :return: ephemeris, or None on error
+    :rtype: geph_t or None
+    """
     if satsys_(sat) != SYS_GLO:
         trace(4, "glonass ephemeris error: invalid satellite sat=%2d\n" % sat)
         return None
@@ -1757,16 +2326,16 @@ def decode_geph(ver, sat, toc, data):
     geph.iode = int(math.fmod(tow + 10800.0, 86400.0) / 900.0 + 0.5)
     geph.taun = -data[0]
     geph.gamn = data[1]
-    geph.pos = [data[3] * 1E3, data[7] * 1E3, data[11] * 1E3]
-    geph.vel = [data[4] * 1E3, data[8] * 1E3, data[12] * 1E3]
-    geph.acc = [data[5] * 1E3, data[9] * 1E3, data[13] * 1E3]
+    geph.pos = [data[3] * 1e3, data[7] * 1e3, data[11] * 1e3]
+    geph.vel = [data[4] * 1e3, data[8] * 1e3, data[12] * 1e3]
+    geph.acc = [data[5] * 1e3, data[9] * 1e3, data[13] * 1e3]
     geph.svh = int(data[6])
     geph.frq = int(data[10])
     geph.age = int(data[14])
     if ver >= 3.05:
         geph.flags = int(data[15])
         # L1/L2 group delay difference, .999999999999E+09 if not known
-        geph.dtaun = data[16] if abs(data[16]) < 0.999E9 else 0.0
+        geph.dtaun = data[16] if abs(data[16]) < 0.999e9 else 0.0
         geph.sva = int(data[17])
         geph.svh |= int(data[18]) << 1
     if geph.frq > 128:
@@ -1777,6 +2346,16 @@ def decode_geph(ver, sat, toc, data):
 
 
 def decode_seph(ver, sat, toc, data):  # pylint: disable=unused-argument
+    """
+    Decode GEO ephemeris.
+
+    :param float ver: RINEX version
+    :param int sat: satellite number
+    :param gtime_t toc: time of clock
+    :param list data: values of the record
+    :return: ephemeris, or None on error
+    :rtype: seph_t or None
+    """
     if satsys_(sat) != SYS_SBS:
         trace(4, "geo ephemeris error: invalid satellite sat=%2d\n" % sat)
         return None
@@ -1787,22 +2366,33 @@ def decode_seph(ver, sat, toc, data):  # pylint: disable=unused-argument
     seph.tof = _adjweek(gpst2time(week, data[2]), toc)
     seph.af0 = data[0]
     seph.af1 = data[1]
-    seph.pos = [data[3] * 1E3, data[7] * 1E3, data[11] * 1E3]
-    seph.vel = [data[4] * 1E3, data[8] * 1E3, data[12] * 1E3]
-    seph.acc = [data[5] * 1E3, data[9] * 1E3, data[13] * 1E3]
+    seph.pos = [data[3] * 1e3, data[7] * 1e3, data[11] * 1e3]
+    seph.vel = [data[4] * 1e3, data[8] * 1e3, data[12] * 1e3]
+    seph.acc = [data[5] * 1e3, data[9] * 1e3, data[13] * 1e3]
     seph.svh = int(data[6])
     seph.sva = uraindex(data[10])
     return seph
 
 
-_ION_REC = {("G", "LNAV"): ("ion_gps", 8), ("J", "LNAV"): ("ion_qzs", 8),
-            ("I", "LNAV"): ("ion_irn", 8), ("C", "D1D2"): ("ion_cmp", 8),
-            ("E", "IFNV"): ("ion_gal", 3)}
+_ION_REC = {
+    ("G", "LNAV"): ("ion_gps", 8),
+    ("J", "LNAV"): ("ion_qzs", 8),
+    ("I", "LNAV"): ("ion_irn", 8),
+    ("C", "D1D2"): ("ion_cmp", 8),
+    ("E", "IFNV"): ("ion_gal", 3),
+}
 
 
 def readrnxion(fp, rec: str, nav):
-    """read RINEX 4 ionosphere parameters: the "> ION" record after its first
-    line, e.g. "> ION G12 LNAV\""""
+    """
+    Read RINEX 4 ionosphere parameters.
+
+    The record starts with a line such as "> ION G12 LNAV".
+
+    :param file fp: file object
+    :param str rec: first line of the record
+    :param nav_t nav: navigation data
+    """
     name, n = _ION_REC.get((rec[6:7], rec[10:14]), (None, 0))
     if name is None:
         return
@@ -1820,14 +2410,31 @@ def readrnxion(fp, rec: str, nav):
 
 
 def iseph3(rec: str) -> bool:
-    """test RINEX 4 ephemeris record with the layout of RINEX 3"""
+    """
+    Test for a RINEX 4 ephemeris record with the layout of RINEX 3.
+
+    :param str rec: record header line
+    :return: True if the layout is the same
+    :rtype: bool
+    """
     return rec.startswith("> EPH ") and rec[10:].startswith(
-        ("LNAV", "FDMA", "INAV", "FNAV", "D1", "D2", "SBAS"))
+        ("LNAV", "FDMA", "INAV", "FNAV", "D1", "D2", "SBAS")
+    )
 
 
 def readrnxnavb(fp, opt: str, ver: float, sys: int, nav) -> tuple:
-    """read one navigation record. return (stat, type, eph) stat: 1 ok,
-    0 error/skip, -1 eof; type 0:eph,1:geph,2:seph"""
+    """
+    Read one RINEX navigation record.
+
+    :param file fp: file object
+    :param str opt: receiver or file dependent options
+    :param float ver: RINEX version
+    :param int sys: satellite system (``SYS_???``)
+    :param nav_t nav: navigation data
+    :return: (status (1: ok, 0: error or skipped, -1: end of file), type (0: eph_t, 1:
+        geph_t, 2: seph_t), ephemeris)
+    :rtype: tuple
+    """
     data = [0.0] * 64
     i = 0
     sat = 0
@@ -1859,7 +2466,9 @@ def readrnxnavb(fp, opt: str, ver: float, sys: int, nav) -> tuple:
                     sys = satsys_(sat)
                     if not sys:
                         c = sid[:1]
-                        sys = SYS_SBS if c == "S" else (SYS_GLO if c == "R" else SYS_GPS)
+                        sys = (
+                            SYS_SBS if c == "S" else (SYS_GLO if c == "R" else SYS_GPS)
+                        )
             else:
                 prn = int(str2num(buff, 0, 2))
                 if sys == SYS_SBS:
@@ -1888,17 +2497,17 @@ def readrnxnavb(fp, opt: str, ver: float, sys: int, nav) -> tuple:
                 i += 1
                 p += 19
             if sys == SYS_GLO and i >= nglo:
-                if not (mask & sys):
+                if not mask & sys:
                     return 0, 1, None
                 g = decode_geph(ver, sat, toc, data)
                 return (1 if g else 0), 1, g
             if sys == SYS_SBS and i >= 15:
-                if not (mask & sys):
+                if not mask & sys:
                     return 0, 2, None
                 s_ = decode_seph(ver, sat, toc, data)
                 return (1 if s_ else 0), 2, s_
             if i >= 31:
-                if not (mask & sys):
+                if not mask & sys:
                     return 0, 0, None
                 e = decode_eph(ver, sat, toc, data)
                 return (1 if e else 0), 0, e
@@ -1906,31 +2515,66 @@ def readrnxnavb(fp, opt: str, ver: float, sys: int, nav) -> tuple:
 
 
 def add_eph(nav, eph) -> int:
+    """
+    Add ephemeris to navigation data.
+
+    :param nav_t nav: navigation data
+    :param eph_t eph: broadcast ephemeris
+    :return: always 1
+    :rtype: int
+    """
     nav.eph.append(eph)
     nav.n = nav.nmax = len(nav.eph)
     return 1
 
 
 def add_geph(nav, geph) -> int:
+    """
+    Add a GLONASS ephemeris to the navigation data.
+
+    :param nav_t nav: navigation data
+    :param geph_t geph: GLONASS broadcast ephemeris
+    :return: always 1
+    :rtype: int
+    """
     nav.geph.append(geph)
     nav.ng = nav.ngmax = len(nav.geph)
     return 1
 
 
 def add_seph(nav, seph) -> int:
+    """
+    Add an SBAS ephemeris to the navigation data.
+
+    :param nav_t nav: navigation data
+    :param seph_t seph: SBAS broadcast ephemeris
+    :return: always 1
+    :rtype: int
+    """
     nav.seph.append(seph)
     nav.ns = nav.nsmax = len(nav.seph)
     return 1
 
 
 def readrnxnav(fp, opt, ver, sys, nav) -> int:
+    """
+    Read RINEX navigation data.
+
+    :param file fp: file object
+    :param str opt: receiver or file dependent options
+    :param float ver: RINEX version
+    :param int sys: satellite system (``SYS_???``)
+    :param nav_t nav: navigation data
+    :return: status (1: ok, 0: no data)
+    :rtype: int
+    """
     trace(3, "readrnxnav: ver=%.2f sys=%d\n" % (ver, sys))
     if nav is None:
         return 0
     # make sure list lengths agree with the counts (convrnx uses fixed arrays)
-    del nav.eph[nav.n:]
-    del nav.geph[nav.ng:]
-    del nav.seph[nav.ns:]
+    del nav.eph[nav.n :]
+    del nav.geph[nav.ng :]
+    del nav.seph[nav.ns :]
     while True:
         stat, typ, e = readrnxnavb(fp, opt, ver, sys, nav)
         if stat < 0:
@@ -1946,12 +2590,23 @@ def readrnxnav(fp, opt, ver, sys, nav) -> int:
 
 
 def readrnxclk(fp, opt, ver, index, nav) -> int:
+    """
+    Read RINEX clock.
+
+    :param file fp: file object
+    :param str opt: receiver or file dependent options
+    :param float ver: RINEX version
+    :param int index: index of the input file
+    :param nav_t nav: navigation data
+    :return: status (1: ok, 0: no data or error)
+    :rtype: int
+    """
     trace(3, "readrnxclk: index=%d\n" % index)
     if nav is None:
         return 0
     mask = set_sysmask(opt)
     off = 5 if ver >= 3.04 else 0
-    del nav.pclk[nav.nc:]
+    del nav.pclk[nav.nc :]
     while True:
         buff = fp.fgets(MAXRNXLEN)
         if buff is None:
@@ -1963,10 +2618,10 @@ def readrnxclk(fp, opt, ver, index, nav) -> int:
         sat = satid2no(buff[3:7])
         if buff[:2] != "AS" or not sat:
             continue
-        if not (satsys_(sat) & mask):
+        if not satsys_(sat) & mask:
             continue
         data = [str2num(buff, 40 + off + i * 20, 19) for i in range(2)]
-        if nav.nc <= 0 or abs(timediff(time, nav.pclk[nav.nc - 1].time)) > 1E-9:
+        if nav.nc <= 0 or abs(timediff(time, nav.pclk[nav.nc - 1].time)) > 1e-9:
             pc = pclk_t()
             pc.time = time
             pc.index = index
@@ -2003,7 +2658,25 @@ def readrnxclk(fp, opt, ver, index, nav) -> int:
 
 
 def readrnxfp(fp, ts, te, tint, opt, flag, index, typ, obs, nav, sta) -> int:
-    """typ: one-element list receiving the file type"""
+    """
+    Read RINEX data from an open file.
+
+    :param file fp: file object
+    :param gtime_t ts: start time (time.time == 0: no limit)
+    :param gtime_t te: end time (time.time == 0: no limit)
+    :param float tint: time interval (s) (0: all)
+    :param str opt: receiver or file dependent options
+    :param int flag: 0: except the clock data, 1: clock data only
+    :param int index: index of the input file
+    :param list typ: file type output, as a one-element list
+    :param obs: observation data
+    :type obs: obs_t or None
+    :param nav_t nav: navigation data
+    :param sta: station parameters
+    :type sta: sta_t or None
+    :return: status (1: ok, 0: no data, -1: error)
+    :rtype: int
+    """
     trace(3, "readrnxfp: flag=%d index=%d\n" % (flag, index))
     h = _hdr()
     if not readrnxh(fp, h, nav, sta, flag):
@@ -2036,6 +2709,25 @@ def _open_reader(path: str):
 
 
 def readrnxfile(file, ts, te, tint, opt, flag, index, typ, obs, nav, sta) -> int:
+    """
+    Uncompress and read RINEX file.
+
+    :param str file: file path
+    :param gtime_t ts: start time (time.time == 0: no limit)
+    :param gtime_t te: end time (time.time == 0: no limit)
+    :param float tint: time interval (s) (0: all)
+    :param str opt: receiver or file dependent options
+    :param int flag: 0: except the clock data, 1: clock data only
+    :param int index: index of the input file
+    :param list typ: file type output, as a one-element list
+    :param obs: observation data
+    :type obs: obs_t or None
+    :param nav_t nav: navigation data
+    :param sta: station parameters
+    :type sta: sta_t or None
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(3, "readrnxfile: file=%s flag=%d index=%d\n" % (file, flag, index))
     if sta is not None:
         init_sta(sta)
@@ -2051,20 +2743,36 @@ def readrnxfile(file, ts, te, tint, opt, flag, index, typ, obs, nav, sta) -> int
     stat = readrnxfp(fp, ts, te, tint, opt, flag, index, typ, obs, nav, sta)
     if cstat:
         try:
-            _os.remove(tmpfile)
+            os.remove(tmpfile)
         except OSError:
             pass
     return stat
 
 
 def readrnxt(file: str, rcv: int, ts, te, tint: float, opt: str, obs, nav, sta) -> int:
-    """read RINEX OBS and NAV files (wild-card expanded, "" = stdin)"""
+    """
+    Read RINEX observation and navigation files (wild-cards are expanded, "": stdin).
+
+    :param str file: file (wild-card ``*`` expanded) ("": stdin)
+    :param int rcv: receiver number for obs data
+    :param gtime_t ts: start time (time.time == 0: no limit)
+    :param gtime_t te: end time (time.time == 0: no limit)
+    :param float tint: time interval (s) (0: all)
+    :param str opt: RINEX options ("": no option)
+    :param obs_t obs: observation data (None: no input)
+    :param nav_t nav: navigation data (None: no input)
+    :param sta_t sta: station parameters (None: no input)
+    :return: status (1: ok, 0: no data, -1: error)
+    :rtype: int
+    """
     trace(3, "readrnxt: file=%s rcv=%d\n" % (file, rcv))
     typ = [" "]
     if not file:
-        import sys as _sys  # pylint: disable=import-outside-toplevel
-        return readrnxfp(_Reader(_sys.stdin.read()), ts, te, tint, opt, 0, 1, typ,
-                         obs, nav, sta)
+        import sys as _sys
+
+        return readrnxfp(
+            _Reader(_sys.stdin.read()), ts, te, tint, opt, 0, 1, typ, obs, nav, sta
+        )
     files = expath(file, MAXEXFILE)
     if not files:
         return 0
@@ -2074,30 +2782,48 @@ def readrnxt(file: str, rcv: int, ts, te, tint: float, opt: str, obs, nav, sta) 
             break
         stat = readrnxfile(f, ts, te, tint, opt, 0, rcv, typ, obs, nav, sta)
     if typ[0] == "O" and sta is not None:
-        k = file.rfind(_os.sep)
+        k = file.rfind(os.sep)
         if not sta.name:
-            sta.name = setstr(file[k + 1:], 4)
+            sta.name = setstr(file[k + 1 :], 4)
     return stat
 
 
 def readrnx(file: str, rcv: int, opt: str, obs, nav, sta) -> int:
+    """
+    Read RINEX observation and navigation files without a time window.
+
+    :param str file: file path
+    :param int rcv: receiver number (1: rover, 2: base)
+    :param str opt: receiver or file dependent options
+    :param obs_t obs: observation data
+    :param nav_t nav: navigation data
+    :param sta_t sta: station parameters
+    :return: status (1: ok, 0: no data, -1: error)
+    :rtype: int
+    """
     t = gtime_t()
     return readrnxt(file, rcv, t, t, 0.0, opt, obs, nav, sta)
 
 
 def combpclk(nav):
+    """
+    Combine precise clock.
+
+    :param nav_t nav: navigation data
+    """
     trace(3, "combpclk: nc=%d\n" % nav.nc)
     if nav.nc <= 0:
         return
-    import functools  # pylint: disable=import-outside-toplevel
+    import functools
 
     def cmp(q1, q2):
         tt = timediff(q1.time, q2.time)
-        return -1 if tt < -1E-9 else (1 if tt > 1E-9 else q1.index - q2.index)
+        return -1 if tt < -1e-9 else (1 if tt > 1e-9 else q1.index - q2.index)
+
     pk = sorted(nav.pclk[: nav.nc], key=functools.cmp_to_key(cmp))
     i = 0
     for j in range(1, len(pk)):
-        if abs(timediff(pk[i].time, pk[j].time)) < 1E-9:
+        if abs(timediff(pk[i].time, pk[j].time)) < 1e-9:
             for k in range(MAXSAT):
                 if pk[j].clk[k][0] == 0.0:
                     continue
@@ -2112,7 +2838,14 @@ def combpclk(nav):
 
 
 def readrnxc(file: str, nav) -> int:
-    """read RINEX clock files. return number of precise clocks"""
+    """
+    Read RINEX clock files.
+
+    :param str file: file (wild-card ``*`` expanded)
+    :param nav_t nav: navigation data (None: no input)
+    :return: number of precise clocks
+    :rtype: int
+    """
     trace(3, "readrnxc: file=%s\n" % file)
     t = gtime_t()
     index = 0
@@ -2128,7 +2861,7 @@ def readrnxc(file: str, nav) -> int:
 
 # RINEX control (stream input) ----------------------------------------------
 class rnxctr_t:
-    """RINEX control struct type"""
+    """RINEX control struct type."""
 
     def __init__(self):
         self.time = gtime_t()
@@ -2147,6 +2880,13 @@ class rnxctr_t:
 
 
 def init_rnxctr(rnx) -> int:
+    """
+    Initialize RINEX control.
+
+    :param rnxctr_t rnx: RINEX control struct
+    :return: status (1: ok, 0: memory allocation error)
+    :rtype: int
+    """
     rnx.time = gtime_t()
     rnx.ver = 0.0
     rnx.sys = 0
@@ -2167,6 +2907,11 @@ def init_rnxctr(rnx) -> int:
 
 
 def free_rnxctr(rnx):
+    """
+    Free RINEX control.
+
+    :param rnxctr_t rnx: RINEX control struct
+    """
     rnx.obs = obs_t()
     rnx.nav.eph = []
     rnx.nav.geph = []
@@ -2175,7 +2920,15 @@ def free_rnxctr(rnx):
 
 
 def open_rnxctr(rnx, fp) -> int:
-    """fp: _Reader or text file object"""
+    """
+    Read the header of a RINEX file into the control struct.
+
+    :param rnxctr_t rnx: RINEX control struct
+    :param file fp: file pointer
+    :return: status (-2: end of file, 0: no message, 1: input observation data, 2: input
+        navigation data)
+    :rtype: int
+    """
     if not isinstance(fp, _Reader):
         fp = _Reader(fp.read())
     rnx.fp = fp
@@ -2200,10 +2953,22 @@ def open_rnxctr(rnx, fp) -> int:
 
 
 def input_rnxctr(rnx, fp=None) -> int:
+    """
+    Input RINEX control.
+
+    :param rnxctr_t rnx: RINEX control struct
+    :param fp: file pointer
+    :type fp: file or None
+    :return: status (-2: end of file, 0: no message, 1: input observation data, 2: input
+        navigation data)
+    :rtype: int
+    """
     fp = fp if isinstance(fp, _Reader) else rnx.fp
     if rnx.type == "O":
         st = _obsstate()
-        n = readrnxobsb(fp, rnx.opt, rnx.ver, rnx.tsys, rnx.tobs, st, rnx.obs.data, rnx.sta)
+        n = readrnxobsb(
+            fp, rnx.opt, rnx.ver, rnx.tsys, rnx.tobs, st, rnx.obs.data, rnx.sta
+        )
         if n <= 0:
             rnx.obs.n = 0
             return -2 if n < 0 else 0
@@ -2211,7 +2976,9 @@ def input_rnxctr(rnx, fp=None) -> int:
         rnx.obs.n = n
         return 1
     # RINEX 2 needs the header system for "N"
-    sys = {"N": rnx.sys, "G": SYS_GLO, "H": SYS_SBS, "L": SYS_GAL, "J": SYS_QZS}.get(rnx.type)
+    sys = {"N": rnx.sys, "G": SYS_GLO, "H": SYS_SBS, "L": SYS_GAL, "J": SYS_QZS}.get(
+        rnx.type
+    )
     if sys is None:
         return 0
     stat, typ, e = readrnxnavb(fp, rnx.opt, rnx.ver, sys, rnx.nav)

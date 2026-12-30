@@ -11,8 +11,6 @@ Python list (gis.data[layer]) in the same order.
 Copyright (C) 2016 T.Takasu (BSD-2-Clause). Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-locals
-
 import struct
 
 from pyrtklib.rtklib.rtkcmn import pos2ecef, trace
@@ -22,11 +20,15 @@ SHAPE_CODE = 9994
 
 
 class gis_pnt_t:
+    """GIS point record."""
+
     def __init__(self):
         self.pos = [0.0] * 3  # point data {x,y,z} (m)
 
 
 class gis_poly_t:
+    """GIS polyline record."""
+
     def __init__(self):
         self.npnt = 0
         self.bound = [0.0] * 4  # {lat0,lat1,lon0,lon1}
@@ -34,16 +36,25 @@ class gis_poly_t:
 
 
 class gis_polygon_t(gis_poly_t):
-    pass
+    """GIS polygon record."""
 
 
 class gisd_t:
+    """
+    GIS data list entry.
+
+    :param int type_: data type (1: point, 2: polyline, 3: polygon)
+    :param data: GIS record
+    """
+
     def __init__(self, type_: int, data):
         self.type = type_  # 1:point,2:polyline,3:polygon
         self.data = data
 
 
 class gis_t:
+    """GIS data with all layers."""
+
     def __init__(self):
         self.name = [""] * MAXGISLAYER
         self.flag = [0] * MAXGISLAYER
@@ -60,24 +71,62 @@ class _F:
         self.pos = 0
 
     def read(self, n):
-        r = self.b[self.pos:self.pos + n]
+        """
+        Read bytes.
+
+        :param int n: number of bytes
+        :return: bytes read
+        :rtype: bytes
+        """
+        r = self.b[self.pos : self.pos + n]
         self.pos += len(r)
         return r
 
 
 def I4_B(b, p=0):
+    """
+    Get a big-endian signed 32-bit integer from a buffer.
+
+    :param bytes b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
     return struct.unpack_from(">i", b, p)[0]
 
 
 def I4_L(b, p=0):
+    """
+    Get a little-endian signed 32-bit integer from a buffer.
+
+    :param bytes b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
     return struct.unpack_from("<i", b, p)[0]
 
 
 def D8_L(b, p=0):
+    """
+    Get a little-endian double precision number from a buffer.
+
+    :param bytes b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: float
+    """
     return struct.unpack_from("<d", b, p)[0]
 
 
 def read_shape_head(fp) -> int:
+    """
+    Read shapefile header.
+
+    :param file fp: file object
+    :return: shape type (-1: error)
+    :rtype: int
+    """
     buff = fp.read(100)
     if len(buff) != 100:
         return -1
@@ -87,6 +136,11 @@ def read_shape_head(fp) -> int:
 
 
 def init_bound(bound):
+    """
+    Initialize boundary.
+
+    :param list bound: boundary {lat0,lat1,lon0,lon1}
+    """
     bound[0] = PI / 2.0
     bound[1] = -PI / 2.0
     bound[2] = PI
@@ -94,6 +148,12 @@ def init_bound(bound):
 
 
 def update_bound(pos, bound):
+    """
+    Extend a boundary to include a position.
+
+    :param list pos: position {lat,lon,h} (rad,m)
+    :param list bound: boundary {lat0,lat1,lon0,lon1}
+    """
     if pos[0] < bound[0]:
         bound[0] = pos[0]
     if pos[0] > bound[1]:
@@ -105,6 +165,15 @@ def update_bound(pos, bound):
 
 
 def read_pnt(fp, bound, lst) -> int:
+    """
+    Read point data.
+
+    :param file fp: file object
+    :param list bound: boundary {lat0,lat1,lon0,lon1}
+    :param list lst: list to add the records to
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     buff = fp.read(16)
     if len(buff) != 16:
         return 0
@@ -117,6 +186,15 @@ def read_pnt(fp, bound, lst) -> int:
 
 
 def read_mpnt(fp, bound, lst) -> int:
+    """
+    Read multi-point data.
+
+    :param file fp: file object
+    :param list bound: boundary {lat0,lat1,lon0,lon1}
+    :param list lst: list to add the records to
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     buff = fp.read(36)
     if len(buff) != 36:
         return 0
@@ -137,7 +215,7 @@ def _read_poly(fp, bound, lst, cls, type_) -> int:
     last = bytearray(buff[:4])
     for _ in range(max(nt, 0)):
         b = fp.read(4)
-        last[:len(b)] = b  # (C: a short read keeps the old buffer bytes)
+        last[: len(b)] = b  # (C: a short read keeps the old buffer bytes)
         part.append(I4_L(last))
     for i in range(max(nt, 0)):
         nr = (part[i + 1] if i < nt - 1 else np_) - part[i]
@@ -149,7 +227,7 @@ def _read_poly(fp, bound, lst, cls, type_) -> int:
             if len(b) != 16:
                 return 0
             pos = [D8_L(b, 8) * D2R, D8_L(b, 0) * D2R, 0.0]
-            if pos[0] < -1E16 or pos[1] < -1E16:
+            if pos[0] < -1e16 or pos[1] < -1e16:
                 continue
             update_bound(pos, poly.bound)
             update_bound(pos, bound)
@@ -161,14 +239,43 @@ def _read_poly(fp, bound, lst, cls, type_) -> int:
 
 
 def read_poly(fp, bound, lst) -> int:
+    """
+    Read polyline data.
+
+    :param file fp: file object
+    :param list bound: boundary {lat0,lat1,lon0,lon1}
+    :param list lst: list to add the records to
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     return _read_poly(fp, bound, lst, gis_poly_t, 2)
 
 
 def read_polygon(fp, bound, lst) -> int:
+    """
+    Read polygon data.
+
+    :param file fp: file object
+    :param list bound: boundary {lat0,lat1,lon0,lon1}
+    :param list lst: list to add the records to
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     return _read_poly(fp, bound, lst, gis_polygon_t, 3)
 
 
 def gis_read_record(fp, fp_idx, type_, bound, layer_list) -> int:
+    """
+    Read shapefile records.
+
+    :param file fp: file object
+    :param file fp_idx: file object of the index file (.shx)
+    :param int type_: shape type
+    :param list bound: boundary {lat0,lat1,lon0,lon1}
+    :param list layer_list: list to add the records to
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     new = []
     i = 0
     while True:
@@ -187,8 +294,11 @@ def gis_read_record(fp, fp_idx, type_, bound, layer_list) -> int:
         len2 = I4_B(b, 4) * 2
         typ2 = I4_L(b, 8)
         if num != i + 1 or len1 != len2 or type_ != typ2:
-            trace(2, "shapefile record error n=%d %d len=%d %d type=%d %d\n" % (
-                i + 1, num, len1, len2, type_, typ2))
+            trace(
+                2,
+                "shapefile record error n=%d %d len=%d %d type=%d %d\n"
+                % (i + 1, num, len1, len2, type_, typ2),
+            )
             i += 1
             continue
         if type_ == 1:
@@ -209,7 +319,15 @@ def gis_read_record(fp, fp_idx, type_, bound, layer_list) -> int:
 
 
 def gis_read(file: str, gis, layer: int) -> int:
-    """read gis data from shapefile into gis.data[layer]. 0: error"""
+    """
+    Read GIS data from a shapefile into gis.data[layer].
+
+    :param str file: shapefile
+    :param gis_t gis: GIS data
+    :param int layer: layer number
+    :return: status (0: error)
+    :rtype: int
+    """
     trace(3, "gis_read file=%s layer=%d\n" % (file, layer))
     p = file.rfind(".")
     path = (file[:p] if p >= 0 else file) + ".shx"
@@ -237,7 +355,11 @@ def gis_read(file: str, gis, layer: int) -> int:
 
 
 def gis_free(gis):
-    """free and initialize gis data"""
+    """
+    Free and initialize GIS data.
+
+    :param gis_t gis: GIS data
+    """
     for i in range(MAXGISLAYER):
         gis.data[i] = []
         gis.name[i] = ""

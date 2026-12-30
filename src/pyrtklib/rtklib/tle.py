@@ -8,38 +8,44 @@ Spacetrack report No.3).
 Copyright (C) 2012-2020 T.Takasu (BSD-2-Clause). Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-locals,too-many-statements
-
 import functools
 import math
 
 from pyrtklib.rtklib.rtkcmn import (
-    epoch2time, geterp, gpst2utc, matmul, str2num, timeadd, timediff, trace, utc2gmst,
+    epoch2time,
+    geterp,
+    gpst2utc,
+    matmul,
+    str2num,
+    timeadd,
+    timediff,
+    trace,
+    utc2gmst,
 )
 from pyrtklib.rtklib.rtklib_h import OMGE, gtime_t
 
-DE2RA = 0.174532925E-1
-E6A = 1.E-6
+DE2RA = 0.174532925e-1
+E6A = 1.0e-6
 PIO2 = 1.57079633
 QO = 120.0
 SO = 78.0
 TOTHRD = 0.66666667
 TWOPI = 6.2831853
-XJ2 = 1.082616E-3
-XJ3 = -0.253881E-5
-XJ4 = -1.65597E-6
-XKE = 0.743669161E-1
+XJ2 = 1.082616e-3
+XJ3 = -0.253881e-5
+XJ4 = -1.65597e-6
+XKE = 0.743669161e-1
 XKMPER = 6378.135
 XMNPDA = 1440.0
 AE = 1.0
-CK2 = 5.413080E-4
-CK4 = 0.62098875E-6
-QOMS2T = 1.88027916E-9
+CK2 = 5.413080e-4
+CK4 = 0.62098875e-6
+QOMS2T = 1.88027916e-9
 S = 1.01222928
 
 
 class tled_t:
-    """NORAD TLE data type"""
+    """NORAD TLE data type."""
 
     def __init__(self):
         self.name = ""
@@ -54,6 +60,12 @@ class tled_t:
         self.rev = 0
 
     def copy(self):
+        """
+        Copy the struct.
+
+        :return: independent copy
+        :rtype: tled_t
+        """
         d = tled_t()
         d.__dict__.update(self.__dict__)
         d.epoch = self.epoch.copy()
@@ -61,7 +73,7 @@ class tled_t:
 
 
 class tle_t:
-    """NORAD TLE (two line element) type"""
+    """NORAD TLE (two line element) type."""
 
     def __init__(self):
         self.n = self.nmax = 0
@@ -73,7 +85,7 @@ def _pow(x, y):
     try:
         return math.pow(x, y)
     except (ValueError, OverflowError):
-        if x != x or y != y:
+        if math.isnan(x) or math.isnan(y):
             return math.nan
         if x < 0.0 and y != int(y):
             return math.nan
@@ -83,14 +95,14 @@ def _pow(x, y):
 
 
 def _sqrt(x):
-    return math.sqrt(x) if x >= 0.0 else (x if x != x else math.nan)
+    return math.sqrt(x) if x >= 0.0 else (x if math.isnan(x) else math.nan)
 
 
 def _div(a, b):
     try:
         return a / b
     except ZeroDivisionError:
-        if a == 0.0 or a != a:
+        if a == 0.0 or math.isnan(a):
             return math.nan
         return math.copysign(math.inf, a) * math.copysign(1.0, b)
 
@@ -110,8 +122,20 @@ def _fmod(x, y):
 
 
 def SGP4_STR3(tsince: float, data, rs):
-    """SGP4 model propagator by STR#3 (ref [1] sec.6,11)"""
-    cos, sin = (lambda v: _trig(math.cos, v)), (lambda v: _trig(math.sin, v))
+    """
+    SGP4 orbital propagator of Spacetrack Report No. 3.
+
+    :param float tsince: time since the TLE epoch (min)
+    :param tled_t data: TLE record
+    :param list rs: satellite positions and velocities (ECEF) (m, m/s)
+    """
+
+    def cos(v):
+        return _trig(math.cos, v)
+
+    def sin(v):
+        return _trig(math.sin, v)
+
     xnodeo = data.OMG * DE2RA
     omegao = data.omg * DE2RA
     xmo = data.M * DE2RA
@@ -153,32 +177,64 @@ def SGP4_STR3(tsince: float, data, rs):
     psisq = abs(1.0 - etasq)
     coef = qoms24 * _pow(tsi, 4.0)
     coef1 = _div(coef, _pow(psisq, 3.5))
-    c2 = coef1 * xnodp * (aodp * (1.0 + 1.5 * etasq + eeta * (4.0 + etasq)) +
-                          _div(0.75 * CK2 * tsi, psisq) * x3thm1 * (8.0 + 3.0 * etasq * (8.0 + etasq)))
+    c2 = (
+        coef1
+        * xnodp
+        * (
+            aodp * (1.0 + 1.5 * etasq + eeta * (4.0 + etasq))
+            + _div(0.75 * CK2 * tsi, psisq)
+            * x3thm1
+            * (8.0 + 3.0 * etasq * (8.0 + etasq))
+        )
+    )
     c1 = bstar * c2
     sinio = sin(xincl)
     a3ovk2 = -XJ3 / CK2 * _pow(AE, 3.0)
-    c3 = coef * tsi * a3ovk2 * xnodp * AE * sinio / eo if eo > 1E-4 else 0.0
+    c3 = coef * tsi * a3ovk2 * xnodp * AE * sinio / eo if eo > 1e-4 else 0.0
     x1mth2 = 1.0 - theta2
-    c4 = 2.0 * xnodp * coef1 * aodp * betao2 * (
-        eta * (2.0 + 0.5 * etasq) + eo * (0.5 + 2.0 * etasq) - _div(2.0 * CK2 * tsi, aodp * psisq) *
-        (-3.0 * x3thm1 * (1.0 - 2.0 * eeta + etasq * (1.5 - 0.5 * eeta)) + 0.75 * x1mth2 *
-         (2.0 * etasq - eeta * (1.0 + etasq)) * cos(2.0 * omegao)))
+    c4 = (
+        2.0
+        * xnodp
+        * coef1
+        * aodp
+        * betao2
+        * (
+            eta * (2.0 + 0.5 * etasq)
+            + eo * (0.5 + 2.0 * etasq)
+            - _div(2.0 * CK2 * tsi, aodp * psisq)
+            * (
+                -3.0 * x3thm1 * (1.0 - 2.0 * eeta + etasq * (1.5 - 0.5 * eeta))
+                + 0.75
+                * x1mth2
+                * (2.0 * etasq - eeta * (1.0 + etasq))
+                * cos(2.0 * omegao)
+            )
+        )
+    )
     c5 = 2.0 * coef1 * aodp * betao2 * (1.0 + 2.75 * (etasq + eeta) + eeta * etasq)
     theta4 = theta2 * theta2
     temp1 = 3.0 * CK2 * pinvsq * xnodp
     temp2 = temp1 * CK2 * pinvsq
     temp3 = 1.25 * CK4 * pinvsq * pinvsq * xnodp
-    xmdot = xnodp + 0.5 * temp1 * betao * x3thm1 + 0.0625 * temp2 * betao * \
-        (13.0 - 78.0 * theta2 + 137.0 * theta4)
+    xmdot = (
+        xnodp
+        + 0.5 * temp1 * betao * x3thm1
+        + 0.0625 * temp2 * betao * (13.0 - 78.0 * theta2 + 137.0 * theta4)
+    )
     x1m5th = 1.0 - 5.0 * theta2
-    omgdot = -0.5 * temp1 * x1m5th + 0.0625 * temp2 * (7.0 - 114.0 * theta2 + 395.0 * theta4) + \
-        temp3 * (3.0 - 36.0 * theta2 + 49.0 * theta4)
+    omgdot = (
+        -0.5 * temp1 * x1m5th
+        + 0.0625 * temp2 * (7.0 - 114.0 * theta2 + 395.0 * theta4)
+        + temp3 * (3.0 - 36.0 * theta2 + 49.0 * theta4)
+    )
     xhdot1 = -temp1 * cosio
-    xnodot = xhdot1 + (0.5 * temp2 * (4.0 - 19.0 * theta2) + 2.0 * temp3 *
-                       (3.0 - 7.0 * theta2)) * cosio
+    xnodot = (
+        xhdot1
+        + (0.5 * temp2 * (4.0 - 19.0 * theta2) + 2.0 * temp3 * (3.0 - 7.0 * theta2))
+        * cosio
+    )
     omgcof = bstar * c3 * cos(omegao)
-    xmcof = _div(-TOTHRD * coef * bstar * AE, eeta) if eo > 1E-4 else 0.0
+    xmcof = _div(-TOTHRD * coef * bstar * AE, eeta) if eo > 1e-4 else 0.0
     xnodcf = 3.5 * betao2 * xhdot1 * c1
     t2cof = 1.5 * c1
     xlcof = _div(0.125 * a3ovk2 * sinio * (3.0 + 5.0 * cosio), 1.0 + cosio)
@@ -194,7 +250,9 @@ def SGP4_STR3(tsince: float, data, rs):
         d4 = 0.5 * temp * aodp * tsi * (221.0 * aodp + 31.0 * s4) * c1
         t3cof = d2 + 2.0 * c1sq
         t4cof = 0.25 * (3.0 * d3 + c1 * (12.0 * d2 + 10.0 * c1sq))
-        t5cof = 0.2 * (3.0 * d4 + 12.0 * c1 * d3 + 6.0 * d2 * d2 + 15.0 * c1sq * (2.0 * d2 + c1sq))
+        t5cof = 0.2 * (
+            3.0 * d4 + 12.0 * c1 * d3 + 6.0 * d2 * d2 + 15.0 * c1sq * (2.0 * d2 + c1sq)
+        )
     else:
         d2 = d3 = d4 = t3cof = t4cof = t5cof = 0.0
     xmdf = xmo + xmdot * tsince
@@ -289,12 +347,12 @@ def SGP4_STR3(tsince: float, data, rs):
     xdot = rdotk * ux + rfdotk * vx
     ydot = rdotk * uy + rfdotk * vy
     zdot = rdotk * uz + rfdotk * vz
-    rs[0] = x * XKMPER / AE * 1E3
-    rs[1] = y * XKMPER / AE * 1E3
-    rs[2] = z * XKMPER / AE * 1E3
-    rs[3] = xdot * XKMPER / AE * XMNPDA / 86400.0 * 1E3
-    rs[4] = ydot * XKMPER / AE * XMNPDA / 86400.0 * 1E3
-    rs[5] = zdot * XKMPER / AE * XMNPDA / 86400.0 * 1E3
+    rs[0] = x * XKMPER / AE * 1e3
+    rs[1] = y * XKMPER / AE * 1e3
+    rs[2] = z * XKMPER / AE * 1e3
+    rs[3] = xdot * XKMPER / AE * XMNPDA / 86400.0 * 1e3
+    rs[4] = ydot * XKMPER / AE * XMNPDA / 86400.0 * 1e3
+    rs[5] = zdot * XKMPER / AE * XMNPDA / 86400.0 * 1e3
 
 
 def _chop(s: str) -> str:
@@ -314,6 +372,14 @@ def _checksum(buff: str) -> bool:
 
 
 def decode_line1(buff: str, data) -> int:
+    """
+    Decode TLE line 1.
+
+    :param str buff: text line
+    :param tled_t data: TLE record, output
+    :return: always 1
+    :rtype: int
+    """
     ep = [2000.0, 1.0, 1.0, 0.0, 0.0, 0.0]
     data.satno = _chop(buff[2:7])
     data.satclass = buff[7]
@@ -327,8 +393,8 @@ def decode_line1(buff: str, data) -> int:
     exp2 = str2num(buff, 59, 2)
     data.etype = int(str2num(buff, 62, 1))
     data.eleno = int(str2num(buff, 64, 4))
-    data.nddot = nddot * 1E-5 * _pow(10.0, exp1)
-    data.bstar = bstar * 1E-5 * _pow(10.0, exp2)
+    data.nddot = nddot * 1e-5 * _pow(10.0, exp1)
+    data.bstar = bstar * 1e-5 * _pow(10.0, exp2)
     ep[0] = year + (2000.0 if year < 57.0 else 1900.0)
     data.epoch = timeadd(epoch2time(ep), (doy - 1.0) * 86400.0)
     data.inc = data.OMG = data.ecc = data.omg = data.M = data.n = 0.0
@@ -337,10 +403,18 @@ def decode_line1(buff: str, data) -> int:
 
 
 def decode_line2(buff: str, data) -> int:
+    """
+    Decode TLE line 2.
+
+    :param str buff: text line
+    :param tled_t data: TLE record, output
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     satno = _chop(buff[2:7])
     data.inc = str2num(buff, 8, 8)
     data.OMG = str2num(buff, 17, 8)
-    data.ecc = str2num(buff, 26, 7) * 1E-7
+    data.ecc = str2num(buff, 26, 7) * 1e-7
     data.omg = str2num(buff, 34, 8)
     data.M = str2num(buff, 43, 8)
     data.n = str2num(buff, 52, 11)
@@ -381,7 +455,14 @@ def _lines(path: str):
 
 
 def tle_read(file: str, tle) -> int:
-    """read NORAD TLE data file (two or three line format). 1: ok, 0: error"""
+    """
+    Read a NORAD TLE data file (two or three line format).
+
+    :param str file: NORAD TLE data file
+    :param tle_t tle: TLE data, output
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     data = tled_t()
     line = 0
     try:
@@ -419,7 +500,14 @@ def tle_read(file: str, tle) -> int:
 
 
 def tle_name_read(file: str, tle) -> int:
-    """read TLE satellite name file (name satno [desig]). 1: ok, 0: error"""
+    """
+    Read a TLE satellite name file.
+
+    :param str file: TLE satellite name file
+    :param tle_t tle: TLE data
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     try:
         lines = _lines(file)
     except OSError:
@@ -454,7 +542,20 @@ def tle_name_read(file: str, tle) -> int:
 
 
 def tle_pos(time, name: str, satno: str, desig: str, tle, erp, rs) -> int:
-    """satellite position/velocity (ECEF) with TLE data. 1: ok, 0: error"""
+    """
+    Satellite position and velocity (ECEF) with TLE data.
+
+    :param gtime_t time: time (GPST)
+    :param str name: satellite name ("": not specified)
+    :param str satno: satellite catalog number ("": not specified)
+    :param str desig: international designator ("": not specified)
+    :param tle_t tle: TLE data
+    :param erp: EOP data (None: not used)
+    :type erp: erp_t or None
+    :param list rs: sat position/velocity {x,y,z,vx,vy,vz} (m,m/s), output
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     i = 0
     stat = 1
     if name:

@@ -7,6 +7,7 @@ usage: python tests/compare.py <in.rtcm3> <reference.obs> [<out.obs>]
 Lines that legitimately differ (PGM / RUN BY / DATE and the "log:"
 comment holding the input path) are ignored, as are line endings.
 """
+
 import os
 import sys
 import time

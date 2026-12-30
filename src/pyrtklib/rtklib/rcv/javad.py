@@ -5,7 +5,7 @@ Python port of rcv/javad.c (rtklibexplorer RTKLIB 2.5.1): JAVAD GREIS
 receiver dependent functions.
 
 Messages: ~~ :: RD SI NN GE NE EN WE QE CN IE UO IO GD QD gd qd lD WD TC,
-R* r* *R *r P* p* *P *p D* *d E* *E F* (almanac and other UTC messages are
+``R* r* *R *r P* p* *P *p D* *d E* *E F*`` (almanac and other UTC messages are
 recognised but not decoded, as in the C code).
 
 Options (raw.opt): -EPHALL -GL1W -GL1X -GL2X -RL1P -RL2C -JL1Z -JL1X -NOET
@@ -14,18 +14,31 @@ Options (raw.opt): -EPHALL -GL1W -GL1X -GL2X -RL1P -RL2C -JL1Z -JL1X -NOET
 Copyright (C) 2011-2020 T.Takasu (BSD-2-Clause). Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-locals,too-many-statements
-# pylint: disable=too-many-branches,too-many-return-statements
-
 import struct
 
 from pyrtklib.rtklib.rcv import fgetc, fread
 from pyrtklib.rtklib.rcv._common import I1, I2, I4, U1, U2, U4, cdiv, fdiv, i32
 from pyrtklib.rtklib.rcvraw import decode_frame, decode_glostr
 from pyrtklib.rtklib.rtkcmn import (
-    adjgpsweek, bdt2time, code2freq, code2idx, epoch2time, f32, getbitu,
-    gpst2time, gpst2utc, satno, satsys, setbitu, time2epoch, time2gpst,
-    time2str, timeadd, timediff, trace, utc2gpst,
+    adjgpsweek,
+    bdt2time,
+    code2freq,
+    code2idx,
+    epoch2time,
+    f32,
+    getbitu,
+    gpst2time,
+    gpst2utc,
+    satno,
+    satsys,
+    setbitu,
+    time2epoch,
+    time2gpst,
+    time2str,
+    timeadd,
+    timediff,
+    trace,
+    utc2gpst,
 )
 from pyrtklib.rtklib.rtklib_h import *  # pylint: disable=wildcard-import,unused-wildcard-import
 
@@ -34,56 +47,121 @@ _NF = NFREQ + NEXOBS
 
 
 def ISTXT(c: int) -> bool:
+    """
+    Test for a text character of a message ID.
+
+    :param int c: character code
+    :return: True if the character is valid
+    :rtype: bool
+    """
     return 0x30 <= c <= 0x7E
 
 
 def ISHEX(c: int) -> bool:
+    """
+    Test for an upper case hexadecimal digit.
+
+    :param int c: character code
+    :return: True if the character is a digit
+    :rtype: bool
+    """
     return 0x30 <= c <= 0x39 or 0x41 <= c <= 0x46
 
 
 def ROT_LEFT(v: int) -> int:
+    """
+    Rotate a byte left by two bits.
+
+    :param int v: value
+    :return: rotated value
+    :rtype: int
+    """
     return ((v << 2) | (v >> 6)) & 0xFF
 
 
 def R4(b, p) -> float:
-    """float with quiet-nan -> 0"""
+    """
+    Get a single precision number from a buffer, with a quiet NaN read as 0.0.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: float
+    """
     if U4(b, p) == 0x7FC00000:
         return 0.0
     return struct.unpack_from("<f", b, p)[0]
 
 
 def R8(b, p) -> float:
-    """double with quiet-nan -> 0"""
+    """
+    Get a double precision number from a buffer, with a quiet NaN read as 0.0.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: float
+    """
     if U4(b, p + 4) == 0x7FF80000 and U4(b, p) == 0:
         return 0.0
     return struct.unpack_from("<d", b, p)[0]
 
 
 def decodelen(buff, p: int) -> int:
+    """
+    Decode message length.
+
+    :param bytearray buff: data buffer
+    :param int p: offset of the field in the buffer
+    :return: message body length (0: error)
+    :rtype: int
+    """
     if not ISHEX(buff[p]) or not ISHEX(buff[p + 1]) or not ISHEX(buff[p + 2]):
         return 0
-    return int(bytes(buff[p:p + 3]).decode("ascii"), 16)
+    return int(bytes(buff[p : p + 3]).decode("ascii"), 16)
 
 
 def is_meas(sig: str) -> bool:
+    """
+    Test measurement data.
+
+    :param str sig: signal character of the message ID
+    :return: True for a measurement signal
+    :rtype: bool
+    """
     return sig in ("c", "C", "1", "2", "3", "5", "l")
 
 
 _CODES = (  # c/C 1 2 3 5 l
     (CODE_L1C, CODE_L1W, CODE_L2W, CODE_L2X, CODE_L5X, CODE_L1X),  # GPS
     (CODE_L1C, CODE_L1Z, CODE_L6X, CODE_L2X, CODE_L5X, CODE_L1X),  # QZS
-    (CODE_L1C, 0, 0, 0, CODE_L5X, 0),                              # SBS
-    (CODE_L1X, CODE_L8X, CODE_L7X, CODE_L6X, CODE_L5X, 0),         # GAL
-    (CODE_L1C, CODE_L1P, CODE_L2P, CODE_L2C, CODE_L3X, 0),         # GLO
-    (CODE_L2I, 0, CODE_L7I, CODE_L6I, CODE_L5X, CODE_L1X),         # BDS
-    (0, 0, 0, 0, CODE_L5X, 0),                                     # IRN
+    (CODE_L1C, 0, 0, 0, CODE_L5X, 0),  # SBS
+    (CODE_L1X, CODE_L8X, CODE_L7X, CODE_L6X, CODE_L5X, 0),  # GAL
+    (CODE_L1C, CODE_L1P, CODE_L2P, CODE_L2C, CODE_L3X, 0),  # GLO
+    (CODE_L2I, 0, CODE_L7I, CODE_L6I, CODE_L5X, CODE_L1X),  # BDS
+    (0, 0, 0, 0, CODE_L5X, 0),  # IRN
 )
 _SIGI = {"c": 0, "C": 0, "1": 1, "2": 2, "3": 3, "5": 4, "l": 5}
-_SYSJ = {SYS_GPS: 0, SYS_QZS: 1, SYS_SBS: 2, SYS_GAL: 3, SYS_GLO: 4, SYS_CMP: 5, SYS_IRN: 6}
+_SYSJ = {
+    SYS_GPS: 0,
+    SYS_QZS: 1,
+    SYS_SBS: 2,
+    SYS_GAL: 3,
+    SYS_GLO: 4,
+    SYS_CMP: 5,
+    SYS_IRN: 6,
+}
 
 
 def sig2idx(sys: int, sig: str):
-    """return (idx, code)"""
+    """
+    Convert a signal character to frequency index and code.
+
+    :param int sys: satellite system (``SYS_???``)
+    :param str sig: signal character
+    :return: (frequency index (-1: not used), observation code)
+    :rtype: tuple
+    """
     i = _SIGI.get(sig)
     j = _SYSJ.get(sys)
     if i is None or j is None:
@@ -96,6 +174,16 @@ def sig2idx(sys: int, sig: str):
 
 
 def checkpri(sys: int, code: int, opt: str, idx: int) -> int:
+    """
+    Check the code priority and get the frequency index.
+
+    :param int sys: satellite system (``SYS_???``)
+    :param int code: observation code (``CODE_???``)
+    :param str opt: receiver or file dependent options
+    :param int idx: frequency index
+    :return: frequency index (-1: not used)
+    :rtype: int
+    """
     nex = NEXOBS
     if sys == SYS_GPS:
         if "-GL1W" in opt and idx == 0:
@@ -132,6 +220,14 @@ def checkpri(sys: int, code: int, opt: str, idx: int) -> int:
 
 
 def checksum(buff, len_: int) -> bool:
+    """
+    Checksum.
+
+    :param bytearray buff: data buffer
+    :param int len_: length
+    :return: True if the checksum is correct
+    :rtype: bool
+    """
     cs = 0
     for i in range(len_ - 1):
         cs = ROT_LEFT(cs) ^ buff[i]
@@ -140,6 +236,14 @@ def checksum(buff, len_: int) -> bool:
 
 
 def adjweek(time, tow: float):
+    """
+    Adjust weekly rollover of GPS time.
+
+    :param gtime_t time: time
+    :param float tow: time of week (s)
+    :return: time with the week adjusted
+    :rtype: gtime_t
+    """
     tow_p, week = time2gpst(time)
     if tow < tow_p - 302400.0:
         tow += 604800.0
@@ -149,6 +253,14 @@ def adjweek(time, tow: float):
 
 
 def adjday(time, tod: float):
+    """
+    Adjust daily rollover of time.
+
+    :param gtime_t time: time
+    :param float tod: time of day (s)
+    :return: time with the day adjusted
+    :rtype: gtime_t
+    """
     ep = time2epoch(time)
     tod_p = ep[3] * 3600.0 + ep[4] * 60.0 + ep[5]
     if tod < tod_p - 43200.0:
@@ -160,15 +272,33 @@ def adjday(time, tod: float):
 
 
 def settag(data, time) -> int:
-    if data.time.time != 0 and abs(timediff(data.time, time)) > 5E-4:
-        trace(2, "time inconsistent: time=%s %s sat=%2d\n" % (
-            time2str(data.time, 4), time2str(time, 4), data.sat))
+    """
+    Set time tag.
+
+    :param obsd_t data: observation record
+    :param gtime_t time: time
+    :return: 1 if the time was set or matches, otherwise 0
+    :rtype: int
+    """
+    if data.time.time != 0 and abs(timediff(data.time, time)) > 5e-4:
+        trace(
+            2,
+            "time inconsistent: time=%s %s sat=%2d\n"
+            % (time2str(data.time, 4), time2str(time, 4), data.sat),
+        )
         return 0
     data.time = time
     return 1
 
 
 def flushobuf(raw) -> int:
+    """
+    Flush observation data buffer.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: 1 if observation data is ready, otherwise 0
+    :rtype: int
+    """
     trace(3, "flushobuf: n=%d\n" % raw.obuf.n)
     n = 0
     i = 0
@@ -200,6 +330,14 @@ def _add(raw, s):
 
 
 def decode_RT(raw) -> int:
+    """
+    Decode [~~] receiver time.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     if not checksum(raw.buff, raw.len):
         trace(2, "javad RT error: len=%d\n" % raw.len)
         return -1
@@ -222,6 +360,14 @@ def decode_RT(raw) -> int:
 
 
 def decode_ET(raw) -> int:
+    """
+    Decode [::] epoch time.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     if not checksum(raw.buff, raw.len):
         trace(2, "javad ET checksum error: len=%d\n" % raw.len)
         return -1
@@ -236,6 +382,14 @@ def decode_ET(raw) -> int:
 
 
 def decode_RD(raw) -> int:
+    """
+    Decode [RD] receiver date.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     if not checksum(b, raw.len):
@@ -258,6 +412,14 @@ def decode_RD(raw) -> int:
 
 
 def decode_SI(raw) -> int:
+    """
+    Decode [SI] satellite indices.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     if not checksum(b, raw.len):
@@ -301,6 +463,14 @@ def decode_SI(raw) -> int:
 
 
 def decode_NN(raw) -> int:
+    """
+    Decode [NN] GLONASS satellite system numbers.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     if not checksum(b, raw.len):
@@ -325,10 +495,20 @@ def _unsupported(name):
     def f(raw):  # pylint: disable=unused-argument
         trace(3, "javad %s unsupported\n" % name)
         return 0
+
     return f
 
 
 def decode_eph(raw, sys) -> int:
+    """
+    Decode GPS/Galileo/QZSS/BeiDou ephemeris.
+
+    :param raw_t raw: receiver raw data control struct
+    :param int sys: satellite system (``SYS_???``)
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     eph = eph_t()
@@ -372,7 +552,10 @@ def decode_eph(raw, sys) -> int:
     eph.cis = R4(b, p + 32)
     p += 36
     eph.A = sqrtA * sqrtA
-    _add(raw, " prn=%3d iode=%3d iodc=%3d toes=%6.0f" % (prn, eph.iode, eph.iodc, eph.toes))
+    _add(
+        raw,
+        " prn=%3d iode=%3d iodc=%3d toes=%6.0f" % (prn, eph.iode, eph.iodc, eph.toes),
+    )
     if sys in (SYS_GPS, SYS_QZS, SYS_IRN):
         sat = satno(sys, prn)
         if not sat:
@@ -422,7 +605,9 @@ def decode_eph(raw, sys) -> int:
             return -1
         eph.tgd[1] = R4(b, p)
         sigtype = U1(b, p + 4)
-        eph.code = 1 if sigtype == 0 else (3 if sigtype == 1 else (5 if sigtype == 2 else 0))
+        eph.code = (
+            1 if sigtype == 0 else (3 if sigtype == 1 else (5 if sigtype == 2 else 0))
+        )
         eph.week = week
         eph.toe = bdt2time(week, eph.toes)
         eph.toc = bdt2time(week, toc)
@@ -431,7 +616,11 @@ def decode_eph(raw, sys) -> int:
         return 0
     if "-EPHALL" not in raw.opt:
         o = raw.nav.eph[sat - 1 + MAXSAT * set_]
-        if timediff(o.toe, eph.toe) == 0.0 and o.iode == eph.iode and o.iodc == eph.iodc:
+        if (
+            timediff(o.toe, eph.toe) == 0.0
+            and o.iode == eph.iode
+            and o.iodc == eph.iodc
+        ):
             return 0
     eph.sat = sat
     raw.nav.eph[sat - 1] = eph  # (sic) C stores all sets at sat-1
@@ -449,6 +638,7 @@ def _ephmsg(name, minlen, sys, errname=None):
             trace(2, "javad %s length error: len=%d\n" % (errname or name, raw.len))
             return -1
         return decode_eph(raw, sys)
+
     return f
 
 
@@ -460,6 +650,14 @@ decode_IE = _ephmsg("IE", 129, SYS_IRN)
 
 
 def decode_NE(raw) -> int:
+    """
+    Decode [NE] GLONASS ephemeris.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     geph = geph_t()
@@ -474,16 +672,16 @@ def decode_NE(raw) -> int:
         geph.svh = U1(b, p + 12) & 1
         geph.age = U1(b, p + 13)
         p += 15
-        geph.pos[0] = R8(b, p) * 1E3
-        geph.pos[1] = R8(b, p + 8) * 1E3
-        geph.pos[2] = R8(b, p + 16) * 1E3
+        geph.pos[0] = R8(b, p) * 1e3
+        geph.pos[1] = R8(b, p + 8) * 1e3
+        geph.pos[2] = R8(b, p + 16) * 1e3
         p += 24
-        geph.vel[0] = R4(b, p) * 1E3
-        geph.vel[1] = R4(b, p + 4) * 1E3
-        geph.vel[2] = R4(b, p + 8) * 1E3
-        geph.acc[0] = R4(b, p + 12) * 1E3
-        geph.acc[1] = R4(b, p + 16) * 1E3
-        geph.acc[2] = R4(b, p + 20) * 1E3
+        geph.vel[0] = R4(b, p) * 1e3
+        geph.vel[1] = R4(b, p + 4) * 1e3
+        geph.vel[2] = R4(b, p + 8) * 1e3
+        geph.acc[0] = R4(b, p + 12) * 1e3
+        geph.acc[1] = R4(b, p + 16) * 1e3
+        geph.acc[2] = R4(b, p + 20) * 1e3
         p += 24 + 8
         geph.taun = R4(b, p)
         geph.gamn = R4(b, p + 4)
@@ -510,7 +708,11 @@ def decode_NE(raw) -> int:
         return 0
     o = raw.nav.geph[prn - 1]
     if o.toe.time and geph.frq != o.frq:
-        trace(2, "javad NE glonass fcn changed: prn=%2d fcn=%2d->%2d\n" % (prn, o.frq, geph.frq))
+        trace(
+            2,
+            "javad NE glonass fcn changed: prn=%2d fcn=%2d->%2d\n"
+            % (prn, o.frq, geph.frq),
+        )
         return -1
     if "-EPHALL" not in raw.opt:
         if abs(timediff(geph.toe, o.toe)) < 1.0 and geph.svh == o.svh:
@@ -521,6 +723,14 @@ def decode_NE(raw) -> int:
 
 
 def decode_WE(raw) -> int:
+    """
+    Decode [WE] SBAS ephemeris.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     seph = seph_t()
@@ -564,6 +774,14 @@ def decode_WE(raw) -> int:
 
 
 def decode_UO(raw) -> int:
+    """
+    Decode [UO] GPS UTC time parameters.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     if not checksum(b, raw.len):
@@ -581,6 +799,14 @@ def decode_UO(raw) -> int:
 
 
 def decode_IO(raw) -> int:
+    """
+    Decode [IO] ionospheric parameters.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     if not checksum(b, raw.len):
         trace(2, "javad IO checksum error: len=%d\n" % raw.len)
@@ -596,6 +822,15 @@ def decode_IO(raw) -> int:
 
 
 def decode_L1eph(sat, raw) -> int:
+    """
+    Decode L1 ephemeris.
+
+    :param int sat: satellite number
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     eph = eph_t()
     sys = satsys(sat)[0]
     if not decode_frame(raw.subfrm[sat - 1], sys, eph, None, None, None):
@@ -612,7 +847,12 @@ def decode_L1eph(sat, raw) -> int:
 
 
 def adj_utcweek(time, utc):
-    """(sic) utc[5] += utc[3] (double division in C)"""
+    """
+    Convert the 8-bit week of the UTC parameters to the full week.
+
+    :param gtime_t time: time
+    :param list utc: UTC parameters
+    """
     _tow, week = time2gpst(time)
     utc[3] += cdiv(week, 256) * 256
     if utc[3] < week - 127:
@@ -627,6 +867,15 @@ def adj_utcweek(time, utc):
 
 
 def decode_L1ionutc(sat, raw) -> int:
+    """
+    Decode L1 ION/UTC parameters.
+
+    :param int sat: satellite number
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     ion = [0.0] * 8
     utc = [0.0] * 8
     sys = satsys(sat)[0]
@@ -643,6 +892,18 @@ def decode_L1ionutc(sat, raw) -> int:
 
 
 def decode_L1nav(buff, p, len_, sat, raw) -> int:
+    """
+    Decode L1 NAV data.
+
+    :param bytearray buff: data buffer
+    :param int p: offset of the field in the buffer
+    :param int len_: length
+    :param int sat: satellite number
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     sys = satsys(sat)[0]
     if sys not in (SYS_GPS, SYS_QZS):
         trace(2, "navigation subframe system error: sat=%d\n" % sat)
@@ -657,7 +918,7 @@ def decode_L1nav(buff, p, len_, sat, raw) -> int:
     if id_ < 1 or id_ > 5:
         trace(2, "navigation subframe format error: sat=%d id=%d\n" % (sat, id_))
         return -1
-    raw.subfrm[sat - 1][(id_ - 1) * 30:id_ * 30] = subfrm
+    raw.subfrm[sat - 1][(id_ - 1) * 30 : id_ * 30] = subfrm
     if id_ == 3:
         return decode_L1eph(sat, raw)
     if id_ in (4, 5):
@@ -677,14 +938,30 @@ def _decode_cnav(buff, p, len_, sat, name) -> int:
     tow = getbitu(msg, 20, 17)
     alert = getbitu(msg, 37, 1)
     if preamb != PREAMB_CNAV:
-        trace(2, "javad *d sat=%2d %s CNAV preamble error preamb=%02X\n" % (preamb, name[:2], 0))
+        trace(
+            2,
+            "javad *d sat=%2d %s CNAV preamble error preamb=%02X\n"
+            % (preamb, name[:2], 0),
+        )
         return -1
-    trace(3, "%sCNAV: sat=%2d prn=%2d msgid=%2d tow=%6d alert=%d\n" % (
-        name[:2], sat, prn, msgid, tow, alert))
+    trace(
+        3,
+        "%sCNAV: sat=%2d prn=%2d msgid=%2d tow=%6d alert=%d\n"
+        % (name[:2], sat, prn, msgid, tow, alert),
+    )
     return 0
 
 
 def decode_nD(raw, sys) -> int:
+    """
+    Decode [``*D``] raw navigation data.
+
+    :param raw_t raw: receiver raw data control struct
+    :param int sys: satellite system (``SYS_???``)
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     stat = 0
@@ -712,6 +989,15 @@ def decode_nD(raw, sys) -> int:
 
 
 def decode_nd(raw, sys) -> int:
+    """
+    Decode [``*d``] raw navigation data.
+
+    :param raw_t raw: receiver raw data control struct
+    :param int sys: satellite system (``SYS_???``)
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     if not checksum(b, raw.len):
@@ -745,6 +1031,14 @@ def decode_nd(raw, sys) -> int:
 
 
 def decode_lD(raw) -> int:
+    """
+    Decode [lD] GLONASS raw navigation data.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     geph = geph_t()
@@ -774,10 +1068,12 @@ def decode_lD(raw) -> int:
         return 0
     sf = raw.subfrm[sat - 1]
     base = (id_ - 1) * 10
-    tmp = bytearray(sf[base:base + 10])
+    tmp = bytearray(sf[base : base + 10])
     for i in range(4):
-        setbitu(tmp, i * 25, 25 if i < 3 else 2, U4(b, p + 4 * i) >> (0 if i < 3 else 23))
-    sf[base:base + 10] = tmp
+        setbitu(
+            tmp, i * 25, 25 if i < 3 else 2, U4(b, p + 4 * i) >> (0 if i < 3 else 23)
+        )
+    sf[base : base + 10] = tmp
     if id_ != 4:
         return 0
     geph.tof = raw.time
@@ -793,6 +1089,14 @@ def decode_lD(raw) -> int:
 
 
 def decode_WD(raw) -> int:
+    """
+    Decode [WD] SBAS raw navigation data.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     if not checksum(b, raw.len):
@@ -837,7 +1141,11 @@ def _meas_pre(raw, sig, name, size, lname=None) -> int:
         trace(2, "javad %s checksum error: len=%d\n" % (name, raw.len))
         return -1
     if raw.len != raw.obuf.n * size + 6:
-        trace(2, "javad %s length error: n=%d len=%d\n" % (lname or name, raw.obuf.n, raw.len))
+        trace(
+            2,
+            "javad %s length error: n=%d len=%d\n"
+            % (lname or name, raw.obuf.n, raw.len),
+        )
         return -1
     return 1
 
@@ -851,6 +1159,15 @@ def _nobs(raw):
 
 
 def decode_Rx(raw, sig) -> int:
+    """
+    Decode [``R*``] pseudoranges.
+
+    :param raw_t raw: receiver raw data control struct
+    :param str sig: signal character of the message ID
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     r = _meas_pre(raw, sig, "R%s" % sig, 8)
@@ -882,6 +1199,15 @@ def decode_Rx(raw, sig) -> int:
 
 
 def decode_rx(raw, sig) -> int:
+    """
+    Decode [``r*``] short pseudoranges.
+
+    :param raw_t raw: receiver raw data control struct
+    :param str sig: signal character of the message ID
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     r = _meas_pre(raw, sig, "r%s" % sig, 4)
@@ -899,17 +1225,17 @@ def decode_rx(raw, sig) -> int:
             trace(3, "javad r%s value missing: sat=%2d\n" % (sig, sat))
             continue
         if sys == SYS_SBS:
-            prm = (pr * 1E-11 + 0.125) * CLIGHT
+            prm = (pr * 1e-11 + 0.125) * CLIGHT
         elif sys == SYS_QZS:
-            prm = (pr * 2E-11 + 0.125) * CLIGHT
+            prm = (pr * 2e-11 + 0.125) * CLIGHT
         elif sys == SYS_CMP:
-            prm = (pr * 2E-11 + 0.105) * CLIGHT
+            prm = (pr * 2e-11 + 0.105) * CLIGHT
         elif sys == SYS_GAL:
-            prm = (pr * 2E-11 + 0.085) * CLIGHT
+            prm = (pr * 2e-11 + 0.085) * CLIGHT
         elif sys == SYS_IRN:
-            prm = (pr * 2E-11 + 0.105) * CLIGHT
+            prm = (pr * 2e-11 + 0.105) * CLIGHT
         else:
-            prm = (pr * 1E-11 + 0.075) * CLIGHT
+            prm = (pr * 1e-11 + 0.075) * CLIGHT
         if sig == "c":
             raw.prCA[sat - 1] = prm
         idx, code = sig2idx(sys, sig)
@@ -925,6 +1251,15 @@ def decode_rx(raw, sig) -> int:
 
 
 def decode_xR(raw, sig) -> int:
+    """
+    Decode [``*R``] relative pseudoranges.
+
+    :param raw_t raw: receiver raw data control struct
+    :param str sig: signal character of the message ID
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     r = _meas_pre(raw, sig, "%sR" % sig, 4)
@@ -953,6 +1288,15 @@ def decode_xR(raw, sig) -> int:
 
 
 def decode_xr(raw, sig) -> int:
+    """
+    Decode [``*r``] short relative pseudoranges.
+
+    :param raw_t raw: receiver raw data control struct
+    :param str sig: signal character of the message ID
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     r = _meas_pre(raw, sig, "%sr" % sig, 2, "%sR" % sig)
@@ -968,7 +1312,7 @@ def decode_xr(raw, sig) -> int:
         sys = _sat_ok(sat)
         if not sys or raw.prCA[sat - 1] == 0.0:
             continue
-        prm = (pr * 1E-11 + 2E-7) * CLIGHT + raw.prCA[sat - 1]
+        prm = (pr * 1e-11 + 2e-7) * CLIGHT + raw.prCA[sat - 1]
         idx, code = sig2idx(sys, sig)
         if idx < 0:
             continue
@@ -982,6 +1326,15 @@ def decode_xr(raw, sig) -> int:
 
 
 def decode_Px(raw, sig) -> int:
+    """
+    Decode [``P*``] carrier phases.
+
+    :param raw_t raw: receiver raw data control struct
+    :param str sig: signal character of the message ID
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     r = _meas_pre(raw, sig, "P%s" % sig, 8)
@@ -1009,6 +1362,15 @@ def decode_Px(raw, sig) -> int:
 
 
 def decode_px(raw, sig) -> int:
+    """
+    Decode [``p*``] short carrier phases.
+
+    :param raw_t raw: receiver raw data control struct
+    :param str sig: signal character of the message ID
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     r = _meas_pre(raw, sig, "p%s" % sig, 4)
@@ -1036,6 +1398,15 @@ def decode_px(raw, sig) -> int:
 
 
 def decode_xP(raw, sig) -> int:
+    """
+    Decode [``*P``] short relative carrier phases.
+
+    :param raw_t raw: receiver raw data control struct
+    :param str sig: signal character of the message ID
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     r = _meas_pre(raw, sig, "%sP" % sig, 4)
@@ -1065,6 +1436,15 @@ def decode_xP(raw, sig) -> int:
 
 
 def decode_xp(raw, sig) -> int:
+    """
+    Decode [``*p``] short relative carrier phases.
+
+    :param raw_t raw: receiver raw data control struct
+    :param str sig: signal character of the message ID
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     r = _meas_pre(raw, sig, "%sp" % sig, 4)
@@ -1094,6 +1474,15 @@ def decode_xp(raw, sig) -> int:
 
 
 def decode_Dx(raw, sig) -> int:
+    """
+    Decode [``D*``] doppler.
+
+    :param raw_t raw: receiver raw data control struct
+    :param str sig: signal character of the message ID
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     r = _meas_pre(raw, sig, "D%s" % sig, 4)
@@ -1109,7 +1498,7 @@ def decode_Dx(raw, sig) -> int:
         sys = _sat_ok(sat)
         if not sys:
             continue
-        dop = i32(-dp) * 1E-4
+        dop = i32(-dp) * 1e-4
         if sig == "C":
             raw.dpCA[sat - 1] = dop
         idx, code = sig2idx(sys, sig)
@@ -1124,6 +1513,15 @@ def decode_Dx(raw, sig) -> int:
 
 
 def decode_xd(raw, sig) -> int:
+    """
+    Decode [``*d``] short relative doppler.
+
+    :param raw_t raw: receiver raw data control struct
+    :param str sig: signal character of the message ID
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     r = _meas_pre(raw, sig, "%sd" % sig, 2)
@@ -1148,7 +1546,7 @@ def decode_xd(raw, sig) -> int:
                 continue
             f1 = code2freq(sys, CODE_L1X, raw.freqn[i])
             fn = code2freq(sys, code, raw.freqn[i])
-            dop = fdiv((-rdp + raw.dpCA[sat - 1] * 1E4) * fn, f1) * 1E-4
+            dop = fdiv((-rdp + raw.dpCA[sat - 1] * 1e4) * fn, f1) * 1e-4
             d.D[idx] = f32(dop)
     return 0
 
@@ -1180,14 +1578,41 @@ def _decode_cnr(raw, sig, name, scale) -> int:
 
 
 def decode_Ex(raw, sig) -> int:
+    """
+    Decode [``E*``] carrier to noise ratio.
+
+    :param raw_t raw: receiver raw data control struct
+    :param str sig: signal character of the message ID
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     return _decode_cnr(raw, sig, "E%s" % sig, 1.0)
 
 
 def decode_xE(raw, sig) -> int:
+    """
+    Decode [``*E``] carrier to noise ratio x 4.
+
+    :param raw_t raw: receiver raw data control struct
+    :param str sig: signal character of the message ID
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     return _decode_cnr(raw, sig, "%sE" % sig, 0.25)
 
 
 def decode_Fx(raw, sig) -> int:
+    """
+    Decode [``F*``] signal lock loop flags.
+
+    :param raw_t raw: receiver raw data control struct
+    :param str sig: signal character of the message ID
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     r = _meas_pre(raw, sig, "F%s" % sig, 2)
@@ -1212,7 +1637,7 @@ def decode_Fx(raw, sig) -> int:
     return 0
 
 
-def _lockt_loc(raw, sat):
+def _lockt_loc(raw, sat):  # pylint: disable=unused-argument
     """C raw_t memory behind &raw->lockt[sat-1][0] (sat may be out of range)"""
     off = (sat - 1) * _NF * 8
     nlk = MAXSAT * _NF * 8
@@ -1261,6 +1686,14 @@ def _lockt_set(raw, sat, v: float):
 
 
 def decode_TC(raw) -> int:
+    """
+    Decode [TC] CA/L1 continuous tracking time.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 5
     if raw.obuf.n == 0:
@@ -1283,37 +1716,73 @@ def decode_TC(raw) -> int:
         tt_p = int(_lockt_get(raw, sat)) & 0xFFFF
         trace(4, "%s: sat=%2d tt=%6d->%6d\n" % (time2str(raw.time, 3), sat, tt_p, tt))
         if tt == 0 or tt < tt_p:
-            trace(3, "decode_TC: loss-of-lock detected: t=%s sat=%2d tt=%6d->%6d\n" % (
-                time2str(raw.time, 3), sat, tt_p, tt))
+            trace(
+                3,
+                "decode_TC: loss-of-lock detected: t=%s sat=%2d tt=%6d->%6d\n"
+                % (time2str(raw.time, 3), sat, tt_p, tt),
+            )
             d.LLI[0] |= 1
         _lockt_set(raw, sat, float(tt))
     return 0
 
 
 _DECODE = {
-    "RD": decode_RD, "SI": decode_SI, "NN": decode_NN,
-    "GA": _unsupported("GA"), "NA": _unsupported("NA"), "EA": _unsupported("EA"),
-    "WA": _unsupported("WA"), "QA": _unsupported("QA"), "CA": _unsupported("CA"),
-    "IA": _unsupported("IA"), "GE": decode_GE, "NE": decode_NE, "EN": decode_EN,
-    "WE": decode_WE, "QE": decode_QE, "CN": decode_CN, "IE": decode_IE, "UO": decode_UO,
-    "NU": _unsupported("NU"), "EU": _unsupported("EU"), "WU": _unsupported("WU"),
-    "QU": _unsupported("QU"), "IO": decode_IO,
-    "GD": lambda raw: decode_nD(raw, SYS_GPS), "QD": lambda raw: decode_nD(raw, SYS_QZS),
-    "gd": lambda raw: decode_nd(raw, SYS_GPS), "qd": lambda raw: decode_nd(raw, SYS_QZS),
-    "ED": _unsupported("ED"), "cd": _unsupported("cd"), "id": _unsupported("id"),
-    "LD": _unsupported("LD"), "lD": decode_lD, "WD": decode_WD, "TC": decode_TC,
+    "RD": decode_RD,
+    "SI": decode_SI,
+    "NN": decode_NN,
+    "GA": _unsupported("GA"),
+    "NA": _unsupported("NA"),
+    "EA": _unsupported("EA"),
+    "WA": _unsupported("WA"),
+    "QA": _unsupported("QA"),
+    "CA": _unsupported("CA"),
+    "IA": _unsupported("IA"),
+    "GE": decode_GE,
+    "NE": decode_NE,
+    "EN": decode_EN,
+    "WE": decode_WE,
+    "QE": decode_QE,
+    "CN": decode_CN,
+    "IE": decode_IE,
+    "UO": decode_UO,
+    "NU": _unsupported("NU"),
+    "EU": _unsupported("EU"),
+    "WU": _unsupported("WU"),
+    "QU": _unsupported("QU"),
+    "IO": decode_IO,
+    "GD": lambda raw: decode_nD(raw, SYS_GPS),
+    "QD": lambda raw: decode_nD(raw, SYS_QZS),
+    "gd": lambda raw: decode_nd(raw, SYS_GPS),
+    "qd": lambda raw: decode_nd(raw, SYS_QZS),
+    "ED": _unsupported("ED"),
+    "cd": _unsupported("cd"),
+    "id": _unsupported("id"),
+    "LD": _unsupported("LD"),
+    "lD": decode_lD,
+    "WD": decode_WD,
+    "TC": decode_TC,
 }
 
 
 def decode_javad(raw) -> int:
+    """
+    Decode JAVAD raw message.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     c0 = chr(b[0])
     c1 = chr(b[1])
     t = c0 + c1
     trace(3, "decode_javad: type=%s len=%3d\n" % (t, raw.len))
     if raw.outtype:
-        raw.msgtype = "JAVAD %2.2s (%4d)" % (bytes(b[0:2]).split(b"\0")[0].decode("latin-1"),
-                                             raw.len)
+        raw.msgtype = "JAVAD %2.2s (%4d)" % (
+            bytes(b[0:2]).split(b"\0")[0].decode("latin-1"),
+            raw.len,
+        )
     if t == "~~":
         return decode_RT(raw)
     if "-NOET" in raw.opt:
@@ -1352,24 +1821,51 @@ def decode_javad(raw) -> int:
 
 
 def sync_javad(buff, data: int) -> bool:
+    """
+    Sync JAVAD message.
+
+    :param bytearray buff: data buffer
+    :param int data: data byte (0-255)
+    :return: True if the start of a message was found
+    :rtype: bool
+    """
     p = buff[0]
     buff[0] = buff[1]
     buff[1] = buff[2]
     buff[2] = buff[3]
     buff[3] = buff[4]
     buff[4] = data
-    return ((p == 0x0D or p == 0x0A) and ISTXT(buff[0]) and ISTXT(buff[1]) and
-            ISHEX(buff[2]) and ISHEX(buff[3]) and ISHEX(buff[4]))
+    return (
+        p in (0x0D, 0x0A)
+        and ISTXT(buff[0])
+        and ISTXT(buff[1])
+        and ISHEX(buff[2])
+        and ISHEX(buff[3])
+        and ISHEX(buff[4])
+    )
 
 
 def clearbuff(raw):
+    """
+    Clear buffer.
+
+    :param raw_t raw: receiver raw data control struct
+    """
     for i in range(5):
         raw.buff[i] = 0
     raw.len = raw.nbyte = 0
 
 
 def input_javad(raw, data: int) -> int:
-    """input JAVAD raw message from stream"""
+    """
+    Input JAVAD raw message from stream.
+
+    :param raw_t raw: receiver raw data control struct
+    :param int data: stream data (1 byte)
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     trace(5, "input_javad: data=%02x\n" % data)
     if raw.nbyte == 0:
         if not sync_javad(raw.buff, data):
@@ -1392,12 +1888,24 @@ def input_javad(raw, data: int) -> int:
 
 
 def startfile(raw):
+    """
+    Start input file.
+
+    :param raw_t raw: receiver raw data control struct
+    """
     raw.tod = -1
     raw.obuf.n = 0
     raw.buff[4] = 0x0A
 
 
 def endfile(raw) -> int:
+    """
+    End input file.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: 1 if observation data is ready, -2 at the end of the file
+    :rtype: int
+    """
     if not flushobuf(raw):
         return -2
     raw.obuf.n = 0
@@ -1405,7 +1913,16 @@ def endfile(raw) -> int:
 
 
 def input_javadf(raw, fp) -> int:
-    """input JAVAD raw message from file (fp: rtcm.CFile)"""
+    """
+    Input JAVAD raw message from file (fp: rtcm.CFile).
+
+    :param raw_t raw: receiver raw data control struct
+    :param CFile fp: file pointer
+    :return: status (-2: end of file, -1: error message, 0: no message, 1: observation
+        data, 2: ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC
+        parameters)
+    :rtype: int
+    """
     trace(4, "input_javadf:\n")
     if raw.flag:
         startfile(raw)
@@ -1423,7 +1940,11 @@ def input_javadf(raw, fp) -> int:
             i += 1
     len_ = decodelen(raw.buff, 2)
     if not len_ or len_ > MAXRAWLEN - 5:
-        trace(2, "javad message length error: len=%3.3s\n" % bytes(raw.buff[2:5]).decode("latin-1"))
+        trace(
+            2,
+            "javad message length error: len=%3.3s\n"
+            % bytes(raw.buff[2:5]).decode("latin-1"),
+        )
         clearbuff(raw)
         return -1
     raw.len = len_ + 5
@@ -1431,9 +1952,9 @@ def input_javadf(raw, fp) -> int:
     n = raw.len - 5
     b = fread(fp, n)
     if len(b) < n:
-        raw.buff[5:5 + len(b)] = b
+        raw.buff[5 : 5 + len(b)] = b
         return endfile(raw)
-    raw.buff[5:5 + n] = b
+    raw.buff[5 : 5 + n] = b
     stat = decode_javad(raw)
     clearbuff(raw)
     return stat

@@ -1,4 +1,4 @@
 """PyRTKLIB - Python port of RTKLIB (rtklibexplorer 2.5.1) with a
 PyGPSClient-style tkinter user interface."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

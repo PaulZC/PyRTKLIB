@@ -9,26 +9,51 @@ Copyright (C) 2007-2020 T.Takasu, rtklibexplorer contributors (BSD-2-Clause).
 Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-branches,too-many-locals,too-many-statements
-
 import functools
 import math
 
 from pyrtklib.rtklib.rtklib_h import *  # pylint: disable=wildcard-import,unused-wildcard-import
 from pyrtklib.rtklib.rtkcmn import (
-    _fgets_lines, code2idx, cross3, dot3, expath, f32, gpst2utc, norm, normv3,
-    obs2code, readpcv, sat2freq, satid2no, satno, satsys_, searchpcv, str2num,
-    str2time, sunmoonpos, timeadd, timediff, trace, utc2gpst,
+    _fgets_lines,
+    code2idx,
+    cross3,
+    dot3,
+    expath,
+    f32,
+    gpst2utc,
+    norm,
+    normv3,
+    obs2code,
+    readpcv,
+    sat2freq,
+    satid2no,
+    satno,
+    satsys_,
+    searchpcv,
+    str2num,
+    str2time,
+    sunmoonpos,
+    timeadd,
+    timediff,
+    trace,
+    utc2gpst,
 )
 
 NMAX = 10
 MAXDTE = 900.0
-EXTERR_CLK = 0.4E-3
-EXTERR_EPH = 5E-7
+EXTERR_CLK = 0.4e-3
+EXTERR_EPH = 5e-7
 MAX_BIAS_SYS = 6
 
 
 def SQR(x):
+    """
+    Square of a value.
+
+    :param x: input value
+    :return: ``x * x``
+    :rtype: float
+    """
     return x * x
 
 
@@ -38,6 +63,7 @@ code_bias_ix = [[0] * MAXCODE for _ in range(MAX_BIAS_SYS)]
 
 
 def init_bias_ix():
+    """Initialize the code bias lookup table."""
     for i in range(MAX_BIAS_SYS):
         for j in range(MAXCODE):
             code_bias_ix[i][j] = -1
@@ -67,8 +93,23 @@ def init_bias_ix():
 
 
 def code2sys(code: str) -> int:
-    return {"G": SYS_GPS, " ": SYS_GPS, "R": SYS_GLO, "E": SYS_GAL, "J": SYS_QZS,
-            "C": SYS_CMP, "I": SYS_IRN, "L": SYS_LEO}.get(code, SYS_NONE)
+    """
+    Satellite code to satellite system.
+
+    :param str code: system letter in the SP3 file
+    :return: satellite system (``SYS_???``)
+    :rtype: int
+    """
+    return {
+        "G": SYS_GPS,
+        " ": SYS_GPS,
+        "R": SYS_GLO,
+        "E": SYS_GAL,
+        "J": SYS_QZS,
+        "C": SYS_CMP,
+        "I": SYS_IRN,
+        "L": SYS_LEO,
+    }.get(code, SYS_NONE)
 
 
 def _ch(b: str, i: int) -> str:
@@ -76,7 +117,14 @@ def _ch(b: str, i: int) -> str:
 
 
 def readsp3h(lines, pos: list) -> tuple:
-    """read SP3 header. pos: [line index]. return (ns, time, type, bfact, tsys)"""
+    """
+    Read the SP3 header.
+
+    :param list lines: text lines
+    :param list pos: index of the current line, as a one-element list
+    :return: (number of satellites, time, type, accuracy bases, time system)
+    :rtype: tuple
+    """
     i = 0
     k = 0
     ns = 0
@@ -120,7 +168,15 @@ def readsp3h(lines, pos: list) -> tuple:
 
 
 def addpeph(nav, peph) -> int:
-    del nav.peph[nav.ne:]
+    """
+    Add precise ephemeris.
+
+    :param nav_t nav: navigation data
+    :param peph_t peph: precise ephemeris
+    :return: always 1
+    :rtype: int
+    """
+    del nav.peph[nav.ne :]
     nav.peph.append(peph)
     nav.ne += 1
     nav.nemax = nav.ne
@@ -128,6 +184,19 @@ def addpeph(nav, peph) -> int:
 
 
 def readsp3b(lines, pos, typ, ns, bfact, tsys, index, opt, nav):
+    """
+    Read SP3 body.
+
+    :param list lines: text lines
+    :param list pos: index of the current line, as a one-element list
+    :param typ: file type ("P": position, "V": velocity)
+    :param int ns: number of satellites
+    :param list bfact: bases of the position and clock accuracy
+    :param list tsys: time system
+    :param int index: file index
+    :param int opt: 1: only observed and unpredicted, 2: only predicted
+    :param nav_t nav: navigation data
+    """
     n = ns * (1 if typ == "P" else 2)
     trace(3, "readsp3b: type=%s ns=%d index=%d opt=%d\n" % (typ, ns, index, opt))
     while pos[0] < len(lines):
@@ -179,26 +248,36 @@ def readsp3b(lines, pos, typ, ns, bfact, tsys, index, opt, nav):
                 std = str2num(buff, 61 + j * 3, 2 if j < 3 else 3)
                 base = bfact[0 if j < 3 else 1]
                 if buff[0] == "P":
-                    if val != 0.0 and abs(val - 999999.999999) >= 1E-6:
-                        peph.pos[sat - 1][j] = val * (1000.0 if j < 3 else 1E-6)
+                    if val != 0.0 and abs(val - 999999.999999) >= 1e-6:
+                        peph.pos[sat - 1][j] = val * (1000.0 if j < 3 else 1e-6)
                         v = 1
                     if base > 0.0 and std > 0.0:
-                        peph.std[sat - 1][j] = f32(math.pow(base, std) * (1E-3 if j < 3 else 1E-12))
+                        peph.std[sat - 1][j] = f32(
+                            math.pow(base, std) * (1e-3 if j < 3 else 1e-12)
+                        )
                 elif v:
-                    if val != 0.0 and abs(val - 999999.999999) >= 1E-6:
-                        peph.vel[sat - 1][j] = val * (0.1 if j < 3 else 1E-10)
+                    if val != 0.0 and abs(val - 999999.999999) >= 1e-6:
+                        peph.vel[sat - 1][j] = val * (0.1 if j < 3 else 1e-10)
                     if base > 0.0 and std > 0.0:
-                        peph.vst[sat - 1][j] = f32(math.pow(base, std) * (1E-7 if j < 3 else 1E-16))
+                        peph.vst[sat - 1][j] = f32(
+                            math.pow(base, std) * (1e-7 if j < 3 else 1e-16)
+                        )
         if v:
             addpeph(nav, peph)
 
 
 def _cmppeph(q1, q2) -> int:
     tt = timediff(q1.time, q2.time)
-    return -1 if tt < -1E-9 else (1 if tt > 1E-9 else q1.index - q2.index)
+    return -1 if tt < -1e-9 else (1 if tt > 1e-9 else q1.index - q2.index)
 
 
 def combpeph(nav, opt: int):
+    """
+    Combine precise ephemeris.
+
+    :param nav_t nav: navigation data
+    :param int opt: options (bit 2: do not combine the ephemerides)
+    """
     trace(3, "combpeph: ne=%d\n" % nav.ne)
     pe = sorted(nav.peph[: nav.ne], key=functools.cmp_to_key(_cmppeph))
     nav.peph = pe
@@ -206,7 +285,7 @@ def combpeph(nav, opt: int):
         return
     i = 0
     for j in range(1, nav.ne):
-        if abs(timediff(pe[i].time, pe[j].time)) < 1E-9:
+        if abs(timediff(pe[i].time, pe[j].time)) < 1e-9:
             for k in range(MAXSAT):
                 if norm(pe[j].pos[k], 4) <= 0.0:
                     continue
@@ -219,12 +298,18 @@ def combpeph(nav, opt: int):
             if i < j:
                 pe[i] = pe[j]
     nav.ne = i + 1
-    del nav.peph[nav.ne:]
+    del nav.peph[nav.ne :]
     trace(4, "combpeph: ne=%d\n" % nav.ne)
 
 
 def readsp3(file: str, nav, opt: int):
-    """read sp3 precise ephemeris files (wild-card expanded)"""
+    """
+    Read SP3 precise ephemeris files (wild-card expanded).
+
+    :param str file: SP3-c precise ephemeris file (wild-card ``*`` is expanded)
+    :param nav_t nav: navigation data
+    :param int opt: options (1: only observed + 2: only predicted + 4: not combined)
+    """
     trace(3, "readpephs: file=%s\n" % file)
     j = 0
     for f in expath(file, MAXEXFILE):
@@ -248,6 +333,15 @@ def readsp3(file: str, nav, opt: int):
 
 
 def readsap(file: str, time, nav) -> int:
+    """
+    Read satellite antenna parameters.
+
+    :param str file: antenna parameter file
+    :param gtime_t time: time
+    :param nav_t nav: navigation data
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     pcvs = pcvs_t()
     if not readpcv(file, pcvs):
         return 0
@@ -262,6 +356,15 @@ def _new_cbias():
 
 
 def readdcbf(file: str, nav, sta) -> int:
+    """
+    Read DCB parameters from DCB file.
+
+    :param str file: file path
+    :param nav_t nav: navigation data
+    :param sta_t sta: station parameters
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(3, "readdcbf: file=%s\n" % file)
     try:
         lines = _fgets_lines(file)
@@ -287,17 +390,41 @@ def readdcbf(file: str, nav, sta) -> int:
         else:
             sat = satid2no(str1)
             if sat:
-                nav.cbias[sat - 1][typ - 1][0] = -cbias * 1E-9 * CLIGHT
+                nav.cbias[sat - 1][typ - 1][0] = -cbias * 1e-9 * CLIGHT
     return 1
 
 
 def sys2ix(sys: int) -> int:
-    return {SYS_GPS: 0, SYS_SBS: 0, SYS_GLO: 1, SYS_GAL: 2, SYS_CMP: 3,
-            SYS_QZS: 4, SYS_IRN: 5}.get(sys, -1)
+    """
+    Satellite system to index.
+
+    :param int sys: satellite system (``SYS_???``)
+    :return: index of the system in the DCB table
+    :rtype: int
+    """
+    return {
+        SYS_GPS: 0,
+        SYS_SBS: 0,
+        SYS_GLO: 1,
+        SYS_GAL: 2,
+        SYS_CMP: 3,
+        SYS_QZS: 4,
+        SYS_IRN: 5,
+    }.get(sys, -1)
 
 
 def code2bias(nav, sys: int, sat: int, code: int, mode: int) -> float:
-    """code bias (m): mode 0 = DCB (relative to reference code), 1 = OSB"""
+    """
+    Code bias of a signal.
+
+    :param nav_t nav: navigation data
+    :param int sys: satellite system (``SYS_???``)
+    :param int sat: satellite number
+    :param int code: observation code (``CODE_???``)
+    :param int mode: 0: DCB (relative to the reference code), 1: OSB (absolute)
+    :return: code bias (m)
+    :rtype: float
+    """
     if code <= CODE_NONE or nav is None:
         return 0.0
     if callable(nav.cbias):
@@ -318,6 +445,14 @@ def code2bias(nav, sys: int, sat: int, code: int, mode: int) -> float:
 
 
 def readbiaf(file: str, nav) -> int:
+    """
+    Read DCB parameters from BIA or BSX file.
+
+    :param str file: file path
+    :param nav_t nav: navigation data
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(3, "readbiaf: file=%s\n" % file)
     try:
         lines = _fgets_lines(file)
@@ -352,7 +487,7 @@ def readbiaf(file: str, nav) -> int:
         if bix1 < 0:
             continue
         if bias == "OSB":
-            nav.cbias[sat - 1][frq_ix][bix1] = cbias * 1E-9 * CLIGHT
+            nav.cbias[sat - 1][frq_ix][bix1] = cbias * 1e-9 * CLIGHT
         elif bias == "DSB":
             if obs1[1:2] != obs2[1:2]:
                 continue
@@ -363,14 +498,23 @@ def readbiaf(file: str, nav) -> int:
             if bix2 < 0:
                 continue
             if bix1 == 0:
-                nav.cbias[sat - 1][frq_ix][bix2] = -cbias * 1E-9 * CLIGHT
+                nav.cbias[sat - 1][frq_ix][bix2] = -cbias * 1e-9 * CLIGHT
             elif bix2 == 0:
-                nav.cbias[sat - 1][frq_ix][bix1] = cbias * 1E-9 * CLIGHT
+                nav.cbias[sat - 1][frq_ix][bix1] = cbias * 1e-9 * CLIGHT
     return 1
 
 
 def readdcb(file: str, nav, sta=None) -> int:
-    """read DCB/BIA/BSX code bias files"""
+    """
+    Read DCB/BIA/BSX code bias files.
+
+    :param str file: DCB parameters file (wild-card ``*`` expanded)
+    :param nav_t nav: navigation data
+    :param sta: station info data to import receiver DCB (None: no use)
+    :type sta: list or None
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(3, "readdcb : file=%s\n" % file)
     init_bias_ix()
     nav.cbias = _new_cbias()
@@ -384,6 +528,15 @@ def readdcb(file: str, nav, sta=None) -> int:
 
 
 def interppol(x, y, n: int) -> float:
+    """
+    Polynomial interpolation by Neville's algorithm.
+
+    :param list x: x values
+    :param list y: y values (overwritten)
+    :param int n: number of items
+    :return: interpolated value at x = 0
+    :rtype: float
+    """
     for j in range(1, n):
         for i in range(n - j):
             y[i] = (x[i + j] * y[i] - x[i] * y[i + 1]) / (x[i + j] - x[i])
@@ -391,11 +544,28 @@ def interppol(x, y, n: int) -> float:
 
 
 def pephpos(time, sat: int, nav, rs, dts, vare=None, varc=None) -> int:
-    """vare/varc: one-element lists (None: no output)"""
+    """
+    Satellite position and clock by precise ephemeris.
+
+    :param gtime_t time: time
+    :param int sat: satellite number
+    :param nav_t nav: navigation data
+    :param list rs: satellite positions and velocities (ECEF) (m, m/s)
+    :param list dts: satellite clock bias and drift {bias,drift} (s, s/s)
+    :param vare: position variance output (m^2), as a one-element list (None: no output)
+    :type vare: list or None
+    :param varc: clock variance output (m^2), as a one-element list
+    :type varc: list or None
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     rs[0] = rs[1] = rs[2] = dts[0] = 0.0
     pe = nav.peph
-    if (nav.ne < NMAX + 1 or timediff(time, pe[0].time) < -MAXDTE or
-            timediff(time, pe[nav.ne - 1].time) > MAXDTE):
+    if (
+        nav.ne < NMAX + 1
+        or timediff(time, pe[0].time) < -MAXDTE
+        or timediff(time, pe[nav.ne - 1].time) > MAXDTE
+    ):
         trace(3, "no prec ephem sat=%2d\n" % sat)
         return 0
     i, j = 0, nav.ne - 1
@@ -461,9 +631,24 @@ def pephpos(time, sat: int, nav, rs, dts, vare=None, varc=None) -> int:
 
 
 def pephclk1(time, sat: int, nav, dts, varc=None) -> int:
+    """
+    Satellite clock by precise clock.
+
+    :param gtime_t time: time
+    :param int sat: satellite number
+    :param nav_t nav: navigation data
+    :param list dts: satellite clock bias and drift {bias,drift} (s, s/s)
+    :param varc: clock variance output (m^2), as a one-element list
+    :type varc: list or None
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     pc = nav.pclk
-    if (nav.nc < 2 or timediff(time, pc[0].time) < -MAXDTE or
-            timediff(time, pc[nav.nc - 1].time) > MAXDTE):
+    if (
+        nav.nc < 2
+        or timediff(time, pc[0].time) < -MAXDTE
+        or timediff(time, pc[nav.nc - 1].time) > MAXDTE
+    ):
         trace(3, "no prec clock sat=%2d\n" % sat)
         return 0
     i, j = 0, nav.nc - 1
@@ -501,6 +686,18 @@ def pephclk1(time, sat: int, nav, dts, varc=None) -> int:
 
 
 def pephclk(time, sat: int, nav, dts, varc=None) -> int:
+    """
+    Satellite clock by precise clock, or by precise ephemeris if there is none.
+
+    :param gtime_t time: time
+    :param int sat: satellite number
+    :param nav_t nav: navigation data
+    :param list dts: satellite clock bias and drift {bias,drift} (s, s/s)
+    :param varc: clock variance output (m^2), as a one-element list
+    :type varc: list or None
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     if pephclk1(time, sat, nav, dts, varc):
         return 1
     rs = [0.0] * 3
@@ -514,6 +711,16 @@ def pephclk(time, sat: int, nav, dts, varc=None) -> int:
 
 
 def satantoff(time, rs, sat: int, nav, dant):
+    """
+    Satellite antenna phase center offset.
+
+    :param gtime_t time: time (GPST)
+    :param list rs: satellite position and velocity (ECEF) {x,y,z,vx,vy,vz} (m, m/s)
+    :param int sat: satellite number
+    :param nav_t nav: navigation data
+    :param list dant: satellite antenna phase center offset (ECEF) {dx,dy,dz} (m)
+        (iono-free LC value), output
+    """
     pcv = nav.pcvs[sat - 1]
     dant[0] = dant[1] = dant[2] = 0.0
     erpv = [0.0] * 5
@@ -552,8 +759,22 @@ def satantoff(time, rs, sat: int, nav, dant):
 
 
 def peph2pos(time, sat: int, nav, opt: int, rs, dts, var=None) -> int:
-    """satellite position/clock by precise ephemeris/clock. var: 1-elem list"""
-    tt = 1E-3
+    """
+    Satellite position, velocity and clock by precise ephemeris and clock.
+
+    :param gtime_t time: time (GPST)
+    :param int sat: satellite number
+    :param nav_t nav: navigation data
+    :param int opt: satellite position option (0: center of mass, 1: antenna phase
+        center)
+    :param list rs: sat position and velocity (ECEF) {x,y,z,vx,vy,vz} (m, m/s), output
+    :param list dts: sat clock {bias,drift} (s, s/s), output
+    :param var: variance output (m^2), as a one-element list
+    :type var: list or None
+    :return: status (1: ok, 0: error or data outage)
+    :rtype: int
+    """
+    tt = 1e-3
     if sat <= 0 or MAXSAT < sat:
         return 0
     rss = [0.0] * 3

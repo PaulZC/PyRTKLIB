@@ -10,6 +10,9 @@ _**Ported by Claude.** All Paul did was point it in the right direction..._
 
 ![PyRTKLIB launcher with RTKCONV, an RTKPLOT skyplot of the Stonehenge example and the NTRIP browser](img/Screenshot.png)
 
+Documentation, with a reference of all modules:
+<https://paulzc.github.io/PyRTKLIB/>
+
 ## What is ported
 
 | RTKLIB tool | Python | How it was checked |
@@ -411,9 +414,42 @@ PyRTKLIB/
   tests/compare.py     RINEX comparison against the RTKCONV-EX reference
   tests/receivers/     C-versus-Python harnesses and byte-stream generators
                        for each decoder and library module (see its README)
+  docs/                Sphinx settings and page list of the documentation
   examples/            synthetic 24 h RTCM 3 MSM4 log (Stonehenge) and the
                        script that generated it (examples/synth_rtcm)
 ```
+
+## Checking changes
+
+The code is formatted with [black](https://pypi.org/project/black/), and
+docstrings use the [Sphinx](https://www.sphinx-doc.org/en/master/) style
+(`:param type name:`, `:return:`, `:rtype:`). The settings are in
+`pyproject.toml`.
+
+```
+pip install black pylint bandit
+black --check .
+pylint src/pyrtklib
+bandit -r src tests examples
+```
+
+The code follows the C source function by function and keeps the C names, so
+the pylint messages about names and function sizes are turned off. The
+comparisons with C are described in `tests/receivers/README.md`.
+
+## Building the documentation
+
+The documentation is made from the docstrings, this file and `PORTING.md`.
+Python 3.11 or later is needed.
+
+```
+pip install -e ".[docs]"
+python -m sphinx -b html docs docs/_build/html
+```
+
+Then open `docs/_build/html/index.html`. The workflow
+`.github/workflows/docs.yml` publishes it on GitHub Pages after each push to
+`main`. In a fork, set Settings > Pages > Source to "GitHub Actions" first.
 
 ## Notes
 

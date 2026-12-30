@@ -14,9 +14,6 @@ Copyright (C) 2007-2020 T.Takasu, rtklibexplorer contributors (BSD-2-Clause).
 Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-locals,too-many-statements,too-many-lines
-# pylint: disable=too-many-branches,too-many-return-statements
-
 import math
 import struct
 
@@ -79,43 +76,122 @@ _NF = NFREQ + NEXOBS
 
 
 def ROUND(x):
+    """
+    Round to the nearest integer (halves up).
+
+    :param float x: input value
+    :return: rounded value
+    :rtype: int
+    """
     return int(math.floor(x + 0.5))
 
 
 def U1(b, p):
+    """
+    Get an unsigned 8-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
     return b[p]
 
 
 def I1(b, p):
+    """
+    Get a signed 8-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
     v = b[p]
     return v - 256 if v > 127 else v
 
 
 def U2(b, p):
+    """
+    Get an unsigned 16-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
     return b[p] | (b[p + 1] << 8)
 
 
 def U4(b, p):
+    """
+    Get an unsigned 32-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
     return struct.unpack_from("<I", b, p)[0]
 
 
 def I4(b, p):
+    """
+    Get a signed 32-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
     return struct.unpack_from("<i", b, p)[0]
 
 
 def R4(b, p):
+    """
+    Get a single precision number from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: float
+    """
     return struct.unpack_from("<f", b, p)[0]
 
 
 def R8(b, p):
+    """
+    Get a double precision number from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: float
+    """
     return struct.unpack_from("<d", b, p)[0]
 
 
 def I8(b, p):
+    """
+    Get a signed 64-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: float
+    """
     return I4(b, p + 4) * 4294967296.0 + U4(b, p)
 
 
 def checksum(buff, len_: int) -> bool:
+    """
+    Checksum.
+
+    :param bytearray buff: data buffer
+    :param int len_: length
+    :return: True if the checksum is correct
+    :rtype: bool
+    """
     cka = ckb = 0
     for i in range(2, len_ - 2):
         cka = (cka + buff[i]) & 0xFF
@@ -124,6 +200,12 @@ def checksum(buff, len_: int) -> bool:
 
 
 def setcs(buff, len_: int):
+    """
+    Set the checksum of a UBX message.
+
+    :param bytearray buff: data buffer
+    :param int len_: length
+    """
     cka = ckb = 0
     for i in range(2, len_ - 2):
         cka = (cka + buff[i]) & 0xFF
@@ -132,53 +214,138 @@ def setcs(buff, len_: int):
     buff[len_ - 1] = ckb
 
 
-_UBX_SYS = {0: SYS_GPS, 1: SYS_SBS, 2: SYS_GAL, 3: SYS_CMP, 5: SYS_QZS,
-            6: SYS_GLO, 7: SYS_IRN}
+_UBX_SYS = {
+    0: SYS_GPS,
+    1: SYS_SBS,
+    2: SYS_GAL,
+    3: SYS_CMP,
+    5: SYS_QZS,
+    6: SYS_GLO,
+    7: SYS_IRN,
+}
 
 
 def ubx_sys(gnssid: int) -> int:
-    """UBX GNSSId to system"""
+    """
+    UBX GNSS ID to satellite system.
+
+    :param int gnssid: GNSS identifier of the receiver protocol
+    :return: satellite system (``SYS_???``, 0: unknown)
+    :rtype: int
+    """
     return _UBX_SYS.get(gnssid, 0)
 
 
 _UBX_SIG = {
     SYS_GPS: {0: CODE_L1C, 3: CODE_L2L, 4: CODE_L2S, 6: CODE_L5I, 7: CODE_L5Q},
     SYS_GLO: {0: CODE_L1C, 2: CODE_L2C},
-    SYS_GAL: {0: CODE_L1C, 1: CODE_L1B, 3: CODE_L5I, 4: CODE_L5Q, 5: CODE_L7I,
-              6: CODE_L7Q, 8: CODE_L6B, 9: CODE_L6C, 10: CODE_L6A},
-    SYS_QZS: {0: CODE_L1C, 1: CODE_L1Z, 4: CODE_L2S, 5: CODE_L2L, 8: CODE_L5I,
-              9: CODE_L5Q, 12: CODE_L1E},
-    SYS_CMP: {0: CODE_L2I, 1: CODE_L2I, 2: CODE_L7I, 3: CODE_L7I, 4: CODE_L6I,
-              5: CODE_L1P, 6: CODE_L1D, 7: CODE_L5P, 8: CODE_L5D, 10: CODE_L6I},
+    SYS_GAL: {
+        0: CODE_L1C,
+        1: CODE_L1B,
+        3: CODE_L5I,
+        4: CODE_L5Q,
+        5: CODE_L7I,
+        6: CODE_L7Q,
+        8: CODE_L6B,
+        9: CODE_L6C,
+        10: CODE_L6A,
+    },
+    SYS_QZS: {
+        0: CODE_L1C,
+        1: CODE_L1Z,
+        4: CODE_L2S,
+        5: CODE_L2L,
+        8: CODE_L5I,
+        9: CODE_L5Q,
+        12: CODE_L1E,
+    },
+    SYS_CMP: {
+        0: CODE_L2I,
+        1: CODE_L2I,
+        2: CODE_L7I,
+        3: CODE_L7I,
+        4: CODE_L6I,
+        5: CODE_L1P,
+        6: CODE_L1D,
+        7: CODE_L5P,
+        8: CODE_L5D,
+        10: CODE_L6I,
+    },
     SYS_IRN: {0: CODE_L5A},
     SYS_SBS: {0: CODE_L1C},
 }
 _UBX_SIG_COMB = {
     SYS_GPS: {0: CODE_L1C, 3: CODE_L2X, 4: CODE_L2X, 6: CODE_L5X, 7: CODE_L5X},
     SYS_GLO: {0: CODE_L1C, 2: CODE_L2C},
-    SYS_GAL: {0: CODE_L1X, 1: CODE_L1X, 3: CODE_L5X, 4: CODE_L5X, 5: CODE_L7X,
-              6: CODE_L7X, 8: CODE_L6X, 9: CODE_L6X, 10: CODE_L6X},
-    SYS_QZS: {0: CODE_L1C, 1: CODE_L1C, 4: CODE_L2X, 5: CODE_L2X, 8: CODE_L5X,
-              9: CODE_L5X},
-    SYS_CMP: {0: CODE_L2I, 1: CODE_L2I, 2: CODE_L7I, 3: CODE_L7I, 4: CODE_L6I,
-              5: CODE_L1X, 6: CODE_L1X, 7: CODE_L5X, 8: CODE_L5X, 10: CODE_L6I},
+    SYS_GAL: {
+        0: CODE_L1X,
+        1: CODE_L1X,
+        3: CODE_L5X,
+        4: CODE_L5X,
+        5: CODE_L7X,
+        6: CODE_L7X,
+        8: CODE_L6X,
+        9: CODE_L6X,
+        10: CODE_L6X,
+    },
+    SYS_QZS: {
+        0: CODE_L1C,
+        1: CODE_L1C,
+        4: CODE_L2X,
+        5: CODE_L2X,
+        8: CODE_L5X,
+        9: CODE_L5X,
+    },
+    SYS_CMP: {
+        0: CODE_L2I,
+        1: CODE_L2I,
+        2: CODE_L7I,
+        3: CODE_L7I,
+        4: CODE_L6I,
+        5: CODE_L1X,
+        6: CODE_L1X,
+        7: CODE_L5X,
+        8: CODE_L5X,
+        10: CODE_L6I,
+    },
     SYS_IRN: {0: CODE_L5A},
     SYS_SBS: {0: CODE_L1C},
 }
 
 
 def ubx_sig(sys: int, sigid: int) -> int:
-    """UBX SigId to signal"""
+    """
+    UBX signal ID to observation code.
+
+    :param int sys: satellite system (``SYS_???``)
+    :param int sigid: signal identifier of the receiver protocol
+    :return: observation code (``CODE_???``)
+    :rtype: int
+    """
     return _UBX_SIG.get(sys, {}).get(sigid, CODE_NONE)
 
 
 def ubx_sig_combined(sys: int, sigid: int) -> int:
-    """UBX SigId to signal - combine codes"""
+    """
+    UBX signal ID to observation code, with the codes of a signal combined.
+
+    :param int sys: satellite system (``SYS_???``)
+    :param int sigid: signal identifier of the receiver protocol
+    :return: observation code (``CODE_???``)
+    :rtype: int
+    """
     return _UBX_SIG_COMB.get(sys, {}).get(sigid, CODE_NONE)
 
 
 def sig_idx(sys: int, code: int) -> int:
-    """signal index in obs data"""
+    """
+    Frequency index of an observation code.
+
+    :param int sys: satellite system (``SYS_???``)
+    :param int code: observation code (``CODE_???``)
+    :return: frequency index (-1: not used)
+    :rtype: int
+    """
     idx = code2idx(sys, code)
     nex = NEXOBS
     if sys == SYS_GPS:
@@ -208,7 +375,14 @@ def _clear_obs(d, start: int, std: bool = True):
 
 
 def decode_rxmraw(raw) -> int:
-    """decode UBX-RXM-RAW: raw measurement data"""
+    """
+    Decode UBX-RXM-RAW: raw measurement data.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 6
     trace(4, "decode_rxmraw: len=%d\n" % raw.len)
@@ -267,7 +441,14 @@ def decode_rxmraw(raw) -> int:
 
 
 def decode_rxmrawx(raw) -> int:
-    """decode UBX-RXM-RAWX: multi-GNSS raw measurement data"""
+    """
+    Decode UBX-RXM-RAWX: multi-GNSS raw measurement data.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 6
     trace(4, "decode_rxmrawx: len=%d\n" % raw.len)
@@ -287,7 +468,11 @@ def decode_rxmrawx(raw) -> int:
     time = gpst2time(week, tow)
     if raw.outtype:
         raw.msgtype = "UBX RXM-RAWX  (%4d): time=%s nmeas=%d ver=%d" % (
-            raw.len, time2str(time, 2), nmeas, ver)
+            raw.len,
+            time2str(time, 2),
+            nmeas,
+            ver,
+        )
     tadj = scan_float(raw.opt, "-TADJ=", 0.0)
     toff = 0.0
     cpstd_valid = MAX_CPSTD_VALID_GEN9 if raw.rcvtype == 1 else MAX_CPSTD_VALID_GEN8
@@ -341,7 +526,11 @@ def decode_rxmrawx(raw) -> int:
         if ver >= 1:
             code = ubx_sig(sys, sigid) if multicode else ubx_sig_combined(sys, sigid)
         else:
-            code = CODE_L2I if sys == SYS_CMP else (CODE_L1X if sys == SYS_GAL else CODE_L1C)
+            code = (
+                CODE_L2I
+                if sys == SYS_CMP
+                else (CODE_L1X if sys == SYS_GAL else CODE_L1C)
+            )
         idx = sig_idx(sys, code)
         if idx < 0:
             trace(2, "ubx rxmrawx signal error: sat=%2d sigid=%d\n" % (sat, sigid))
@@ -357,13 +546,20 @@ def decode_rxmrawx(raw) -> int:
         else:
             halfv = 1 if tstat & 4 else 0
         halfc = 1 if tstat & 8 else 0
-        slip = 1 if (lockt == 0 or lockt * 1E-3 < raw.lockt[sat - 1][idx]
-                     or halfc != raw.halfc[sat - 1][idx]) else 0
+        slip = (
+            1
+            if (
+                lockt == 0
+                or lockt * 1e-3 < raw.lockt[sat - 1][idx]
+                or halfc != raw.halfc[sat - 1][idx]
+            )
+            else 0
+        )
         if cpstd >= cpstd_slip:
             slip = LLI_SLIP
         if slip:
             raw.lockflag[sat - 1][idx] = slip
-        raw.lockt[sat - 1][idx] = lockt * 1E-3
+        raw.lockt[sat - 1][idx] = lockt * 1e-3
         LLI = LLI_HALFC if (not halfv and L != 0.0) else 0
         LLI |= LLI_HALFA if halfc else 0
         LLI |= LLI_SLIP if halfc != raw.halfc[sat - 1][idx] else 0
@@ -399,7 +595,14 @@ def decode_rxmrawx(raw) -> int:
 
 
 def decode_navsol(raw) -> int:
-    """decode UBX-NAV-SOL: navigation solution"""
+    """
+    Decode UBX-NAV-SOL: navigation solution.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 6
     trace(4, "decode_navsol: len=%d\n" % raw.len)
@@ -409,13 +612,21 @@ def decode_navsol(raw) -> int:
     ftow = I4(b, p + 4)
     week = U2(b, p + 8)
     if (U1(b, p + 11) & 0x0C) == 0x0C:
-        raw.time = gpst2time(week, (itow - (1 << 32) if itow >= 1 << 31 else itow) * 1E-3
-                             + ftow * 1E-9)
+        raw.time = gpst2time(
+            week, (itow - (1 << 32) if itow >= 1 << 31 else itow) * 1e-3 + ftow * 1e-9
+        )
     return 0
 
 
 def decode_navtime(raw) -> int:
-    """decode UBX-NAV-TIMEGPS: GPS time solution"""
+    """
+    Decode UBX-NAV-TIMEGPS: GPS time solution.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 6
     trace(4, "decode_navtime: len=%d\n" % raw.len)
@@ -425,8 +636,9 @@ def decode_navtime(raw) -> int:
     ftow = I4(b, p + 4)
     week = U2(b, p + 8)
     if (U1(b, p + 11) & 0x03) == 0x03:
-        raw.time = gpst2time(week, (itow - (1 << 32) if itow >= 1 << 31 else itow) * 1E-3
-                             + ftow * 1E-9)
+        raw.time = gpst2time(
+            week, (itow - (1 << 32) if itow >= 1 << 31 else itow) * 1e-3 + ftow * 1e-9
+        )
     return 0
 
 
@@ -435,7 +647,14 @@ _P_ADJ_FW3 = (11, 13, 13, 14, 14, 13, 12, 10, 8, 6, 5, 5, 5, 7, 0)
 
 
 def decode_trkmeas(raw) -> int:
-    """decode UBX-TRK-MEAS: trace measurement data (unofficial)"""
+    """
+    Decode UBX-TRK-MEAS: trace measurement data (unofficial).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     trace(4, "decode_trkmeas: len=%d\n" % raw.len)
     if raw.outtype:
@@ -453,8 +672,7 @@ def decode_trkmeas(raw) -> int:
         if U1(b, p + 1) < 4 or ubx_sys(U1(b, p + 4)) != SYS_GPS:
             continue
         t = I8(b, p + 24) * P2_32 / 1000.0
-        if t > tr:
-            tr = t
+        tr = max(tr, t)
     if tr < 0.0:
         return 0
     tr = ROUND((tr + 0.08) / 0.1) * 0.1
@@ -532,7 +750,14 @@ def decode_trkmeas(raw) -> int:
 
 
 def decode_trkd5(raw) -> int:
-    """decode UBX-TRKD5: trace measurement data (unofficial)"""
+    """
+    Decode UBX-TRKD5: trace measurement data (unofficial).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     trace(4, "decode_trkd5: len=%d\n" % raw.len)
     if raw.outtype:
@@ -627,7 +852,12 @@ def decode_trkd5(raw) -> int:
 
 
 def adj_utcweek(time, utc):
-    """UTC 8-bit week -> full week"""
+    """
+    Convert the 8-bit week of the UTC parameters to the full week.
+
+    :param gtime_t time: time
+    :param list utc: UTC parameters
+    """
     _, week = time2gpst(time)
     utc[3] += week // 256 * 256
     if utc[3] < week - 127:
@@ -642,16 +872,27 @@ def adj_utcweek(time, utc):
 
 
 def decode_eph(raw, sat) -> int:
-    """decode GPS/QZSS ephemeris"""
+    """
+    Decode GPS/QZSS ephemeris.
+
+    :param raw_t raw: receiver raw data control struct
+    :param int sat: satellite number
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     eph = eph_t(0, 0, 0)
     sys = satsys(sat)[0]
     if not decode_frame(raw.subfrm[sat - 1], sys, eph, None, None, None):
         return 0
     if "-EPHALL" not in raw.opt:
         e0 = raw.nav.eph[sat - 1]
-        if (eph.iode == e0.iode and eph.iodc == e0.iodc
-                and timediff(eph.toe, e0.toe) == 0.0
-                and timediff(eph.toc, e0.toc) == 0.0):
+        if (
+            eph.iode == e0.iode
+            and eph.iodc == e0.iodc
+            and timediff(eph.toe, e0.toe) == 0.0
+            and timediff(eph.toc, e0.toc) == 0.0
+        ):
             return 0
     eph.sat = sat
     raw.nav.eph[sat - 1] = eph
@@ -661,7 +902,15 @@ def decode_eph(raw, sat) -> int:
 
 
 def decode_ionutc(raw, sat) -> int:
-    """decode GPS/QZSS ION/UTC parameters"""
+    """
+    Decode GPS/QZSS ION/UTC parameters.
+
+    :param raw_t raw: receiver raw data control struct
+    :param int sat: satellite number
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     ion = [0.0] * 8
     utc = [0.0] * 8
     sys = satsys(sat)[0]
@@ -678,7 +927,16 @@ def decode_ionutc(raw, sat) -> int:
 
 
 def decode_nav(raw, sat, off) -> int:
-    """decode GPS/QZSS navigation data"""
+    """
+    Decode GPS/QZSS navigation data.
+
+    :param raw_t raw: receiver raw data control struct
+    :param int sat: satellite number
+    :param int off: offset of the subframe data in the message
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 6 + off
     if raw.len < 48 + off:
@@ -696,18 +954,27 @@ def decode_nav(raw, sat, off) -> int:
         trace(2, "ubx rxmsfrbx nav subframe id error: sat=%d id=%d\n" % (sat, id_))
         return -1
     sf = raw.subfrm[sat - 1]
-    sf[(id_ - 1) * 30:id_ * 30] = buff
+    sf[(id_ - 1) * 30 : id_ * 30] = buff
     if id_ == 3:
         return decode_eph(raw, sat)
     if id_ in (4, 5):
         ret = decode_ionutc(raw, sat)
-        sf[(id_ - 1) * 30:id_ * 30] = bytes(30)
+        sf[(id_ - 1) * 30 : id_ * 30] = bytes(30)
         return ret
     return 0
 
 
 def decode_inav(raw, sat, off) -> int:
-    """decode Galileo I/NAV navigation data"""
+    """
+    Decode Galileo I/NAV navigation data.
+
+    :param raw_t raw: receiver raw data control struct
+    :param int sat: satellite number
+    :param int off: offset
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     if "-GALFNAV" in raw.opt:
         return 0
     eph = eph_t(0, 0, 0)
@@ -770,8 +1037,11 @@ def decode_inav(raw, sat, off) -> int:
     raw.nav.utc_gal[:8] = utc
     if "-EPHALL" not in raw.opt:
         e0 = raw.nav.eph[sat - 1]
-        if (eph.iode == e0.iode and timediff(eph.toe, e0.toe) == 0.0
-                and timediff(eph.toc, e0.toc) == 0.0):
+        if (
+            eph.iode == e0.iode
+            and timediff(eph.toe, e0.toe) == 0.0
+            and timediff(eph.toc, e0.toc) == 0.0
+        ):
             return 0
     raw.nav.eph[sat - 1] = eph
     raw.ephsat = sat
@@ -780,7 +1050,16 @@ def decode_inav(raw, sat, off) -> int:
 
 
 def decode_fnav(raw, sat, off) -> int:
-    """decode Galileo F/NAV navigation data"""
+    """
+    Decode Galileo F/NAV navigation data.
+
+    :param raw_t raw: receiver raw data control struct
+    :param int sat: satellite number
+    :param int off: offset
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     if "-GALINAV" in raw.opt:
         return 0
     if raw.len < 40 + off:
@@ -797,7 +1076,7 @@ def decode_fnav(raw, sat, off) -> int:
         return -1
     sf = raw.subfrm[sat - 1]
     k = 128 + (type_ - 1) * 31
-    sf[k:k + 31] = buff[:31]
+    sf[k : k + 31] = buff[:31]
     if type_ != 4:
         return 0
     eph = eph_t(0, 0, 0)
@@ -814,8 +1093,11 @@ def decode_fnav(raw, sat, off) -> int:
     raw.nav.utc_gal[:8] = utc
     if "-EPHALL" not in raw.opt:
         e0 = raw.nav.eph[sat - 1 + MAXSAT]
-        if (eph.iode == e0.iode and abs(timediff(eph.toe, e0.toe)) < 1e-9
-                and abs(timediff(eph.toc, e0.toc)) < 1e-9):
+        if (
+            eph.iode == e0.iode
+            and abs(timediff(eph.toe, e0.toe)) < 1e-9
+            and abs(timediff(eph.toc, e0.toc)) < 1e-9
+        ):
             return 0
     raw.nav.eph[sat - 1 + MAXSAT] = eph
     raw.ephsat = sat
@@ -824,7 +1106,16 @@ def decode_fnav(raw, sat, off) -> int:
 
 
 def decode_cnav(raw, sat, off) -> int:
-    """decode BDS navigation data"""
+    """
+    Decode BDS navigation data.
+
+    :param raw_t raw: receiver raw data control struct
+    :param int sat: satellite number
+    :param int off: offset
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     eph = eph_t(0, 0, 0)
     ion = [0.0] * 8
     utc = [0.0] * 8
@@ -844,7 +1135,7 @@ def decode_cnav(raw, sat, off) -> int:
     prn = satsys(sat)[1]
     sf = raw.subfrm[sat - 1]
     if 6 <= prn <= 58:  # IGSO/MEO
-        sf[(id_ - 1) * 38:id_ * 38] = buff
+        sf[(id_ - 1) * 38 : id_ * 38] = buff
         if id_ == 3:
             if not decode_bds_d1(sf, eph, None, None):
                 return 0
@@ -861,7 +1152,7 @@ def decode_cnav(raw, sat, off) -> int:
             pgn = getbitu(buff, 42, 4)  # page number
             if pgn < 1 or pgn > 10:
                 return 0
-            sf[(pgn - 1) * 38:pgn * 38] = buff
+            sf[(pgn - 1) * 38 : pgn * 38] = buff
             if pgn != 10:
                 return 0
             if not decode_bds_d2(sf, eph, None):
@@ -876,7 +1167,7 @@ def decode_cnav(raw, sat, off) -> int:
                 raw.subfrm[sat][0:38] = buff
                 sf2 = bytes(sf[:380]) + bytes(raw.subfrm[sat][:38])
             else:
-                sf[10 * 38:11 * 38] = buff
+                sf[10 * 38 : 11 * 38] = buff
                 sf2 = sf
             if not decode_bds_d2(sf2, None, utc):
                 return 0
@@ -895,7 +1186,17 @@ def decode_cnav(raw, sat, off) -> int:
 
 
 def decode_gnav(raw, sat, off, frq) -> int:
-    """decode GLONASS navigation data"""
+    """
+    Decode GLONASS navigation data.
+
+    :param raw_t raw: receiver raw data control struct
+    :param int sat: satellite number
+    :param int off: offset
+    :param int frq: frequency number
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     geph = geph_t(0, 0)
     utc_glo = [0.0] * 8
     prn = satsys(sat)[1]
@@ -906,7 +1207,7 @@ def decode_gnav(raw, sat, off, frq) -> int:
         return -1
     buff = bytearray(64)
     k = 0
-    for i in range(4):
+    for _ in range(4):
         for j in range(4):
             buff[k] = b[p + 3 - j]
             k += 1
@@ -923,7 +1224,7 @@ def decode_gnav(raw, sat, off, frq) -> int:
     if sf[150] != buff[12] or sf[151] != buff[13]:
         sf[0:40] = bytes(40)
         sf[150:152] = buff[12:14]  # save frame-id
-    sf[(m - 1) * 10:m * 10] = buff[:10]
+    sf[(m - 1) * 10 : m * 10] = buff[:10]
     if m == 4:
         geph.tof = raw.time
         if not decode_glostr(sf, geph, None) or geph.sat != sat:
@@ -945,7 +1246,16 @@ def decode_gnav(raw, sat, off, frq) -> int:
 
 
 def decode_snav(raw, prn, off) -> int:
-    """decode SBAS navigation data"""
+    """
+    Decode SBAS navigation data.
+
+    :param raw_t raw: receiver raw data control struct
+    :param int prn: satellite PRN or slot number
+    :param int off: offset
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 6 + off
     if raw.len < 40 + off:
@@ -965,13 +1275,24 @@ def decode_snav(raw, prn, off) -> int:
 
 
 def decode_rxmsfrbx(raw) -> int:
-    """decode UBX-RXM-SFRBX: raw subframe data"""
+    """
+    Decode UBX-RXM-SFRBX: raw subframe data.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 6
     trace(4, "decode_rxmsfrbx: len=%d\n" % raw.len)
     if raw.outtype:
         raw.msgtype = "UBX RXM-SFRBX (%4d): sys=%d prn=%3d sigid=%d" % (
-            raw.len, U1(b, p), U1(b, p + 1), U1(b, p + 2))
+            raw.len,
+            U1(b, p),
+            U1(b, p + 1),
+            U1(b, p + 2),
+        )
     sys = ubx_sys(U1(b, p))
     if not sys:
         trace(2, "ubx rxmsfrbx sys id error: sys=%d\n" % U1(b, p))
@@ -990,16 +1311,22 @@ def decode_rxmsfrbx(raw) -> int:
         return decode_nav(raw, sat, 8)
     if sys == SYS_GAL:
         if U1(b, p + 2) == 8:
-            trace(3, "ubx rxmsfrbx Galileo E6 CNAV unsupported: sys=%d prn=%3d sigid=%d\n"
-                  % (U1(b, p), U1(b, p + 1), U1(b, p + 2)))
+            trace(
+                3,
+                "ubx rxmsfrbx Galileo E6 CNAV unsupported: sys=%d prn=%3d sigid=%d\n"
+                % (U1(b, p), U1(b, p + 1), U1(b, p + 2)),
+            )
             return 0
         if U1(b, p + 2) == 3:
             return decode_fnav(raw, sat, 8)  # E5a F/NAV
         return decode_inav(raw, sat, 8)
     if sys == SYS_CMP:
         if U1(b, p + 2) in (6, 8):
-            trace(3, "ubx rxmsfrbx BDS B-CNAV%d unsupported: sys=%d prn=%3d sigid=%d\n"
-                  % (1 if U1(b, p + 2) == 6 else 2, U1(b, p), U1(b, p + 1), U1(b, p + 2)))
+            trace(
+                3,
+                "ubx rxmsfrbx BDS B-CNAV%d unsupported: sys=%d prn=%3d sigid=%d\n"
+                % (1 if U1(b, p + 2) == 6 else 2, U1(b, p), U1(b, p + 1), U1(b, p + 2)),
+            )
             return 0
         return decode_cnav(raw, sat, 8)
     if sys == SYS_GLO:
@@ -1010,12 +1337,22 @@ def decode_rxmsfrbx(raw) -> int:
 
 
 def decode_trksfrbx(raw) -> int:
-    """decode UBX-TRK-SFRBX: subframe buffer extension (unofficial)"""
+    """
+    Decode UBX-TRK-SFRBX: subframe buffer extension (unofficial).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 6
     if raw.outtype:
         raw.msgtype = "UBX TRK-SFRBX (%4d): sys=%d prn=%3d" % (
-            raw.len, U1(b, p + 1), U1(b, p + 2))
+            raw.len,
+            U1(b, p + 1),
+            U1(b, p + 2),
+        )
     sys = ubx_sys(U1(b, p + 1))
     if not sys:
         trace(2, "ubx trksfrbx sys id error: sys=%d\n" % U1(b, p + 1))
@@ -1039,7 +1376,14 @@ def decode_trksfrbx(raw) -> int:
 
 
 def decode_rxmsfrb(raw) -> int:
-    """decode UBX-RXM-SFRB: subframe buffer (GPS/SBAS)"""
+    """
+    Decode UBX-RXM-SFRB: subframe buffer (GPS/SBAS).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 6
     if raw.outtype:
@@ -1061,7 +1405,7 @@ def decode_rxmsfrb(raw) -> int:
             p += 4
         id_ = getbitu(buff, 43, 3)
         if 1 <= id_ <= 5:
-            raw.subfrm[sat - 1][(id_ - 1) * 30:id_ * 30] = buff
+            raw.subfrm[sat - 1][(id_ - 1) * 30 : id_ * 30] = buff
             if id_ == 3:
                 return decode_eph(raw, sat)
             if id_ == 4:
@@ -1076,7 +1420,14 @@ def decode_rxmsfrb(raw) -> int:
 
 
 def decode_timtm2(raw) -> int:
-    """decode UBX-TIM-TM2: time mark data"""
+    """
+    Decode UBX-TIM-TM2: time mark data.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 6
     trace(4, "decode_timtm2: len=%d\n" % raw.len)
@@ -1094,7 +1445,7 @@ def decode_timtm2(raw) -> int:
     timeBase = (flags >> 3) & 0x03
     time = (flags >> 6) & 0x01
     if newFallingEdge:
-        eventime = gpst2time(wnF, towMsF * 1E-3 + towSubMsF * 1E-9)
+        eventime = gpst2time(wnF, towMsF * 1e-3 + towSubMsF * 1e-9)
         if timeBase == 2:  # UTC -> GPS
             eventime = utc2gpst(eventime)
         raw.obs.flag = 5  # event flag
@@ -1104,24 +1455,36 @@ def decode_timtm2(raw) -> int:
         raw.obs.data[0].timevalid = time
     else:
         raw.obs.flag = 0
-    tr = time2epoch(gpst2time(wnR, towMsR * 1E-3 + towSubMsR * 1E-9))
-    tf = time2epoch(gpst2time(wnF, towMsF * 1E-3 + towSubMsF * 1E-9))
+    tr = time2epoch(gpst2time(wnR, towMsR * 1e-3 + towSubMsR * 1e-9))
+    tf = time2epoch(gpst2time(wnF, towMsF * 1e-3 + towSubMsF * 1e-9))
     trace(3, "time mark rise: %f:%f:%.3f\n" % (tr[3], tr[4], tr[5]))
     trace(3, "time mark fall: %f:%f:%.3f\n" % (tf[3], tf[4], tf[5]))
     return 0
 
 
 _DECODE = {
-    ID_RXMRAW: decode_rxmraw, ID_RXMRAWX: decode_rxmrawx,
-    ID_RXMSFRB: decode_rxmsfrb, ID_RXMSFRBX: decode_rxmsfrbx,
-    ID_NAVSOL: decode_navsol, ID_NAVTIME: decode_navtime,
-    ID_TRKMEAS: decode_trkmeas, ID_TRKD5: decode_trkd5,
-    ID_TRKSFRBX: decode_trksfrbx, ID_TIMTM2: decode_timtm2,
+    ID_RXMRAW: decode_rxmraw,
+    ID_RXMRAWX: decode_rxmrawx,
+    ID_RXMSFRB: decode_rxmsfrb,
+    ID_RXMSFRBX: decode_rxmsfrbx,
+    ID_NAVSOL: decode_navsol,
+    ID_NAVTIME: decode_navtime,
+    ID_TRKMEAS: decode_trkmeas,
+    ID_TRKD5: decode_trkd5,
+    ID_TRKSFRBX: decode_trksfrbx,
+    ID_TIMTM2: decode_timtm2,
 }
 
 
 def decode_ubx(raw) -> int:
-    """decode ublox raw message"""
+    """
+    Decode u-blox raw message.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     type_ = (raw.buff[2] << 8) + raw.buff[3]
     trace(3, "decode_ubx: type=%04x len=%d\n" % (type_, raw.len))
     if not checksum(raw.buff, raw.len):
@@ -1136,13 +1499,29 @@ def decode_ubx(raw) -> int:
 
 
 def sync_ubx(buff, data: int) -> bool:
+    """
+    Sync code.
+
+    :param bytearray buff: data buffer
+    :param int data: data byte (0-255)
+    :return: True if the start of a message was found
+    :rtype: bool
+    """
     buff[0] = buff[1]
     buff[1] = data
     return buff[0] == UBXSYNC1 and buff[1] == UBXSYNC2
 
 
 def input_ubx(raw, data: int) -> int:
-    """input ublox raw message from stream (one byte)"""
+    """
+    Input u-blox raw message from stream (one byte).
+
+    :param raw_t raw: receiver raw data control struct
+    :param int data: stream data (1 byte)
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     if raw.nbyte == 0:
         if sync_ubx(raw.buff, data):
             raw.nbyte = 2
@@ -1162,7 +1541,16 @@ def input_ubx(raw, data: int) -> int:
 
 
 def input_ubxf(raw, fp) -> int:
-    """input ublox raw message from file (fp: rtcm.CFile)"""
+    """
+    Input u-blox raw message from file (fp: rtcm.CFile).
+
+    :param raw_t raw: receiver raw data control struct
+    :param CFile fp: file pointer
+    :return: status (-2: end of file, -1: error message, 0: no message, 1: observation
+        data, 2: ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC
+        parameters)
+    :rtype: int
+    """
     trace(4, "input_ubxf:\n")
     if raw.nbyte == 0:
         i = 0
@@ -1188,7 +1576,7 @@ def input_ubxf(raw, fp) -> int:
     b = fread(fp, raw.len - 6)
     if len(b) < raw.len - 6:
         return -2
-    raw.buff[6:raw.len] = b
+    raw.buff[6 : raw.len] = b
     raw.nbyte = 0
     return decode_ubx(raw)
 
@@ -1219,19 +1607,90 @@ def _atoi(s: str) -> int:
 
 
 def _atof(s: str) -> float:
-    import re  # pylint: disable=import-outside-toplevel
+    import re
+
     m = re.match(r"\s*[+-]?(\d+\.?\d*([eE][+-]?\d+)?|\.\d+([eE][+-]?\d+)?)", s)
     return float(m.group(0)) if m else 0.0
 
 
-_CMD = ["PRT", "USB", "MSG", "NMEA", "RATE", "CFG", "TP", "NAV2", "DAT", "INF",
-        "RST", "RXM", "ANT", "FXN", "SBAS", "LIC", "TM", "TM2", "TMODE", "EKF",
-        "GNSS", "ITFM", "LOGFILTER", "NAV5", "NAVX5", "ODO", "PM2", "PWR", "RINV",
-        "SMGR", "TMODE2", "TMODE3", "TPS", "TXSLOT", "VALDEL", "VALGET", "VALSET"]
-_ID = [0x00, 0x1B, 0x01, 0x17, 0x08, 0x09, 0x07, 0x1A, 0x06, 0x02,
-       0x04, 0x11, 0x13, 0x0E, 0x16, 0x80, 0x10, 0x19, 0x1D, 0x12,
-       0x3E, 0x39, 0x47, 0x24, 0x23, 0x1E, 0x3B, 0x57, 0x34, 0x62,
-       0x36, 0x71, 0x31, 0x53, 0x8c, 0x8b, 0x8a]
+_CMD = [
+    "PRT",
+    "USB",
+    "MSG",
+    "NMEA",
+    "RATE",
+    "CFG",
+    "TP",
+    "NAV2",
+    "DAT",
+    "INF",
+    "RST",
+    "RXM",
+    "ANT",
+    "FXN",
+    "SBAS",
+    "LIC",
+    "TM",
+    "TM2",
+    "TMODE",
+    "EKF",
+    "GNSS",
+    "ITFM",
+    "LOGFILTER",
+    "NAV5",
+    "NAVX5",
+    "ODO",
+    "PM2",
+    "PWR",
+    "RINV",
+    "SMGR",
+    "TMODE2",
+    "TMODE3",
+    "TPS",
+    "TXSLOT",
+    "VALDEL",
+    "VALGET",
+    "VALSET",
+]
+_ID = [
+    0x00,
+    0x1B,
+    0x01,
+    0x17,
+    0x08,
+    0x09,
+    0x07,
+    0x1A,
+    0x06,
+    0x02,
+    0x04,
+    0x11,
+    0x13,
+    0x0E,
+    0x16,
+    0x80,
+    0x10,
+    0x19,
+    0x1D,
+    0x12,
+    0x3E,
+    0x39,
+    0x47,
+    0x24,
+    0x23,
+    0x1E,
+    0x3B,
+    0x57,
+    0x34,
+    0x62,
+    0x36,
+    0x71,
+    0x31,
+    0x53,
+    0x8C,
+    0x8B,
+    0x8A,
+]
 _PRM = [
     [FU1, FU1, FU2, FU4, FU4, FU2, FU2, FU2, FU2],  # PRT
     [FU2, FU2, FU2, FU2, FU2, FU2, FS32, FS32, FS32],  # USB
@@ -1240,8 +1699,32 @@ _PRM = [
     [FU2, FU2, FU2],  # RATE
     [FU4, FU4, FU4, FU1],  # CFG
     [FU4, FU4, FI1, FU1, FU2, FI2, FI2, FI4],  # TP
-    [FU1, FU1, FU2, FU1, FU1, FU1, FU1, FI4, FU1, FU1, FU1, FU1, FU1, FU1, FU2, FU2,
-     FU2, FU2, FU2, FU1, FU1, FU2, FU4, FU4],  # NAV2
+    [
+        FU1,
+        FU1,
+        FU2,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FI4,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU2,
+        FU2,
+        FU2,
+        FU2,
+        FU2,
+        FU1,
+        FU1,
+        FU2,
+        FU4,
+        FU4,
+    ],  # NAV2
     [FR8, FR8, FR4, FR4, FR4, FR4, FR4, FR4, FR4],  # DAT
     [FU1, FU1, FU1, FU1, FU1, FU1, FU1, FU1, FU1, FU1],  # INF
     [FU2, FU1, FU1],  # RST
@@ -1257,10 +1740,59 @@ _PRM = [
     [FU1, FU1, FU1, FU1, FU1, FU1, FU1, FU1, FU4],  # GNSS
     [FU4, FU4],  # ITFM
     [FU1, FU1, FU2, FU2, FU2, FU4],  # LOGFILTER
-    [FU2, FU1, FU1, FI4, FU4, FI1, FU1, FU2, FU2, FU2, FU2, FU1, FU1, FU1, FU1, FU1,
-     FU1, FU2, FU1, FU1, FU1, FU1, FU1, FU1],  # NAV5
-    [FU2, FU2, FU4, FU1, FU1, FU1, FU1, FU1, FU1, FU1, FU1, FU1, FU1, FU2, FU1, FU1,
-     FU1, FU1, FU1, FU1, FU1, FU1, FU1, FU1, FU2],  # NAVX5
+    [
+        FU2,
+        FU1,
+        FU1,
+        FI4,
+        FU4,
+        FI1,
+        FU1,
+        FU2,
+        FU2,
+        FU2,
+        FU2,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU2,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+    ],  # NAV5
+    [
+        FU2,
+        FU2,
+        FU4,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU2,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU1,
+        FU2,
+    ],  # NAVX5
     [FU1, FU1, FU1, FU1, FU1, FU1, FU1, FU1, FU1],  # ODO
     [FU1, FU1, FU1, FU1, FU4, FU4, FU4, FU4, FU2, FU2],  # PM2
     [FU1, FU1, FU1, FU1, FU4],  # PWR
@@ -1323,11 +1855,18 @@ def _put_val(out: bytearray, t: int, s: str):
 
 def gen_ubx(msg: str) -> bytes:
     """
-    generate ublox binary message from message string, e.g.
-    "CFG-MSG 2 21 0 1 0 0 0 0" or "CFG-RATE 1000 1 1".
-    returns the message bytes (b"" on error)
+    Generate a u-blox binary message from a message string.
+
+    :param str msg: message string, such as "CFG-RATE 1000 1 1" or "CFG-MSG 2 21 0 1 0 0
+        0 0"
+    :return: message bytes (b"" on error)
+    :rtype: bytes
     """
-    from pyrtklib.rtklib.rcv._ublox_tables import VCMD, VID, VPRM  # pylint: disable=import-outside-toplevel
+    from pyrtklib.rtklib.rcv._ublox_tables import (
+        VCMD,
+        VID,
+        VPRM,
+    )
 
     trace(4, "gen_ubxf: msg=%s\n" % msg)
     args = [a for a in msg[:1023].split(" ") if a][:32]
@@ -1351,8 +1890,18 @@ def gen_ubx(msg: str) -> bytes:
         _put(out, t, args[j] if j < narg else None)
         j += 1
     if isvalset:
-        _venum = {"FU1": FU1, "FU2": FU2, "FU4": FU4, "FU8": FU8, "FI1": FI1,
-                  "FI2": FI2, "FI4": FI4, "FR4": FR4, "FR8": FR8, "FS32": FS32}
+        _venum = {
+            "FU1": FU1,
+            "FU2": FU2,
+            "FU4": FU4,
+            "FU8": FU8,
+            "FI1": FI1,
+            "FI2": FI2,
+            "FI4": FI4,
+            "FR4": FR4,
+            "FR8": FR8,
+            "FS32": FS32,
+        }
         if not args[j].startswith("CFG-"):
             return b""
         key = args[j][4:]

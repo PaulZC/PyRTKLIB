@@ -14,10 +14,39 @@ import sys
 from pyrtklib.rtklib.rtklib_h import *  # pylint: disable=wildcard-import,unused-wildcard-import
 from pyrtklib.rtklib import rtkcmn
 from pyrtklib.rtklib.rtkcmn import (
-    trace, traceopen, traceclose, tracelevel, timediff, timeadd, time2gpst, gpst2time,
-    gpst2utc, time2str, ecef2pos, ecef2enu, enu2ecef, deg2dms, norm, satsys, satno2id,
-    screent, getbitu, reppath, reppaths, createdir, readpcv, searchpcv, readblq, readerp,
-    getstapos, sortobs, uniqnav, timeget, sat2freq, smoother, f32,
+    trace,
+    traceopen,
+    traceclose,
+    tracelevel,
+    timediff,
+    timeadd,
+    time2gpst,
+    gpst2time,
+    gpst2utc,
+    time2str,
+    ecef2pos,
+    ecef2enu,
+    enu2ecef,
+    deg2dms,
+    norm,
+    satsys,
+    satno2id,
+    screent,
+    getbitu,
+    reppath,
+    reppaths,
+    createdir,
+    readpcv,
+    searchpcv,
+    readblq,
+    readerp,
+    getstapos,
+    sortobs,
+    uniqnav,
+    timeget,
+    sat2freq,
+    smoother,
+    f32,
 )
 from pyrtklib.rtklib.rinex import readrnxt, readrnxc
 from pyrtklib.rtklib.preceph import readsp3, readdcb
@@ -34,10 +63,17 @@ MAXINVALIDTM = 100
 
 
 def SQRT(x):
-    return 0.0 if (x <= 0.0 or x != x) else math.sqrt(x)
+    """
+    Square root that accepts negative values.
+
+    :param float x: input value
+    :return: square root, 0.0 if x is not positive or is NaN
+    :rtype: float
+    """
+    return 0.0 if (x <= 0.0 or math.isnan(x)) else math.sqrt(x)
 
 
-class _State:  # pylint: disable=too-many-instance-attributes
+class _State:
     """module statics of postpos.c"""
 
     def __init__(self):
@@ -74,7 +110,13 @@ S = _State()
 
 
 def checkbrk(msg):
-    """show message and check break"""
+    """
+    Show a message and test for abort.
+
+    :param str msg: message text
+    :return: abort status (1: abort, 0: continue)
+    :rtype: int
+    """
     if not msg:
         return rtkcmn.showmsg("")
     if S.proc_rov and S.proc_base:
@@ -87,6 +129,13 @@ def checkbrk(msg):
 
 
 def opt2sep(opt):
+    """
+    Field separator of the solution options.
+
+    :param solopt_t opt: solution options
+    :return: field separator
+    :rtype: str
+    """
     if not opt.sep:
         return " "
     if opt.sep == "\\t":
@@ -95,10 +144,17 @@ def opt2sep(opt):
 
 
 def _w(fp, s):
-    fp.write(s.encode('latin-1') if 'b' in getattr(fp, 'mode', '') else s)
+    fp.write(s.encode("latin-1") if "b" in getattr(fp, "mode", "") else s)
 
 
 def outrpos(fp, r, opt):
+    """
+    Output reference position.
+
+    :param file fp: file object
+    :param list r: reference position (ECEF) (m)
+    :param solopt_t opt: solution options
+    """
     trace(3, "outrpos :\n")
     sep = opt2sep(opt)
     if opt.posf in (SOLF_LLH, SOLF_ENU):
@@ -106,23 +162,56 @@ def outrpos(fp, r, opt):
         if opt.degf:
             dms1 = deg2dms(pos[0] * R2D, 5)
             dms2 = deg2dms(pos[1] * R2D, 5)
-            _w(fp, "%3.0f%s%02.0f%s%08.5f%s%4.0f%s%02.0f%s%08.5f%s%10.4f" % (
-                dms1[0], sep, dms1[1], sep, dms1[2], sep, dms2[0], sep, dms2[1],
-                sep, dms2[2], sep, pos[2]))
+            _w(
+                fp,
+                "%3.0f%s%02.0f%s%08.5f%s%4.0f%s%02.0f%s%08.5f%s%10.4f"
+                % (
+                    dms1[0],
+                    sep,
+                    dms1[1],
+                    sep,
+                    dms1[2],
+                    sep,
+                    dms2[0],
+                    sep,
+                    dms2[1],
+                    sep,
+                    dms2[2],
+                    sep,
+                    pos[2],
+                ),
+            )
         else:
-            _w(fp, "%13.9f%s%14.9f%s%10.4f" % (pos[0] * R2D, sep, pos[1] * R2D, sep, pos[2]))
+            _w(
+                fp,
+                "%13.9f%s%14.9f%s%10.4f"
+                % (pos[0] * R2D, sep, pos[1] * R2D, sep, pos[2]),
+            )
     elif opt.posf == SOLF_XYZ:
         _w(fp, "%14.4f%s%14.4f%s%14.4f" % (r[0], sep, r[1], sep, r[2]))
 
 
 def outheader(fp, file, n, popt, sopt):
+    """
+    Output header.
+
+    :param file fp: file object
+    :param list file: input file paths
+    :param int n: number of items
+    :param prcopt_t popt: processing options
+    :param solopt_t sopt: solution options
+    """
     s1 = ["GPST", "UTC", "JST"]
     trace(3, "outheader: n=%d\n" % n)
     if sopt.posf in (SOLF_NMEA, SOLF_STAT):
         return
     if sopt.outhead:
         if not sopt.prog:
-            _w(fp, "%s program   : RTKLIB ver.%s %s\n" % (COMMENTH, VER_RTKLIB, PATCH_LEVEL))
+            _w(
+                fp,
+                "%s program   : RTKLIB ver.%s %s\n"
+                % (COMMENTH, VER_RTKLIB, PATCH_LEVEL),
+            )
         else:
             _w(fp, "%s program   : %s\n" % (COMMENTH, sopt.prog))
         for i in range(n):
@@ -150,8 +239,16 @@ def outheader(fp, file, n, popt, sopt):
             te = timeadd(te, 9 * 3600.0)
         s2 = time2str(ts, 1)
         s3 = time2str(te, 1)
-        _w(fp, "%s obs start : %s %s (week%04d %8.1fs)\n" % (COMMENTH, s2, s1[sopt.times], w1, t1))
-        _w(fp, "%s obs end   : %s %s (week%04d %8.1fs)\n" % (COMMENTH, s3, s1[sopt.times], w2, t2))
+        _w(
+            fp,
+            "%s obs start : %s %s (week%04d %8.1fs)\n"
+            % (COMMENTH, s2, s1[sopt.times], w1, t1),
+        )
+        _w(
+            fp,
+            "%s obs end   : %s %s (week%04d %8.1fs)\n"
+            % (COMMENTH, s3, s1[sopt.times], w2, t2),
+        )
     if sopt.outopt:
         outprcopt(fp, popt)
     if PMODE_DGPS <= popt.mode <= PMODE_FIXED and popt.mode != PMODE_MOVEB:
@@ -164,7 +261,15 @@ def outheader(fp, file, n, popt, sopt):
 
 
 def nextobsf(obs, i, rcv):
-    """returns (n, i)"""
+    """
+    Search the next observation epoch forward.
+
+    :param obs_t obs: observation data
+    :param int i: index
+    :param int rcv: receiver number (1: rover, 2: base)
+    :return: (number of observations, index of the epoch)
+    :rtype: tuple
+    """
     data = obs.data
     while i < obs.n:
         if data[i].rcv == rcv:
@@ -181,7 +286,15 @@ def nextobsf(obs, i, rcv):
 
 
 def nextobsb(obs, i, rcv):
-    """returns (n, i)"""
+    """
+    Search the next observation epoch backward.
+
+    :param obs_t obs: observation data
+    :param int i: index
+    :param int rcv: receiver number (1: rover, 2: base)
+    :return: (number of observations, index of the epoch)
+    :rtype: tuple
+    """
     data = obs.data
     while i >= 0:
         if data[i].rcv == rcv:
@@ -198,15 +311,23 @@ def nextobsb(obs, i, rcv):
 
 
 def update_rtcm_ssr(time):
-    """update rtcm ssr correction from the rtcm file up to time"""
-    from pyrtklib.rtklib.rtcm import input_rtcm3f, CFile  # pylint: disable=import-outside-toplevel
+    """
+    Update the SSR corrections from the RTCM file up to a time.
+
+    :param gtime_t time: time
+    """
+    from pyrtklib.rtklib.rtcm import (
+        input_rtcm3f,
+        CFile,
+    )
+
     _, path = reppath(S.rtcm_file, time, "", "")
     if path != S.rtcm_path:
         S.rtcm_path = path
         if S.fp_rtcm:
             S.fp_rtcm.close()
         try:
-            S.fp_rtcm = CFile(open(path, 'rb'))  # pylint: disable=consider-using-with
+            S.fp_rtcm = CFile(open(path, "rb"))  # pylint: disable=consider-using-with
         except OSError:
             S.fp_rtcm = None
         if S.fp_rtcm:
@@ -215,20 +336,36 @@ def update_rtcm_ssr(time):
             trace(2, "rtcm file open: %s\n" % path)
     if not S.fp_rtcm:
         return
-    while timediff(S.rtcm.time, time) < 1E-3:
+    while timediff(S.rtcm.time, time) < 1e-3:
         if input_rtcm3f(S.rtcm, S.fp_rtcm) < -1:
             break
         for i in range(MAXSAT):
             ssr = S.rtcm.ssr[i]
-            if not ssr.update or ssr.iod[0] != ssr.iod[1] or timediff(time, ssr.t0[0]) < -1E-3:
+            if (
+                not ssr.update
+                or ssr.iod[0] != ssr.iod[1]
+                or timediff(time, ssr.t0[0]) < -1e-3
+            ):
                 continue
-            S.navs.ssr[i] = ssr.copy() if hasattr(ssr, 'copy') else ssr
+            S.navs.ssr[i] = ssr.copy() if hasattr(ssr, "copy") else ssr
             ssr.update = 0
 
 
 def inputobs(obs, solq, popt):
-    """input obs data, navigation messages and sbas correction; returns n"""
-    trace(3, "\ninfunc  : dir=%d iobsu=%d iobsr=%d isbs=%d\n" % (S.reverse, S.iobsu, S.iobsr, S.isbs))
+    """
+    Input the next epoch of observation data, navigation messages and SBAS corrections.
+
+    :param list obs: observations of the epoch, output
+    :param int solq: solution quality of the previous epoch
+    :param prcopt_t popt: processing options
+    :return: number of observations (-1: end of data)
+    :rtype: int
+    """
+    trace(
+        3,
+        "\ninfunc  : dir=%d iobsu=%d iobsr=%d isbs=%d\n"
+        % (S.reverse, S.iobsu, S.iobsr, S.isbs),
+    )
     obss = S.obss
     data = obss.data
     if 0 <= S.iobsu < obss.n:
@@ -331,6 +468,13 @@ def inputobs(obs, solq, popt):
 
 
 def outinvalidtm(fptm, opt, tm):
+    """
+    Output to file message of invalid time mark.
+
+    :param file fptm: time mark output file object (None: none)
+    :param solopt_t opt: solution options
+    :param gtime_t tm: time mark
+    """
     time = tm
     timeu = 0 if opt.timeu < 0 else (20 if opt.timeu > 20 else opt.timeu)
     if opt.times >= TIMES_UTC:
@@ -350,6 +494,15 @@ def outinvalidtm(fptm, opt, tm):
 
 
 def fillsoltm(solold, solnew, tm):
+    """
+    Interpolate the solution at a time mark.
+
+    :param sol_t solold: solution before the time mark
+    :param sol_t solnew: solution after the time mark
+    :param gtime_t tm: time mark
+    :return: solution at the time mark
+    :rtype: sol_t
+    """
     sol = solold.copy()
     if solold.stat == 0 or solnew.stat == 0:
         sol.stat = 0
@@ -361,11 +514,21 @@ def fillsoltm(solold, solnew, tm):
     t2 = solnew.time
     sol.time = tm
     for i in range(6):
-        sol.rr[i] = solold.rr[i] + timediff(tm, t1) / timediff(t2, t1) * (solnew.rr[i] - solold.rr[i])
+        dt = timediff(tm, t1)
+        dr = solnew.rr[i] - solold.rr[i]
+        # pylint: disable-next=arguments-out-of-order
+        sol.rr[i] = solold.rr[i] + dt / timediff(t2, t1) * dr
     return sol
 
 
 def corr_phase_bias_ssr(obs, n, nav):
+    """
+    Carrier-phase bias correction by SSR.
+
+    :param list obs: observation data records
+    :param int n: number of items
+    :param nav_t nav: navigation data
+    """
     for i in range(n):
         for j in range(NFREQ):
             if obs[i].L[j] == 0.0:
@@ -381,22 +544,40 @@ _PRI_PROC = [6, 1, 2, 3, 4, 5, 1, 6]
 
 
 def procpos(fp, fptm, popt, sopt, rtk, mode):
-    """process positioning"""
+    """
+    Process positioning.
+
+    :param fp: file object
+    :type fp: file or None
+    :param fptm: time mark output file object (None: none)
+    :type fptm: file or None
+    :param prcopt_t popt: processing options
+    :param solopt_t sopt: solution options
+    :param rtk_t rtk: RTK control struct
+    :param int mode: solution mode (0: forward or backward, 1: combined)
+    """
     time = gtime_t()
     sol = sol_t()
     oldsol = sol_t()
     rb = [0.0] * 3
     pri = _PRI_PROC
     trace(3, "procpos : mode=%d\n" % mode)
-    solstatic = sopt.solstatic and popt.mode in (PMODE_STATIC, PMODE_STATIC_START, PMODE_PPP_STATIC)
+    solstatic = sopt.solstatic and popt.mode in (
+        PMODE_STATIC,
+        PMODE_STATIC_START,
+        PMODE_PPP_STATIC,
+    )
     S.rtcm_path = ""
     obs_buf = []
     while True:
         nobs = inputobs(obs_buf, rtk.sol.stat, popt)
         if nobs < 0:
             break
-        obs = [o for o in obs_buf[:nobs]
-               if (satsys(o.sat)[0] & popt.navsys) and popt.exsats[o.sat - 1] != 1]
+        obs = [
+            o
+            for o in obs_buf[:nobs]
+            if (satsys(o.sat)[0] & popt.navsys) and popt.exsats[o.sat - 1] != 1
+        ]
         n = len(obs)
         if n <= 0:
             continue
@@ -443,20 +624,42 @@ def procpos(fp, fptm, popt, sopt, rtk, mode):
 
 
 def valcomb(solf, solb, rbf, rbb, popt):
+    """
+    Validation of combined solutions.
+
+    :param sol_t solf: forward solution
+    :param sol_t solb: backward solution
+    :param list rbf: base position of the forward solution (ECEF) (m)
+    :param list rbb: base position of the backward solution (ECEF) (m)
+    :param prcopt_t popt: processing options
+    :return: 1 if the solutions agree, otherwise 0
+    :rtype: int
+    """
     trace(4, "valcomb :\n")
     dr = [0.0] * 3
     var = [0.0] * 3
     for i in range(3):
         dr[i] = solf.rr[i] - solb.rr[i]
         if popt.mode == PMODE_MOVEB:
-            dr[i] -= (rbf[i] - rbb[i])
+            dr[i] -= rbf[i] - rbb[i]
         var[i] = float(solf.qr[i]) + float(solb.qr[i])
     for i in range(3):
         if dr[i] * dr[i] <= 16.0 * var[i]:
             continue
         tstr = time2str(solf.time, 2)
-        trace(2, "degrade fix to float: %s dr=%.3f %.3f %.3f std=%.3f %.3f %.3f\n" % (
-            tstr[11:], dr[0], dr[1], dr[2], SQRT(var[0]), SQRT(var[1]), SQRT(var[2])))
+        trace(
+            2,
+            "degrade fix to float: %s dr=%.3f %.3f %.3f std=%.3f %.3f %.3f\n"
+            % (
+                tstr[11:],
+                dr[0],
+                dr[1],
+                dr[2],
+                SQRT(var[0]),
+                SQRT(var[1]),
+                SQRT(var[2]),
+            ),
+        )
         return 0
     return 1
 
@@ -472,7 +675,14 @@ def _qmat(q):
 
 
 def combres(fp, fptm, popt, sopt):
-    """combine forward/backward solutions and save results"""
+    """
+    Combine forward/backward solutions and save results.
+
+    :param file fp: file object
+    :param file fptm: time mark output file object (None: none)
+    :param prcopt_t popt: processing options
+    :param solopt_t sopt: solution options
+    """
     time = gtime_t()
     sol = sol_t()
     oldsol = sol_t()
@@ -480,7 +690,11 @@ def combres(fp, fptm, popt, sopt):
     rb = [0.0] * 3
     pri = [7, 1, 2, 3, 4, 5, 1, 6]
     trace(3, "combres : isolf=%d isolb=%d\n" % (S.isolf, S.isolb))
-    solstatic = sopt.solstatic and popt.mode in (PMODE_STATIC, PMODE_STATIC_START, PMODE_PPP_STATIC)
+    solstatic = sopt.solstatic and popt.mode in (
+        PMODE_STATIC,
+        PMODE_STATIC_START,
+        PMODE_PPP_STATIC,
+    )
     solf, solb, rbf, rbb = S.solf, S.solb, S.rbf, S.rbb
     sols = sol_t()
     i = 0
@@ -575,7 +789,20 @@ def _excluded(f):
 
 
 def readpreceph(infile, n, prcopt, nav, sbs):
-    from pyrtklib.rtklib.rtcm import init_rtcm, rtcm_t  # pylint: disable=import-outside-toplevel
+    """
+    Read precise ephemeris, SBAS data and TEC grids, and open the RTCM file.
+
+    :param list infile: input file path
+    :param int n: number of items
+    :param prcopt_t prcopt: processing options
+    :param nav_t nav: navigation data
+    :param sbs_t sbs: SBAS messages
+    """
+    from pyrtklib.rtklib.rtcm import (
+        init_rtcm,
+        rtcm_t,
+    )
+
     trace(2, "readpreceph: n=%d\n" % n)
     nav.peph = []
     nav.ne = nav.nemax = 0
@@ -598,7 +825,7 @@ def readpreceph(infile, n, prcopt, nav, sbs):
     S.rtcm_file = S.rtcm_path = ""
     S.fp_rtcm = None
     for i in range(n):
-        k = infile[i].rfind('.')
+        k = infile[i].rfind(".")
         if k >= 0 and infile[i][k:] in (".rtcm3", ".RTCM3"):
             S.rtcm_file = infile[i]
             S.rtcm = rtcm_t()
@@ -607,6 +834,12 @@ def readpreceph(infile, n, prcopt, nav, sbs):
 
 
 def freepreceph(nav, sbs):
+    """
+    Free prec ephemeris and SBAS data.
+
+    :param nav_t nav: navigation data
+    :param sbs_t sbs: SBAS messages
+    """
     trace(3, "freepreceph:\n")
     nav.peph = []
     nav.ne = nav.nemax = 0
@@ -622,6 +855,22 @@ def freepreceph(nav, sbs):
 
 
 def readobsnav(ts, te, ti, infile, index, n, prcopt, obs, nav, sta):
+    """
+    Read observation and navigation data.
+
+    :param gtime_t ts: start time (time.time == 0: no limit)
+    :param gtime_t te: end time (time.time == 0: no limit)
+    :param float ti: time interval (s)
+    :param list infile: input file path
+    :param list index: input file indices
+    :param int n: number of items
+    :param prcopt_t prcopt: processing options
+    :param obs_t obs: observation data
+    :param nav_t nav: navigation data
+    :param list sta: station parameters (0: rover, 1: base)
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(3, "readobsnav: ts=%s n=%d\n" % (time2str(ts, 0), n))
     obs.data = []
     obs.n = obs.nmax = 0
@@ -649,8 +898,20 @@ def readobsnav(ts, te, ti, infile, index, n, prcopt, obs, nav, sta):
                 tsw = timeadd(tsw, -60)
             if tew.time > 0:
                 tew = timeadd(tew, 60)
-        if readrnxt(infile[i], rcv, tsw, tew, ti, prcopt.rnxopt[0 if rcv <= 1 else 1], obs, nav,
-                    sta[rcv - 1] if rcv <= 2 else None) < 0:
+        if (
+            readrnxt(
+                infile[i],
+                rcv,
+                tsw,
+                tew,
+                ti,
+                prcopt.rnxopt[0 if rcv <= 1 else 1],
+                obs,
+                nav,
+                sta[rcv - 1] if rcv <= 2 else None,
+            )
+            < 0
+        ):
             checkbrk("error : insufficient memory")
             trace(1, "insufficient memory\n")
             return 0
@@ -681,6 +942,12 @@ def readobsnav(ts, te, ti, infile, index, n, prcopt, obs, nav, sta):
 
 
 def freeobsnav(obs, nav):
+    """
+    Free obs and nav data.
+
+    :param obs_t obs: observation data
+    :param nav_t nav: navigation data
+    """
     trace(3, "freeobsnav:\n")
     obs.data = []
     obs.n = obs.nmax = 0
@@ -693,6 +960,17 @@ def freeobsnav(obs, nav):
 
 
 def avepos(ra, rcv, obs, nav, opt):
+    """
+    Average of single position.
+
+    :param list ra: average position (ECEF) (m), output
+    :param int rcv: receiver number (1: rover, 2: base)
+    :param obs_t obs: observation data
+    :param nav_t nav: navigation data
+    :param prcopt_t opt: processing options
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     ts = gtime_t()
     sol = sol_t()  # C reuses one sol: pntpos starts from the previous fix
     n = 0
@@ -727,6 +1005,18 @@ def avepos(ra, rcv, obs, nav, opt):
 
 
 def antpos(opt, rcvno, obs, nav, stas, posfile):
+    """
+    Antenna phase center position.
+
+    :param prcopt_t opt: processing options
+    :param int rcvno: receiver number (1: rover, 2: base)
+    :param obs_t obs: observation data
+    :param nav_t nav: navigation data
+    :param list stas: stations
+    :param str posfile: station position file path
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     rr = opt.ru if rcvno == 1 else opt.rb
     postype = opt.rovpos if rcvno == 1 else opt.refpos
     st = stas[0 if rcvno == 1 else 1]
@@ -761,6 +1051,18 @@ def antpos(opt, rcvno, obs, nav, stas, posfile):
 
 
 def openses(popt, sopt, fopt, nav, pcvs, pcvr):  # pylint: disable=unused-argument
+    """
+    Open processing session.
+
+    :param prcopt_t popt: processing options
+    :param solopt_t sopt: solution options
+    :param filopt_t fopt: file options
+    :param nav_t nav: navigation data
+    :param pcvs_t pcvs: antenna parameters
+    :param pcvs_t pcvr: receiver antenna parameters
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(3, "openses :\n")
     if fopt.satantp and not readpcv(fopt.satantp, pcvs):
         rtkcmn.showmsg("error : no sat ant pcv in %s" % fopt.satantp)
@@ -778,6 +1080,13 @@ def openses(popt, sopt, fopt, nav, pcvs, pcvr):  # pylint: disable=unused-argume
 
 
 def closeses(nav, pcvs, pcvr):
+    """
+    Close processing session.
+
+    :param nav_t nav: navigation data
+    :param pcvs_t pcvs: antenna parameters
+    :param pcvs_t pcvr: receiver antenna parameters
+    """
     trace(3, "closeses:\n")
     pcvs.pcv = []
     pcvs.n = pcvs.nmax = 0
@@ -790,10 +1099,20 @@ def closeses(nav, pcvs, pcvr):
 
 
 def setpcv(time, popt, nav, pcvs, pcvr, sta):
+    """
+    Set antenna parameters.
+
+    :param gtime_t time: time
+    :param prcopt_t popt: processing options
+    :param nav_t nav: navigation data
+    :param pcvs_t pcvs: antenna parameters
+    :param pcvs_t pcvr: receiver antenna parameters
+    :param list sta: station parameters (0: rover, 1: base)
+    """
     mode = PMODE_DGPS <= popt.mode <= PMODE_FIXED
     for i in range(MAXSAT):
         nav.pcvs[i] = pcv_t()
-        if not (satsys(i + 1)[0] & popt.navsys):
+        if not satsys(i + 1)[0] & popt.navsys:
             continue
         pcv = searchpcv(i + 1, "", time, pcvs)
         if not pcv:
@@ -825,17 +1144,35 @@ def setpcv(time, popt, nav, pcvs, pcvr, sta):
 
 
 def readotl(popt, file, sta):
+    """
+    Read ocean tide loading parameters.
+
+    :param prcopt_t popt: processing options
+    :param str file: file path
+    :param sta_t sta: station parameters
+    """
     mode = PMODE_DGPS <= popt.mode <= PMODE_FIXED
     for i in range(2 if mode else 1):
         readblq(file, sta[i].name, popt.odisp[i])
 
 
 def outhead(outfile, infile, n, popt, sopt):
+    """
+    Write the header to the output file.
+
+    :param str outfile: output file path
+    :param list infile: input file path
+    :param int n: number of items
+    :param prcopt_t popt: processing options
+    :param solopt_t sopt: solution options
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(3, "outhead: outfile=%s n=%d\n" % (outfile, n))
     if outfile:
         createdir(outfile)
         try:
-            fp = open(outfile, 'wb')  # pylint: disable=consider-using-with
+            fp = open(outfile, "wb")  # pylint: disable=consider-using-with
         except OSError:
             rtkcmn.showmsg("error : open output file %s" % outfile)
             return 0
@@ -848,19 +1185,33 @@ def outhead(outfile, infile, n, popt, sopt):
 
 
 def openfile(outfile):
+    """
+    Open the output file to append.
+
+    :param str outfile: output file path
+    :return: output file object, or None on error
+    :rtype: file or None
+    """
     trace(3, "openfile: outfile=%s\n" % outfile)
     if not outfile:
         return sys.stdout
     try:
-        return open(outfile, 'ab')  # pylint: disable=consider-using-with
+        return open(outfile, "ab")
     except OSError:
         return None
 
 
 def namefiletm(outfile):
+    """
+    Name of the time mark output file.
+
+    :param str outfile: output file path
+    :return: file path
+    :rtype: str
+    """
     i = len(outfile)
     while i > 0:
-        if i < len(outfile) and outfile[i] == '.':
+        if i < len(outfile) and outfile[i] == ".":
             break
         i -= 1
     if i == 0:
@@ -874,8 +1225,23 @@ def _close(fp):
 
 
 def execses(ts, te, ti, popt, sopt, fopt, flag, infile, index, n, outfile):
-    """execute processing session"""
-    from pyrtklib.rtklib import options  # pylint: disable=import-outside-toplevel,unused-import
+    """
+    Execute processing session.
+
+    :param gtime_t ts: start time (time.time == 0: no limit)
+    :param gtime_t te: end time (time.time == 0: no limit)
+    :param float ti: time interval (s)
+    :param prcopt_t popt: processing options
+    :param solopt_t sopt: solution options
+    :param filopt_t fopt: file options
+    :param int flag: write the trace and header (0: no, 1: yes)
+    :param list infile: input file path
+    :param list index: input file indices
+    :param int n: number of items
+    :param str outfile: output file path
+    :return: 0: ok, 1: aborted
+    :rtype: int
+    """
     popt_ = popt.copy()
     navs = S.navs
     trace(3, "execses : n=%d outfile=%s\n" % (n, outfile))
@@ -885,10 +1251,10 @@ def execses(ts, te, ti, popt, sopt, fopt, flag, infile, index, n, outfile):
         traceopen(tracefile)
         tracelevel(sopt.trace)
     if fopt.iono:
-        k = fopt.iono.rfind('.')
+        k = fopt.iono.rfind(".")
         if k >= 0:
             ext = fopt.iono[k:]
-            if len(ext) == 4 and (ext[3] in 'iI' or ext in (".INX", ".inx")):
+            if len(ext) == 4 and (ext[3] in "iI" or ext in (".INX", ".inx")):
                 _, path = reppath(fopt.iono, ts, "", "")
                 readtec(path, navs, 1)
     if fopt.eop:
@@ -910,12 +1276,20 @@ def execses(ts, te, ti, popt, sopt, fopt, flag, infile, index, n, outfile):
         _, path = reppath(fopt.dcb, ts, "", "")
         dcb_ok = readdcb(path, navs, S.stas)
     if popt_.mode != PMODE_SINGLE:
-        setpcv(S.obss.data[0].time if S.obss.n > 0 else timeget(), popt_, navs, S.pcvss, S.pcvsr, S.stas)
+        setpcv(
+            S.obss.data[0].time if S.obss.n > 0 else timeget(),
+            popt_,
+            navs,
+            S.pcvss,
+            S.pcvsr,
+            S.stas,
+        )
     if popt_.mode > PMODE_SINGLE and fopt.blq:
         readotl(popt_, fopt.blq, S.stas)
     if popt_.mode == PMODE_FIXED:
-        if not antpos(popt_, 1, S.obss, navs, S.stas, fopt.stapos) or \
-                not antpos(popt_, 2, S.obss, navs, S.stas, fopt.stapos):
+        if not antpos(popt_, 1, S.obss, navs, S.stas, fopt.stapos) or not antpos(
+            popt_, 2, S.obss, navs, S.stas, fopt.stapos
+        ):
             freeobsnav(S.obss, navs)
             return 0
     elif PMODE_DGPS <= popt_.mode <= PMODE_STATIC_START:
@@ -983,11 +1357,29 @@ def execses(ts, te, ti, popt, sopt, fopt, flag, infile, index, n, outfile):
 
 
 def execses_r(ts, te, ti, popt, sopt, fopt, flag, infile, index, n, outfile, rov):
+    """
+    Execute processing session for each rover.
+
+    :param gtime_t ts: start time (time.time == 0: no limit)
+    :param gtime_t te: end time (time.time == 0: no limit)
+    :param float ti: time interval (s)
+    :param prcopt_t popt: processing options
+    :param solopt_t sopt: solution options
+    :param filopt_t fopt: file options
+    :param int flag: write the trace and header (0: no, 1: yes)
+    :param list infile: input file path
+    :param list index: input file indices
+    :param int n: number of items
+    :param str outfile: output file path
+    :param str rov: rover IDs (separated by spaces)
+    :return: 0: ok, 1: aborted
+    :rtype: int
+    """
     t0 = gtime_t()
     stat = 0
     trace(3, "execses_r: n=%d outfile=%s\n" % (n, outfile))
     if any("%r" in infile[i] for i in range(n)):
-        for p in rov.split(' '):
+        for p in rov.split(" "):
             if p:
                 S.proc_rov = p
                 s = time2str(ts, 0) if ts.time else ""
@@ -996,7 +1388,9 @@ def execses_r(ts, te, ti, popt, sopt, fopt, flag, infile, index, n, outfile, rov
                     break
                 ifile = [reppath(infile[i], t0, p, "")[1] for i in range(n)]
                 ofile = reppath(outfile, t0, p, "")[1]
-                stat = execses(ts, te, ti, popt, sopt, fopt, flag, ifile, index, n, ofile)
+                stat = execses(
+                    ts, te, ti, popt, sopt, fopt, flag, ifile, index, n, ofile
+                )
             if stat == 1:
                 break
     else:
@@ -1005,12 +1399,31 @@ def execses_r(ts, te, ti, popt, sopt, fopt, flag, infile, index, n, outfile, rov
 
 
 def execses_b(ts, te, ti, popt, sopt, fopt, flag, infile, index, n, outfile, rov, base):
+    """
+    Execute processing session for each base station.
+
+    :param gtime_t ts: start time (time.time == 0: no limit)
+    :param gtime_t te: end time (time.time == 0: no limit)
+    :param float ti: time interval (s)
+    :param prcopt_t popt: processing options
+    :param solopt_t sopt: solution options
+    :param filopt_t fopt: file options
+    :param int flag: write the trace and header (0: no, 1: yes)
+    :param list infile: input file path
+    :param list index: input file indices
+    :param int n: number of items
+    :param str outfile: output file path
+    :param str rov: rover IDs (separated by spaces)
+    :param str base: base station
+    :return: 0: ok, 1: aborted
+    :rtype: int
+    """
     t0 = gtime_t()
     stat = 0
     trace(3, "execses_b: n=%d outfile=%s\n" % (n, outfile))
     readpreceph(infile, n, popt, S.navs, S.sbss)
     if any("%b" in infile[i] for i in range(n)):
-        for p in base.split(' '):
+        for p in base.split(" "):
             if p:
                 S.proc_base = p
                 s = time2str(ts, 0) if ts.time else ""
@@ -1019,17 +1432,38 @@ def execses_b(ts, te, ti, popt, sopt, fopt, flag, infile, index, n, outfile, rov
                     break
                 ifile = [reppath(infile[i], t0, "", p)[1] for i in range(n)]
                 ofile = reppath(outfile, t0, "", p)[1]
-                stat = execses_r(ts, te, ti, popt, sopt, fopt, flag, ifile, index, n, ofile, rov)
+                stat = execses_r(
+                    ts, te, ti, popt, sopt, fopt, flag, ifile, index, n, ofile, rov
+                )
             if stat == 1:
                 break
     else:
-        stat = execses_r(ts, te, ti, popt, sopt, fopt, flag, infile, index, n, outfile, rov)
+        stat = execses_r(
+            ts, te, ti, popt, sopt, fopt, flag, infile, index, n, outfile, rov
+        )
     freepreceph(S.navs, S.sbss)
     return stat
 
 
 def postpos(ts, te, ti, tu, popt, sopt, fopt, infile, n, outfile, rov="", base=""):
-    """post-processing positioning (0:ok, <0:error, 1:aborted)"""
+    """
+    Post-processing positioning.
+
+    :param gtime_t ts: processing start time (ts.time==0: no limit) :
+    :param gtime_t te: end time (time.time == 0: no limit)
+    :param float ti: processing interval (s) (0: all)
+    :param float tu: processing unit time (s) (0: all)
+    :param prcopt_t popt: processing options
+    :param solopt_t sopt: solution options
+    :param filopt_t fopt: file options
+    :param list infile: input files (see below)
+    :param int n: number of input files
+    :param str outfile: output file ("":stdout, see below)
+    :param str rov: rover ID list (separated by " ")
+    :param str base: base station ID list (separated by " ")
+    :return: status (0: ok,0>:error, 1: aborted)
+    :rtype: int
+    """
     stat = 0
     flag = 1
     trace(3, "postpos : ti=%.0f tu=%.0f n=%d outfile=%s\n" % (ti, tu, n, outfile))
@@ -1065,7 +1499,7 @@ def postpos(ts, te, ti, tu, popt, sopt, fopt, infile, n, outfile, rov="", base="
             ifile = []
             index = []
             for j in range(n):
-                k = infile[j].rfind('.')
+                k = infile[j].rfind(".")
                 ext = infile[j][k:] if k >= 0 else None
                 if ext in (".rtcm3", ".RTCM3"):
                     ifile.append(infile[j])
@@ -1075,7 +1509,9 @@ def postpos(ts, te, ti, tu, popt, sopt, fopt, infile, n, outfile, rov="", base="
                         ttte = timeadd(ttte, 3600.0)
                     elif "brdc" in infile[j]:
                         ttte = timeadd(ttte, 7200.0)
-                    ifile += reppaths(infile[j], MAXINFILE - len(ifile), tts, ttte, "", "")
+                    ifile += reppaths(
+                        infile[j], MAXINFILE - len(ifile), tts, ttte, "", ""
+                    )
                 while len(index) < len(ifile):
                     index.append(j)
                 if len(ifile) >= MAXINFILE:
@@ -1084,8 +1520,21 @@ def postpos(ts, te, ti, tu, popt, sopt, fopt, infile, n, outfile, rov="", base="
             st, ofile = reppath(outfile, tts, "", "")
             if not st and i > 0:
                 flag = 0
-            stat = execses_b(tts, tte, ti, popt, sopt, fopt, flag, ifile, index, len(ifile), ofile,
-                             rov, base)
+            stat = execses_b(
+                tts,
+                tte,
+                ti,
+                popt,
+                sopt,
+                fopt,
+                flag,
+                ifile,
+                index,
+                len(ifile),
+                ofile,
+                rov,
+                base,
+            )
             if stat == 1:
                 break
             i += 1
@@ -1093,9 +1542,13 @@ def postpos(ts, te, ti, tu, popt, sopt, fopt, infile, n, outfile, rov="", base="
         ifile = [reppath(infile[i], ts, "", "")[1] for i in range(min(n, MAXINFILE))]
         index = list(range(len(ifile)))
         ofile = reppath(outfile, ts, "", "")[1]
-        stat = execses_b(ts, te, ti, popt, sopt, fopt, 1, ifile, index, n, ofile, rov, base)
+        stat = execses_b(
+            ts, te, ti, popt, sopt, fopt, 1, ifile, index, n, ofile, rov, base
+        )
     else:
         index = list(range(n))
-        stat = execses_b(ts, te, ti, popt, sopt, fopt, 1, list(infile), index, n, outfile, rov, base)
+        stat = execses_b(
+            ts, te, ti, popt, sopt, fopt, 1, list(infile), index, n, outfile, rov, base
+        )
     closeses(S.navs, S.pcvss, S.pcvsr)
     return stat

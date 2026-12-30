@@ -12,18 +12,33 @@ Copyright (C) 2009-2020 T.Takasu, rtklibexplorer contributors (BSD-2-Clause).
 Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-arguments,too-many-locals,too-many-branches
-# pylint: disable=too-many-statements,too-many-return-statements
-
 import copy
 import math
 import os
 
 from pyrtklib.rtklib.rtklib_h import *  # pylint: disable=wildcard-import,unused-wildcard-import
 from pyrtklib.rtklib.rtkcmn import (
-    code2idx, code2obs, createdir, ecef2enu, ecef2pos, expath, formatstrs,
-    getcodepri, gpst2time, norm, obs2code, reppath, satsys, satsys_, screent,
-    showmsg, time2gpst, time2str, timeadd, timediff, trace,
+    code2idx,
+    code2obs,
+    createdir,
+    ecef2enu,
+    ecef2pos,
+    expath,
+    formatstrs,
+    getcodepri,
+    gpst2time,
+    norm,
+    obs2code,
+    reppath,
+    satsys,
+    satsys_,
+    screent,
+    showmsg,
+    time2gpst,
+    time2str,
+    timeadd,
+    timediff,
+    trace,
 )
 from pyrtklib.rtklib.rtcm import CFile, free_rtcm, init_rtcm, input_rtcm3f, rtcm_t
 from pyrtklib.rtklib.pntpos import pntpos
@@ -60,7 +75,7 @@ ver4code = [
 
 
 class stas_t:
-    """station list entry"""
+    """Station list entry."""
 
     def __init__(self):
         self.staid = 0
@@ -71,7 +86,7 @@ class stas_t:
 
 
 class halfc_t:
-    """half-cycle ambiguity list entry"""
+    """Half-cycle ambiguity list entry."""
 
     def __init__(self):
         self.ts = gtime_t()
@@ -81,7 +96,7 @@ class halfc_t:
 
 
 class strfile_t:
-    """stream file type"""
+    """Stream file type."""
 
     def __init__(self):
         self.format = 0
@@ -108,19 +123,45 @@ class strfile_t:
 
     @property
     def obs(self):
+        """
+        Observation data of the decoder in use.
+
+        :return: observation data
+        :rtype: obs_t
+        """
         return self._dec().obs
 
     @property
     def nav(self):
+        """
+        Navigation data of the decoder in use.
+
+        :return: navigation data
+        :rtype: nav_t
+        """
         return self._dec().nav
 
     @property
     def sta(self):
+        """
+        Station parameters of the decoder in use.
+
+        :return: station parameters
+        :rtype: sta_t
+        """
         return self._dec().sta
 
 
 def convcode(rnxver: int, sys: int, type_: str) -> str:
-    """convert RINEX obs-type ver.3 -> ver.2"""
+    """
+    Convert RINEX obs-type ver.3.
+
+    :param int rnxver: RINEX version (x100)
+    :param int sys: satellite system (``SYS_???``)
+    :param str type_: type
+    :return: RINEX 2 observation type
+    :rtype: str
+    """
     t = type_[1:]
     if rnxver >= 212 and sys in (SYS_GPS, SYS_QZS, SYS_SBS) and t == "1C":
         return type_[0] + "A"
@@ -144,7 +185,7 @@ def convcode(rnxver: int, sys: int, type_: str) -> str:
 def _rcvraw():
     """receiver raw decoders (rcvraw.py) if available, else None"""
     try:
-        from pyrtklib.rtklib import rcvraw  # pylint: disable=import-outside-toplevel
+        from pyrtklib.rtklib import rcvraw
     except ImportError:
         return None
     return rcvraw
@@ -152,7 +193,9 @@ def _rcvraw():
 
 def _rtcm2():
     try:
-        from pyrtklib.rtklib import rtcm2  # pylint: disable=import-outside-toplevel,no-name-in-module
+        from pyrtklib.rtklib import (
+            rtcm2,
+        )
     except ImportError:
         return None
     return rtcm2
@@ -197,7 +240,14 @@ def _init_dec(s, opt: str) -> int:
 
 
 def gen_strfile(format_: int, opt: str):
-    """generate stream file"""
+    """
+    Generate stream file.
+
+    :param int format_: format (``STRFMT_???``)
+    :param str opt: receiver or file dependent options
+    :return: stream file
+    :rtype: strfile_t
+    """
     trace(3, "init_strfile:\n")
     s = strfile_t()
     s.format = format_
@@ -207,6 +257,11 @@ def gen_strfile(format_: int, opt: str):
 
 
 def free_strfile(s):
+    """
+    Free stream file.
+
+    :param strfile_t s: stream file
+    """
     if s.format in (STRFMT_RTCM2, STRFMT_RTCM3):
         free_rtcm(s.rtcm)
     elif s.format == STRFMT_RINEX and s.rnx is not None:
@@ -216,7 +271,14 @@ def free_strfile(s):
 
 
 def input_strfile(s) -> int:
-    """input stream file"""
+    """
+    Input stream file.
+
+    :param strfile_t s: stream file
+    :return: status (-2: end of file, -1: error, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     type_ = 0
     if s.format == STRFMT_RTCM2:
         type_ = _rtcm2().input_rtcm2f(s.rtcm, s.fp)
@@ -252,7 +314,14 @@ def input_strfile(s) -> int:
 
 
 def open_strfile(s, file: str) -> int:
-    """open stream file"""
+    """
+    Open stream file.
+
+    :param strfile_t s: stream file
+    :param str file: file path
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(3, "open_strfile: file=%s\n" % file)
     if s.format in (STRFMT_RTCM2, STRFMT_RTCM3):
         try:
@@ -285,13 +354,26 @@ def open_strfile(s, file: str) -> int:
 
 
 def close_strfile(s):
+    """
+    Close stream file.
+
+    :param strfile_t s: stream file
+    """
     if s.fp is not None and hasattr(s.fp, "close"):
         s.fp.close()
     s.fp = None
 
 
 def setopt_file(format_: int, paths, n: int, mask, opt):
-    """set format and files in RINEX options comments"""
+    """
+    Set format and files in RINEX options comments.
+
+    :param int format_: format (``STRFMT_???``)
+    :param list paths: paths
+    :param int n: number of paths
+    :param list mask: signal mask
+    :param rnxopt_t opt: RINEX options
+    """
     rnxcomment(opt, "format: %s" % formatstrs[format_])
     if opt.rcvopt:
         rnxcomment(opt, "options: %s" % opt.rcvopt)
@@ -302,7 +384,11 @@ def setopt_file(format_: int, paths, n: int, mask, opt):
 
 
 def unsetopt_file(opt):
-    """unset RINEX options comments"""
+    """
+    Unset RINEX options comments.
+
+    :param rnxopt_t opt: RINEX options
+    """
     brk = 0
     i = MAXCOMMENT - 1
     while i >= 0 and not brk:
@@ -314,7 +400,14 @@ def unsetopt_file(opt):
 
 
 def sort_obstype(codes, types, n: int, sys: int):
-    """sort obs-types"""
+    """
+    Sort obs-types.
+
+    :param list codes: observation codes
+    :param list types: types
+    :param int n: number of items
+    :param int sys: satellite system (``SYS_???``)
+    """
     for i in range(n - 1):
         for j in range(i + 1, n):
             idx1 = code2idx(navsys[sys], codes[i])
@@ -328,7 +421,14 @@ def sort_obstype(codes, types, n: int, sys: int):
 
 
 def setopt_obstype(codes, types, sys: int, opt):
-    """set obs-types in RINEX options"""
+    """
+    Set obs-types in RINEX options.
+
+    :param list codes: observation codes
+    :param list types: types
+    :param int sys: satellite system (``SYS_???``)
+    :param rnxopt_t opt: RINEX options
+    """
     type_str = "CLDS"
     opt.nobs[sys] = 0
     if not navsys[sys] & opt.navsys:
@@ -374,7 +474,11 @@ def setopt_obstype(codes, types, sys: int, opt):
 
 
 def setopt_phshift(opt):
-    """set phase shift in RINEX options (RINEX 3.04 A23)"""
+    """
+    Set phase shift in RINEX options (RINEX 3.04 A23).
+
+    :param rnxopt_t opt: RINEX options
+    """
     for i in range(RNX_NUMSYS):
         for j in range(opt.nobs[i]):
             if opt.tobs[i][j][0:1] != "L":
@@ -409,7 +513,12 @@ def setopt_phshift(opt):
 
 
 def setopt_sta_list(s, opt):
-    """set station ID list to RINEX options comments"""
+    """
+    Set station ID list to RINEX options comments.
+
+    :param strfile_t s: stream file
+    :param rnxopt_t opt: RINEX options
+    """
     n = 0
     p = s.stas
     while p:
@@ -417,17 +526,26 @@ def setopt_sta_list(s, opt):
         p = p.next
     if n <= 1:
         return
-    rnxcomment(opt, "%5s  %22s  %22s" % ("STAID", "TIME OF FIRST OBS", "TIME OF LAST OBS"))
+    rnxcomment(
+        opt, "%5s  %22s  %22s" % ("STAID", "TIME OF FIRST OBS", "TIME OF LAST OBS")
+    )
     p = s.stas
     n -= 1
     while p and n >= 0:
-        rnxcomment(opt, " %04d  %s  %s" % (p.staid, time2str(p.ts, 2), time2str(p.te, 2)))
+        rnxcomment(
+            opt, " %04d  %s  %s" % (p.staid, time2str(p.ts, 2), time2str(p.te, 2))
+        )
         p = p.next
         n -= 1
 
 
 def setopt_sta(s, opt):
-    """set station info in RINEX options"""
+    """
+    Set station info in RINEX options.
+
+    :param strfile_t s: stream file
+    :param rnxopt_t opt: RINEX options
+    """
     p = s.stas
     while p:
         if not p.next:
@@ -471,7 +589,11 @@ def setopt_sta(s, opt):
 
 
 def update_stas(s):
-    """update station list"""
+    """
+    Update station list.
+
+    :param strfile_t s: stream file
+    """
     if not s.stas or s.stas.staid != s.staid:
         p = stas_t()
         p.staid = s.staid
@@ -484,12 +606,26 @@ def update_stas(s):
 
 
 def update_stainf(s):
-    """update station info in station list"""
+    """
+    Update station info in station list.
+
+    :param strfile_t s: stream file
+    """
     if s.stas and s.stas.staid == s.staid:
         s.stas.sta = copy.deepcopy(s.sta)
 
 
 def add_halfc(s, sat: int, idx: int, time) -> int:
+    """
+    Add half-cycle ambiguity list.
+
+    :param s: stream file
+    :param int sat: satellite number
+    :param int idx: frequency index
+    :param gtime_t time: time
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     p = halfc_t()
     p.ts = p.te = time
     p.stat = 0
@@ -499,7 +635,12 @@ def add_halfc(s, sat: int, idx: int, time) -> int:
 
 
 def update_halfc(s, obs):
-    """update half-cycle ambiguity"""
+    """
+    Update half-cycle ambiguity.
+
+    :param s: stream file
+    :param obsd_t obs: observation data record
+    """
     sat = obs.sat
     for i in range(NFREQ + NEXOBS):
         if obs.L[i] == 0.0:
@@ -525,14 +666,22 @@ def update_halfc(s, obs):
 
 
 def resolve_halfc(s, data, n: int):
-    """resolve half-cycle ambiguity"""
+    """
+    Resolve half-cycle ambiguity.
+
+    :param s: stream file
+    :param obsd_t data: observation data record
+    :param int n: number of items
+    """
     for i in range(n):
         sat = data[i].sat
         for j in range(NFREQ + NEXOBS):
             p = s.halfc[sat - 1][j]
             while p:
-                if p.stat > 1 and not (timediff(data[i].time, p.ts) < -DTTOL
-                                       or timediff(data[i].time, p.te) > DTTOL):
+                if p.stat > 1 and not (
+                    timediff(data[i].time, p.ts) < -DTTOL
+                    or timediff(data[i].time, p.te) > DTTOL
+                ):
                     if p.stat == 2:
                         data[i].L[j] += 0.5
                     elif p.stat == 3:
@@ -543,7 +692,17 @@ def resolve_halfc(s, data, n: int):
 
 
 def scan_file(files, nf: int, opt, s, mask) -> int:
-    """scan input files"""
+    """
+    Scan input files.
+
+    :param list files: file paths
+    :param int nf: number of files
+    :param rnxopt_t opt: RINEX options
+    :param strfile_t s: stream file
+    :param list mask: signal mask
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     codes = [[0] * 33 for _ in range(RNX_NUMSYS)]
     types = [[0] * 33 for _ in range(RNX_NUMSYS)]
     n = [0] * RNX_NUMSYS
@@ -605,9 +764,15 @@ def scan_file(files, nf: int, opt, s, mask) -> int:
             if c % 11:
                 continue
             msg = "scanning: %s %s%s%s%s%s%s%s" % (
-                time2str(s.time, 0), "G" if n[0] else "", "R" if n[1] else "",
-                "E" if n[2] else "", "J" if n[3] else "", "S" if n[4] else "",
-                "C" if n[5] else "", "I" if n[6] else "")
+                time2str(s.time, 0),
+                "G" if n[0] else "",
+                "R" if n[1] else "",
+                "E" if n[2] else "",
+                "J" if n[3] else "",
+                "S" if n[4] else "",
+                "C" if n[5] else "",
+                "I" if n[6] else "",
+            )
             abort = showmsg(msg)
             if abort:
                 break
@@ -636,18 +801,43 @@ def scan_file(files, nf: int, opt, s, mask) -> int:
     return 1
 
 
-_HEADERS = [rinex.outrnxobsh, rinex.outrnxnavh, rinex.outrnxgnavh,
-            rinex.outrnxhnavh, rinex.outrnxqnavh, rinex.outrnxlnavh,
-            rinex.outrnxcnavh, rinex.outrnxinavh]
+_HEADERS = [
+    rinex.outrnxobsh,
+    rinex.outrnxnavh,
+    rinex.outrnxgnavh,
+    rinex.outrnxhnavh,
+    rinex.outrnxqnavh,
+    rinex.outrnxlnavh,
+    rinex.outrnxcnavh,
+    rinex.outrnxinavh,
+]
 
 
 def write_header(ofp, idx: int, opt, nav):
+    """
+    Write RINEX header.
+
+    :param list ofp: output file objects
+    :param int idx: index of the output file
+    :param rnxopt_t opt: RINEX options
+    :param nav_t nav: navigation data
+    """
     if idx < len(_HEADERS):
         _HEADERS[idx](ofp[idx], opt, nav)
 
 
 def openfile(ofp, files, file: str, opt, nav) -> int:
-    """open output files and write headers"""
+    """
+    Open the output files and write the headers.
+
+    :param list ofp: output file objects
+    :param list files: file paths
+    :param str file: file path
+    :param rnxopt_t opt: RINEX options
+    :param nav_t nav: navigation data
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     for i in range(NOUTFILE):
         if not files[i]:
             continue
@@ -657,7 +847,9 @@ def openfile(ofp, files, file: str, opt, nav) -> int:
         createdir(path)
         try:
             # text mode with platform newline, as C fopen(path,"w")
-            ofp[i] = open(path, "w", encoding="latin-1")  # pylint: disable=consider-using-with
+            ofp[i] = open(  # pylint: disable=consider-using-with
+                path, "w", encoding="latin-1"
+            )
         except OSError:
             showmsg(f"file open error: {path}")
             for k in range(i - 1, -1, -1):
@@ -669,7 +861,13 @@ def openfile(ofp, files, file: str, opt, nav) -> int:
 
 
 def closefile(ofp, opt, nav):
-    """close output files (header is rewritten first)"""
+    """
+    Close output files (header is rewritten first).
+
+    :param list ofp: output file objects
+    :param rnxopt_t opt: RINEX options
+    :param nav_t nav: navigation data
+    """
     for i in range(NOUTFILE):
         if not ofp[i]:
             continue
@@ -679,10 +877,19 @@ def closefile(ofp, opt, nav):
 
 
 def outrnxevent(fp, opt, time, event: int, stas, staid: int):
-    """output RINEX event"""
+    """
+    Output RINEX event.
+
+    :param file fp: file object
+    :param rnxopt_t opt: RINEX options
+    :param gtime_t time: time
+    :param int event: event flag
+    :param list stas: stations
+    :param int staid: station ID
+    """
     w = 31 if opt.rnxver >= 300 else 28
     if event == EVENT_STARTMOVE:
-        fp.write("%*s%d%3d\n" % (w, "", event, 2))
+        fp.write(" " * w + "%d%3d\n" % (event, 2))
         fp.write("%-60s%-20s\n" % ("EVENT: START MOVING ANTENNA", "COMMENT"))
         fp.write("%-60s%-20s\n" % (opt.marker, "MARKER NAME"))
     elif event == EVENT_NEWSITE:
@@ -692,19 +899,25 @@ def outrnxevent(fp, opt, time, event: int, stas, staid: int):
             if q.staid == staid and timediff(time, q.te) <= 0.0:
                 p = q
             q = q.next
-        fp.write("%*s%d%3d\n" % (w, "", event, 6))
+        fp.write(" " * w + "%d%3d\n" % (event, 6))
         fp.write("%-60s%-20s\n" % ("EVENT: NEW SITE OCCUPATION", "COMMENT"))
         if not p:
             fp.write("%04d%56s%-20s\n" % (staid, "", "MARKER NAME"))
             return
         st = p.sta
         fp.write("%-60s%-20s\n" % (st.name, "MARKER NAME"))
-        fp.write("%-20.20s%-20.20s%-20.20s%-20s\n" % (st.recsno, st.rectype, st.recver,
-                                                     "REC # / TYPE / VERS"))
-        fp.write("%-20.20s%-20.20s%-20.20s%-20s\n" % (st.antsno, st.antdes, "",
-                                                     "ANT # / TYPE"))
-        fp.write("%14.4f%14.4f%14.4f%-18s%-20s\n" % (st.pos[0], st.pos[1], st.pos[2], "",
-                                                    "APPROX POSITION XYZ"))
+        fp.write(
+            "%-20.20s%-20.20s%-20.20s%-20s\n"
+            % (st.recsno, st.rectype, st.recver, "REC # / TYPE / VERS")
+        )
+        fp.write(
+            "%-20.20s%-20.20s%-20.20s%-20s\n"
+            % (st.antsno, st.antdes, "", "ANT # / TYPE")
+        )
+        fp.write(
+            "%14.4f%14.4f%14.4f%-18s%-20s\n"
+            % (st.pos[0], st.pos[1], st.pos[2], "", "APPROX POSITION XYZ")
+        )
         if norm(st.del_, 3) > 0.0:
             if not st.deltype:
                 dl = [st.del_[2], st.del_[0], st.del_[1]]
@@ -715,19 +928,41 @@ def outrnxevent(fp, opt, time, event: int, stas, staid: int):
                 dl = [0.0, 0.0, 0.0]
         else:
             dl = [st.hgt, 0.0, 0.0]
-        fp.write("%14.4f%14.4f%14.4f%-18s%-20s\n" % (dl[0], dl[1], dl[2], "",
-                                                    "ANTENNA: DELTA H/E/N"))
+        fp.write(
+            "%14.4f%14.4f%14.4f%-18s%-20s\n"
+            % (dl[0], dl[1], dl[2], "", "ANTENNA: DELTA H/E/N")
+        )
     elif event == EVENT_EXTERNAL:
-        from pyrtklib.rtklib.rtkcmn import time2epoch  # pylint: disable=import-outside-toplevel
+        from pyrtklib.rtklib.rtkcmn import (
+            time2epoch,
+        )
+
         ep = time2epoch(time)
-        fp.write("%s %02d %02.0f %02.0f %02.0f %02.0f %010.7f  %d%3d\n" % (
-            ">" if opt.rnxver >= 300 else "",
-            int(ep[0]) if opt.rnxver >= 300 else int(ep[0]) % 100,
-            ep[1], ep[2], ep[3], ep[4], ep[5], event, 1))
+        fp.write(
+            "%s %02d %02.0f %02.0f %02.0f %02.0f %010.7f  %d%3d\n"
+            % (
+                ">" if opt.rnxver >= 300 else "",
+                int(ep[0]) if opt.rnxver >= 300 else int(ep[0]) % 100,
+                ep[1],
+                ep[2],
+                ep[3],
+                ep[4],
+                ep[5],
+                event,
+                1,
+            )
+        )
         fp.write("%-60s%-20s\n" % ("EXTERNAL EVENT", "COMMENT"))
 
 
 def save_slips(s, data, n: int):
+    """
+    Save cycle slips.
+
+    :param strfile_t s: stream file
+    :param list data: observation data records
+    :param int n: number of items
+    """
     for i in range(n):
         d = data[i]
         for j in range(NFREQ + NEXOBS):
@@ -736,6 +971,13 @@ def save_slips(s, data, n: int):
 
 
 def rest_slips(s, data, n: int):
+    """
+    Restore cycle slips.
+
+    :param strfile_t s: stream file
+    :param list data: observation data records
+    :param int n: number of items
+    """
     for i in range(n):
         d = data[i]
         for j in range(NFREQ + NEXOBS):
@@ -745,16 +987,37 @@ def rest_slips(s, data, n: int):
 
 
 def screent_ttol(time, ts, te, tint: float, ttol: float) -> int:
-    """screen time with time tolerance"""
+    """
+    Screen time with time tolerance.
+
+    :param gtime_t time: time
+    :param gtime_t ts: start time (time.time == 0: no limit)
+    :param gtime_t te: end time (time.time == 0: no limit)
+    :param float tint: time interval (s) (0: all)
+    :param float ttol: time tolerance (s)
+    :return: 1 if the time is in the range, otherwise 0
+    :rtype: int
+    """
     if ttol <= 0.0:
         ttol = DTTOL
-    return int((tint <= 0.0 or math.fmod(time2gpst(time)[0] + ttol, tint) <= ttol * 2.0)
-               and (ts.time == 0 or timediff(time, ts) >= -ttol)
-               and (te.time == 0 or timediff(time, te) < ttol))
+    return int(
+        (tint <= 0.0 or math.fmod(time2gpst(time)[0] + ttol, tint) <= ttol * 2.0)
+        and (ts.time == 0 or timediff(time, ts) >= -ttol)
+        and (te.time == 0 or timediff(time, te) < ttol)
+    )
 
 
 def convobs(ofp, opt, s, n, tend, staid):
-    """convert observation data. tend: [gtime_t], staid: [int] (in/out)"""
+    """
+    Convert observation data.
+
+    :param list ofp: output file objects
+    :param rnxopt_t opt: RINEX options
+    :param strfile_t s: stream file
+    :param list n: output counts by message type
+    :param list tend: time of the last output, as a one-element list
+    :param list staid: current station ID, as a one-element list
+    """
     obs = s.obs
     if not ofp[0] or obs.n <= 0:
         return
@@ -779,7 +1042,7 @@ def convobs(ofp, opt, s, n, tend, staid):
     if opt.sortsats:
         # qsort by satellite number (stable sort; qsort is not, but sats
         # within an epoch are unique)
-        obs.data[0:obs.n] = sorted(obs.data[0:obs.n], key=lambda d: d.sat)
+        obs.data[0 : obs.n] = sorted(obs.data[0 : obs.n], key=lambda d: d.sat)
     rinex.outrnxobsb(ofp[0], opt, obs.data, obs.n, obs.flag)
     if obs.flag == 5:
         n[NOUTFILE + 1] += 1
@@ -790,12 +1053,25 @@ def convobs(ofp, opt, s, n, tend, staid):
     n[0] += 1
 
 
-_DTOE = {SYS_GLO: MAXDTOE_GLO, SYS_GAL: MAXDTOE_GAL, SYS_QZS: MAXDTOE_QZS,
-         SYS_CMP: MAXDTOE_CMP, SYS_IRN: MAXDTOE_IRN, SYS_SBS: MAXDTOE_SBS}
+_DTOE = {
+    SYS_GLO: MAXDTOE_GLO,
+    SYS_GAL: MAXDTOE_GAL,
+    SYS_QZS: MAXDTOE_QZS,
+    SYS_CMP: MAXDTOE_CMP,
+    SYS_IRN: MAXDTOE_IRN,
+    SYS_SBS: MAXDTOE_SBS,
+}
 
 
 def convnav(ofp, opt, s, n):
-    """convert navigation data"""
+    """
+    Convert navigation data.
+
+    :param list ofp: output file objects
+    :param rnxopt_t opt: RINEX options
+    :param strfile_t s: stream file
+    :param list n: output counts by message type
+    """
     sep_nav = opt.rnxver <= 299 or opt.sep_nav
     sat = s.ephsat
     set_ = s.ephset
@@ -844,9 +1120,23 @@ def convnav(ofp, opt, s, n):
 
 
 def convsbs(ofp, opt, s, n, tend, k=1):
-    """convert SBAS message. tend[k]: last message time (in/out)"""
-    from pyrtklib.rtklib.rtkcmn import satno  # pylint: disable=import-outside-toplevel
-    from pyrtklib.rtklib.sbas import _sbs_seph_table, sbsoutmsg, sbsupdatecorr  # pylint: disable=import-outside-toplevel
+    """
+    Convert an SBAS message.
+
+    :param list ofp: output file objects
+    :param rnxopt_t opt: RINEX options
+    :param strfile_t s: stream file
+    :param list n: output counts by message type
+    :param list tend: time of the last output, as a one-element list
+    :param int k: index in tend
+    """
+    from pyrtklib.rtklib.rtkcmn import satno
+    from pyrtklib.rtklib.sbas import (
+        _sbs_seph_table,
+        sbsoutmsg,
+        sbsupdatecorr,
+    )
+
     sep_nav = opt.rnxver <= 299 or opt.sep_nav
     msg = s.raw.sbsmsg
     time = gpst2time(msg.week, msg.tow)
@@ -881,8 +1171,13 @@ def convsbs(ofp, opt, s, n, tend, k=1):
 
 
 def setopt_apppos(s, opt):
-    """set approx position in RINEX options (point positioning with the
-    current obs data)"""
+    """
+    Set the approximate position in the RINEX options by point positioning with the
+    current observation data.
+
+    :param strfile_t s: stream file
+    :param rnxopt_t opt: RINEX options
+    """
     prcopt = prcopt_default()
     prcopt.navsys = opt.navsys
     sol = sol_t()
@@ -894,7 +1189,16 @@ def setopt_apppos(s, opt):
 
 
 def showstat(sess: int, ts, te, n) -> int:
-    """show conversion status"""
+    """
+    Show conversion status.
+
+    :param int sess: session number (0: single session)
+    :param gtime_t ts: start time (time.time == 0: no limit)
+    :param gtime_t te: end time (time.time == 0: no limit)
+    :param list n: output counts by message type
+    :return: abort status (1: abort, 0: continue)
+    :rtype: int
+    """
     type_ = "ONGHQLCISET"
     msg = ""
     if sess > 0:
@@ -912,7 +1216,17 @@ def showstat(sess: int, ts, te, n) -> int:
 
 
 def convrnx_s(sess: int, format_: int, opt, file: str, ofile) -> int:
-    """RINEX converter for single-session"""
+    """
+    RINEX converter for single-session.
+
+    :param int sess: session number (0: single session)
+    :param int format_: format (``STRFMT_???``)
+    :param rnxopt_t opt: RINEX options
+    :param str file: file path
+    :param list ofile: output file paths
+    :return: status (1: ok, 0: error, -1: aborted)
+    :rtype: int
+    """
     ofp = [None] * NOUTFILE
     tend = [gtime_t(), gtime_t(), gtime_t()]
     n = [0] * (NOUTFILE + 2)
@@ -1018,15 +1332,17 @@ def convrnx_s(sess: int, format_: int, opt, file: str, ofile) -> int:
 
 
 def convrnx(format_: int, opt, file: str, ofile) -> int:
-    """RINEX converter.
+    """
+    Convert a receiver log, RTCM or RINEX file to RINEX files.
 
-    format_ : input format (STRFMT_RTCM2, STRFMT_RTCM3, receiver raw STRFMT_???
-              or STRFMT_RINEX)
-    opt     : rnxopt_t (IO: tstart/tend are set from the converted data)
-    file    : input file path (wild-cards expanded)
-    ofile   : list of 9 output paths (obs, nav, gnav, hnav, qnav, lnav,
-              cnav, inav, sbas); "" for no output
-    returns 1 ok, 0 error, -1 aborted
+    :param int format_: input format (STRFMT_RTCM2, STRFMT_RTCM3, receiver raw format or
+        STRFMT_RINEX)
+    :param rnxopt_t opt: RINEX options (tstart and tend are set from the converted data)
+    :param str file: input file path (wild-cards are expanded)
+    :param list ofile: 9 output paths: obs, nav, gnav, hnav, qnav, lnav, cnav, inav and
+        sbas ("": no output)
+    :return: status (1: ok, 0: error, -1: aborted)
+    :rtype: int
     """
     t0 = gtime_t()
     opt_ = opt.copy()

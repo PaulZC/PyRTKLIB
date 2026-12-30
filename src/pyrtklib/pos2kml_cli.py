@@ -4,8 +4,11 @@ pos2kml_cli.py : convert positions to google earth KML, GPX or CSV file
 Python port of RTKLIB app/consapp/pos2kml/pos2kml.c (rtklibexplorer 2.5.1).
 Copyright (C) 2007-2016 by T.TAKASU, All rights reserved. (BSD-2-Clause)
 
-usage: python -m pyrtklib pos2kml [option]... file [...]   (same options as C)
-"""
+Usage::
+
+    python -m pyrtklib pos2kml [option]... file [...]
+
+Same options as C."""
 
 import sys
 
@@ -43,13 +46,15 @@ help_ = [
 
 
 def _atof(s: str) -> float:
-    import re  # pylint: disable=import-outside-toplevel
+    import re
+
     m = re.match(r"\s*[+-]?(\d+\.?\d*([eE][+-]?\d+)?|\.\d+([eE][+-]?\d+)?)", s)
     return float(m.group(0)) if m else 0.0
 
 
 def _atoi(s: str) -> int:
-    import re  # pylint: disable=import-outside-toplevel
+    import re
+
     m = re.match(r"\s*[+-]?\d+", s)
     return int(m.group(0)) if m else 0
 
@@ -71,13 +76,21 @@ def _scan3(s: str, sep: str, ep, off: int):
 
 
 def printhelp():
+    """Print the help text and exit."""
     for line in help_:
         sys.stderr.write(line + "\n")
     sys.exit(0)
 
 
 def main(argv=None) -> int:
-    """pos2kml main"""
+    """
+    Main entry point of the command line tool.
+
+    :param argv: command line arguments (None: sys.argv)
+    :type argv: list or None
+    :return: exit status (0: ok)
+    :rtype: int
+    """
     argv = sys.argv[1:] if argv is None else argv
     argv = ["pos2kml"] + list(argv)
     argc = len(argv)
@@ -160,16 +173,58 @@ def main(argv=None) -> int:
         return 1
     for k, f in enumerate(infile):
         if gpx:
-            stat = convgpx(f, outfile, ts, te, tint, qflg, mean, name, offset, tcolor, pcolor,
-                           outalt, outtime)
+            stat = convgpx(
+                f,
+                outfile,
+                ts,
+                te,
+                tint,
+                qflg,
+                mean,
+                name,
+                offset,
+                tcolor,
+                pcolor,
+                outalt,
+                outtime,
+            )
         elif csv:
-            stat = convcsv(f, outfile, ts, te, tint, qflg, mean, name, offset, outalt, outtime,
-                           csvorder)
+            stat = convcsv(
+                f,
+                outfile,
+                ts,
+                te,
+                tint,
+                qflg,
+                mean,
+                name,
+                offset,
+                outalt,
+                outtime,
+                csvorder,
+            )
         else:
-            stat = convkml(f, outfile, ts, te, tint, qflg, mean, name, offset, tcolor, pcolor,
-                           outalt, outtime)
-        msg = {-1: "file read error", -2: "file format error", -3: "no input data",
-               -4: "file write error"}.get(stat)
+            stat = convkml(
+                f,
+                outfile,
+                ts,
+                te,
+                tint,
+                qflg,
+                mean,
+                name,
+                offset,
+                tcolor,
+                pcolor,
+                outalt,
+                outtime,
+            )
+        msg = {
+            -1: "file read error",
+            -2: "file format error",
+            -3: "no input data",
+            -4: "file write error",
+        }.get(stat)
         if msg:
             sys.stderr.write("pos2kml : %s (%d)\n" % (msg, k + 1))
     return 0

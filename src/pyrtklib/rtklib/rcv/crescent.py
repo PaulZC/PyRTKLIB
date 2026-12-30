@@ -12,16 +12,21 @@ Options (raw.opt): -EPHALL -TTCORR -ENAGLO
 Copyright (C) 2007-2020 T.Takasu (BSD-2-Clause). Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-locals,too-many-statements
-# pylint: disable=too-many-branches,too-many-return-statements
-
 import math
 
 from pyrtklib.rtklib.rcv import fgetc, fread
 from pyrtklib.rtklib.rcv._common import I2, I4, R4, R8, U1, U2, U4, cdiv, i32
 from pyrtklib.rtklib.rcvraw import decode_frame, decode_glostr
 from pyrtklib.rtklib.rtkcmn import (
-    f32, getbitu, gpst2time, sat2freq, satno, time2gpst, time2str, timediff, trace,
+    f32,
+    getbitu,
+    gpst2time,
+    sat2freq,
+    satno,
+    time2gpst,
+    time2str,
+    timediff,
+    trace,
 )
 from pyrtklib.rtklib.rtklib_h import *  # pylint: disable=wildcard-import,unused-wildcard-import
 
@@ -44,16 +49,46 @@ def _floor(x: float) -> float:
 
 
 def chksum(buff, len_: int) -> bool:
+    """
+    Checksum.
+
+    :param bytearray buff: data buffer
+    :param int len_: length
+    :return: True if the checksum is correct
+    :rtype: bool
+    """
     s = 0
     for i in range(8, len_ - 4):
         s = (s + buff[i]) & 0xFFFF
-    trace(4, "checksum=%02X%02X %02X%02X:%02X%02X\n" % (
-        s >> 8, s & 0xFF, buff[len_ - 3], buff[len_ - 4], buff[len_ - 2], buff[len_ - 1]))
-    return ((s >> 8) == buff[len_ - 3] and (s & 0xFF) == buff[len_ - 4] and
-            buff[len_ - 2] == 0x0D and buff[len_ - 1] == 0x0A)
+    trace(
+        4,
+        "checksum=%02X%02X %02X%02X:%02X%02X\n"
+        % (
+            s >> 8,
+            s & 0xFF,
+            buff[len_ - 3],
+            buff[len_ - 4],
+            buff[len_ - 2],
+            buff[len_ - 1],
+        ),
+    )
+    return (
+        (s >> 8) == buff[len_ - 3]
+        and (s & 0xFF) == buff[len_ - 4]
+        and buff[len_ - 2] == 0x0D
+        and buff[len_ - 1] == 0x0A
+    )
 
 
 def decode_crespos(raw) -> int:
+    """
+    Decode bin 1 position/velocity.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 8
     trace(4, "decode_crespos: len=%d\n" % raw.len)
@@ -70,9 +105,19 @@ def decode_crespos(raw) -> int:
         tstr = time2str(gpst2time(week, tow), 3)
     except (ValueError, OverflowError, IndexError):
         tstr = ""
-    trace(3, "$BIN1 %s %13.9f %14.9f %10.4f %4d %3d %.3f\n" % (
-        tstr, pos[0], pos[1], pos[2], 1 if mode == 6 else (2 if mode > 4 else (5 if mode > 1 else 0)),
-        ns, std))
+    trace(
+        3,
+        "$BIN1 %s %13.9f %14.9f %10.4f %4d %3d %.3f\n"
+        % (
+            tstr,
+            pos[0],
+            pos[1],
+            pos[2],
+            1 if mode == 6 else (2 if mode > 4 else (5 if mode > 1 else 0)),
+            ns,
+            std,
+        ),
+    )
     return 0
 
 
@@ -88,6 +133,14 @@ def _clear(d, j):
 
 
 def decode_cresraw(raw) -> int:
+    """
+    Decode bin 96 raw phase and code.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 8
     freq = FREQL1
@@ -147,14 +200,18 @@ def decode_cresraw(raw) -> int:
     return 1
 
 
-def _dualfreq(b, p, i, pr1, freq, lockt, sat, raw, l2):
+def _dualfreq(b, p, i, lockt, sat, raw, l2):
     """L1/L2 Obs (12 bytes) at p+12*i -> (pr, cp, dop, snr, lli)"""
     word1 = U4(b, p + 12 * i)
     word2 = U4(b, p + 4 + 12 * i)
     word3 = U4(b, p + 8 + 12 * i)
     sn = word1 & 0xFFF
-    snr = 0.0 if sn == 0 else 10.0 * math.log10((0.1164 if l2 else 0.1024) * sn) + (
-        SNR2CN0_L2 if l2 else SNR2CN0_L1)
+    snr = (
+        0.0
+        if sn == 0
+        else 10.0 * math.log10((0.1164 if l2 else 0.1024) * sn)
+        + (SNR2CN0_L2 if l2 else SNR2CN0_L1)
+    )
     sc = word1 >> 24
     k = 1 if l2 else 0
     cond = (raw.time.time == 0) if l2 else (raw.time.time != 0)
@@ -205,6 +262,14 @@ def _raw_header(raw):
 
 
 def decode_cresraw2(raw) -> int:
+    """
+    Decode bin 76 dual-freq raw phase and code.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     cp = [0.0, 0.0]
     pr = [0.0, 0.0]
@@ -230,13 +295,15 @@ def decode_cresraw2(raw) -> int:
             trace(2, "creasent bin 76 satellite number error: prn=%d\n" % prn)
             continue
         pr1 = (word1 >> 13) * 256.0
-        word2, word3, snr[0], lli[0], dop[0] = _dualfreq(b, p + 144, i, pr1, freq[0], raw.lockt,
-                                                         sat, raw, False)
+        word2, word3, snr[0], lli[0], dop[0] = _dualfreq(
+            b, p + 144, i, raw.lockt, sat, raw, False
+        )
         pr[0] = pr1 + (word3 & 0xFFFF) / 256.0
         cp[0] = _carrier(pr[0], freq[0], word2, word3)
         if i < 12:
-            word2, word3, snr[1], lli[1], dop[1] = _dualfreq(b, p, i, pr1, freq[1], raw.lockt,
-                                                             sat, raw, True)
+            word2, word3, snr[1], lli[1], dop[1] = _dualfreq(
+                b, p, i, raw.lockt, sat, raw, True
+            )
             pr[1] = (word3 & 0xFFFF) / 256.0
             if pr[1] != 0.0:
                 pr[1] += pr1
@@ -257,6 +324,14 @@ def decode_cresraw2(raw) -> int:
 
 
 def decode_creseph(raw) -> int:
+    """
+    Decode bin 95 ephemeris.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 8
     eph = eph_t()
@@ -289,6 +364,14 @@ def decode_creseph(raw) -> int:
 
 
 def decode_cresionutc(raw) -> int:
+    """
+    Decode bin 94 ion/UTC parameters.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 8
     trace(4, "decode_cresionutc: len=%d\n" % raw.len)
@@ -306,6 +389,14 @@ def decode_cresionutc(raw) -> int:
 
 
 def decode_creswaas(raw) -> int:
+    """
+    Decode bin 80 waas messages.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 8
     trace(4, "decode_creswaas: len=%d\n" % raw.len)
@@ -338,6 +429,14 @@ def decode_creswaas(raw) -> int:
 
 
 def decode_cresgloraw(raw) -> int:
+    """
+    Decode bin 66 GLONASS L1/L2 code and carrier phase.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     cp = [0.0, 0.0]
     pr = [0.0, 0.0]
@@ -367,12 +466,14 @@ def decode_cresgloraw(raw) -> int:
         pr1 = (word1 >> 13) * 256.0
         freq[0] = sat2freq(sat, CODE_L1C, raw.nav)
         freq[1] = sat2freq(sat, CODE_L2C, raw.nav)
-        word2, word3, snr[0], lli[0], dop[0] = _dualfreq(b, p, i, pr1, freq[0], raw.lockt,
-                                                         sat, raw, False)
+        word2, word3, snr[0], lli[0], dop[0] = _dualfreq(
+            b, p, i, raw.lockt, sat, raw, False
+        )
         pr[0] = pr1 + (word3 & 0xFFFF) / 256.0
         cp[0] = _carrier(pr[0], freq[0], word2, word3)
-        word2, word3, snr[1], lli[1], dop[1] = _dualfreq(b, p + 144, i, pr1, freq[1], raw.lockt,
-                                                         sat, raw, True)
+        word2, word3, snr[1], lli[1], dop[1] = _dualfreq(
+            b, p + 144, i, raw.lockt, sat, raw, True
+        )
         pr[1] = (word3 & 0xFFFF) / 256.0
         if pr[1] != 0.0:
             pr[1] += pr1
@@ -389,6 +490,14 @@ def decode_cresgloraw(raw) -> int:
 
 
 def decode_cresgloeph(raw) -> int:
+    """
+    Decode bin 65 GLONASS ephemeris.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 8
     geph = geph_t()
@@ -411,9 +520,13 @@ def decode_cresgloeph(raw) -> int:
                 p += 1
         no = getbitu(st, 1, 4)
         if no != i + 1:
-            trace(2, "creasent bin 65 string no error: sat=%2d no=%d %d\n" % (sat, i + 1, no))
+            trace(
+                2,
+                "creasent bin 65 string no error: sat=%2d no=%d %d\n"
+                % (sat, i + 1, no),
+            )
             return -1
-        sf[10 * i:10 * i + 10] = st[:10]
+        sf[10 * i : 10 * i + 10] = st[:10]
     geph.tof = raw.time
     if not decode_glostr(sf, geph, None) or geph.sat != sat:
         return -1
@@ -428,13 +541,26 @@ def decode_cresgloeph(raw) -> int:
 
 
 _DECODE = {
-    ID_CRESPOS: decode_crespos, ID_CRESRAW: decode_cresraw, ID_CRESRAW2: decode_cresraw2,
-    ID_CRESEPH: decode_creseph, ID_CRESWAAS: decode_creswaas, ID_CRESIONUTC: decode_cresionutc,
-    ID_CRESGLORAW: decode_cresgloraw, ID_CRESGLOEPH: decode_cresgloeph,
+    ID_CRESPOS: decode_crespos,
+    ID_CRESRAW: decode_cresraw,
+    ID_CRESRAW2: decode_cresraw2,
+    ID_CRESEPH: decode_creseph,
+    ID_CRESWAAS: decode_creswaas,
+    ID_CRESIONUTC: decode_cresionutc,
+    ID_CRESGLORAW: decode_cresgloraw,
+    ID_CRESGLOEPH: decode_cresgloeph,
 }
 
 
 def decode_cres(raw) -> int:
+    """
+    Decode Crescent raw message.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     type_ = U2(raw.buff, 4)
     trace(3, "decode_cres: type=%2d len=%d\n" % (type_, raw.len))
     if not chksum(raw.buff, raw.len):
@@ -447,6 +573,14 @@ def decode_cres(raw) -> int:
 
 
 def sync_cres(buff, data: int) -> bool:
+    """
+    Synchronize the buffer to a message header.
+
+    :param bytearray buff: data buffer
+    :param int data: data byte (0-255)
+    :return: True if the start of a message was found
+    :rtype: bool
+    """
     buff[0] = buff[1]
     buff[1] = buff[2]
     buff[2] = buff[3]
@@ -455,7 +589,15 @@ def sync_cres(buff, data: int) -> bool:
 
 
 def input_cres(raw, data: int) -> int:
-    """input Hemisphere Crescent raw message from stream"""
+    """
+    Input Hemisphere Crescent raw message from stream.
+
+    :param raw_t raw: receiver raw data control struct
+    :param int data: stream data (1 byte)
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     trace(5, "input_cres: data=%02x\n" % data)
     if raw.nbyte == 0:
         if not sync_cres(raw.buff, data):
@@ -477,7 +619,16 @@ def input_cres(raw, data: int) -> int:
 
 
 def input_cresf(raw, fp) -> int:
-    """input Hemisphere Crescent raw message from file (fp: rtcm.CFile)"""
+    """
+    Input Hemisphere Crescent raw message from file (fp: rtcm.CFile).
+
+    :param raw_t raw: receiver raw data control struct
+    :param CFile fp: file pointer
+    :return: status (-2: end of file, -1: error message, 0: no message, 1: observation
+        data, 2: ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC
+        parameters)
+    :rtype: int
+    """
     trace(4, "input_cresf:\n")
     if raw.nbyte == 0:
         i = 0
@@ -504,6 +655,6 @@ def input_cresf(raw, fp) -> int:
     b = fread(fp, n)
     if len(b) < n:
         return -2
-    raw.buff[8:8 + n] = b
+    raw.buff[8 : 8 + n] = b
     raw.nbyte = 0
     return decode_cres(raw)

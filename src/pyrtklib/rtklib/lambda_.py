@@ -1,15 +1,13 @@
 """
-lambda_.py
+Integer ambiguity estimation (LAMBDA/MLAMBDA)
 
 Python port of lambda.c (rtklibexplorer RTKLIB 2.5.1): integer ambiguity
-estimation by LAMBDA reduction and MLAMBDA search. (Module named lambda_
-because "lambda" is a Python keyword.)
+estimation by LAMBDA reduction and MLAMBDA search. (The module is named
+``lambda_`` because "lambda" is a Python keyword.)
 
 Copyright (C) 2007-2020 T.Takasu, rtklibexplorer contributors (BSD-2-Clause).
 Python port for PyRTKLIB.
 """
-
-# pylint: disable=invalid-name,too-many-locals,too-many-branches
 
 import math
 import sys
@@ -20,15 +18,38 @@ LOOPMAX = 10000
 
 
 def ROUND(x: float) -> float:
+    """
+    Round to the nearest integer (halves up).
+
+    :param float x: input value
+    :return: rounded value
+    :rtype: float
+    """
     return math.floor(x + 0.5)
 
 
 def SGN(x: float) -> float:
+    """
+    Sign of a value.
+
+    :param float x: value
+    :return: -1.0 if x is not positive, otherwise 1.0
+    :rtype: float
+    """
     return -1.0 if x <= 0.0 else 1.0
 
 
 def LD(n: int, Q, L, D) -> int:
-    """LD factorization (Q=L'*diag(D)*L)"""
+    """
+    LD factorization (``Q=L'*diag(D)*L``).
+
+    :param int n: number of items
+    :param list Q: covariance matrix
+    :param list L: lower triangular matrix (column-major)
+    :param list D: diagonal matrix, as a vector
+    :return: status (0: ok, -1: error)
+    :rtype: int
+    """
     info = 0
     A = list(Q[: n * n])
     for i in range(n - 1, -1, -1):
@@ -52,6 +73,15 @@ def LD(n: int, Q, L, D) -> int:
 
 
 def gauss(n: int, L, Z, i: int, j: int):
+    """
+    Integer gauss transformation.
+
+    :param int n: number of items
+    :param list L: lower triangular matrix (column-major)
+    :param list Z: transformation matrix (column-major)
+    :param int i: row index
+    :param int j: column index
+    """
     mu = int(ROUND(L[i + j * n]))
     if mu != 0:
         for k in range(i, n):
@@ -61,6 +91,16 @@ def gauss(n: int, L, Z, i: int, j: int):
 
 
 def perm(n: int, L, D, j: int, del_: float, Z):
+    """
+    Permutations.
+
+    :param int n: number of items
+    :param list L: lower triangular matrix (column-major)
+    :param list D: diagonal matrix, as a vector
+    :param int j: index of the first element to exchange
+    :param float del_: new diagonal element
+    :param list Z: transformation matrix (column-major)
+    """
     eta = D[j] / del_
     lam = D[j + 1] * L[j + 1 + j * n] / del_
     D[j] = eta * D[j + 1]
@@ -78,6 +118,14 @@ def perm(n: int, L, D, j: int, del_: float, Z):
 
 
 def reduction(n: int, L, D, Z):
+    """
+    Lambda reduction (``z=Z'*a, Qz=Z'*Q*Z=L'*diag(D)*L``) (ref.[1]).
+
+    :param int n: number of items
+    :param list L: lower triangular matrix (column-major)
+    :param list D: diagonal matrix, as a vector
+    :param list Z: transformation matrix (column-major)
+    """
     j = n - 2
     k = n - 2
     while j >= 0:
@@ -85,7 +133,7 @@ def reduction(n: int, L, D, Z):
             for i in range(j + 1, n):
                 gauss(n, L, Z, i, j)
         del_ = D[j] + L[j + 1 + j * n] * L[j + 1 + j * n] * D[j + 1]
-        if del_ + 1E-6 < D[j + 1]:
+        if del_ + 1e-6 < D[j + 1]:
             perm(n, L, D, j, del_, Z)
             k = j
             j = n - 2
@@ -94,10 +142,22 @@ def reduction(n: int, L, D, Z):
 
 
 def search(n: int, m: int, L, D, zs, zn, s) -> int:
-    """modified lambda (mlambda) search"""
+    """
+    Modified LAMBDA (MLAMBDA) search.
+
+    :param int n: number of ambiguities
+    :param int m: number of fixed solutions
+    :param list L: lower triangular matrix (column-major)
+    :param list D: diagonal matrix, as a vector
+    :param list zs: real-valued ambiguities
+    :param list zn: integer candidates (n x m), output
+    :param list s: sums of squared residuals, output
+    :return: status (0: ok, -2: search loop count overflow)
+    :rtype: int
+    """
     nn = 0
     imax = 0
-    maxdist = 1E99
+    maxdist = 1e99
     S = zeros(n, n)
     dist = mat(n, 1)
     zb = mat(n, 1)
@@ -166,7 +226,18 @@ def search(n: int, m: int, L, D, zs, zn, s) -> int:
 
 
 def lambda_(n: int, m: int, a, Q, F, s) -> int:
-    """lambda/mlambda integer least-square estimation"""
+    """
+    lambda/MLAMBDA integer least-square estimation.
+
+    :param int n: number of float parameters
+    :param int m: number of fixed solutions
+    :param list a: float parameters (n x 1) (double-diff phase biases)
+    :param list Q: covariance matrix of float parameters (n x n)
+    :param list F: fixed solutions (n x m), output
+    :param list s: sums of squared residuals of the fixed solutions (1 x m), output
+    :return: status (0: ok,other:error)
+    :rtype: int
+    """
     if n <= 0 or m <= 0:
         return -1
     L = zeros(n, n)
@@ -185,6 +256,15 @@ def lambda_(n: int, m: int, a, Q, F, s) -> int:
 
 
 def lambda_reduction(n: int, Q, Z) -> int:
+    """
+    LAMBDA reduction.
+
+    :param int n: number of float parameters
+    :param list Q: covariance matrix of float parameters (n x n)
+    :param list Z: LAMBDA reduction matrix (n x n), output
+    :return: status (0: ok,other:error)
+    :rtype: int
+    """
     if n <= 0:
         return -1
     L = zeros(n, n)
@@ -200,6 +280,18 @@ def lambda_reduction(n: int, Q, Z) -> int:
 
 
 def lambda_search(n: int, m: int, a, Q, F, s) -> int:
+    """
+    MLAMBDA search.
+
+    :param int n: number of float parameters
+    :param int m: number of fixed solutions
+    :param list a: float parameters (n x 1)
+    :param list Q: covariance matrix of float parameters (n x n)
+    :param list F: fixed solutions (n x m), output
+    :param list s: sums of squared residuals of the fixed solutions (1 x m), output
+    :return: status (0: ok,other:error)
+    :rtype: int
+    """
     if n <= 0 or m <= 0:
         return -1
     L = zeros(n, n)

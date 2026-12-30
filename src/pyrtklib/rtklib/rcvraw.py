@@ -7,14 +7,11 @@ functions - navigation message decoders shared by the receiver formats
 D1/D2, NavIC) and the raw data control struct with the input dispatchers.
 
 Receiver-dependent decoders live in ``pyrtklib.rtklib.rcv`` (one module per
-rcv/*.c file) and are imported lazily by ``input_raw``/``input_rawf``.
+``rcv/*.c`` file) and are imported lazily by ``input_raw``/``input_rawf``.
 
 Copyright (C) 2009-2020 T.Takasu, rtklibexplorer contributors (BSD-2-Clause).
 Python port for PyRTKLIB.
 """
-
-# pylint: disable=invalid-name,too-many-locals,too-many-statements,too-many-lines
-# pylint: disable=too-many-instance-attributes,too-many-return-statements
 
 import importlib
 import math
@@ -37,15 +34,15 @@ from pyrtklib.rtklib.rtkcmn import (
 from pyrtklib.rtklib.rtklib_h import *  # pylint: disable=wildcard-import,unused-wildcard-import
 
 P2_8 = 0.00390625
-P2_15 = 3.051757812500000E-05
-P2_28 = 3.725290298461914E-09
-P2_34 = 5.820766091346740E-11
-P2_41 = 4.547473508864641E-13
-P2_46 = 1.421085471520200E-14
-P2_51 = 4.440892098500626E-16
-P2_59 = 1.734723475976810E-18
-P2_66 = 1.355252715606881E-20
-P2_68 = 3.388131789017201E-21
+P2_15 = 3.051757812500000e-05
+P2_28 = 3.725290298461914e-09
+P2_34 = 5.820766091346740e-11
+P2_41 = 4.547473508864641e-13
+P2_46 = 1.421085471520200e-14
+P2_51 = 4.440892098500626e-16
+P2_59 = 1.734723475976810e-18
+P2_66 = 1.355252715606881e-20
+P2_68 = 3.388131789017201e-21
 P2P11 = 2048.0
 P2P12 = 4096.0
 P2P14 = 16384.0
@@ -54,50 +51,140 @@ P2P16 = 65536.0
 
 
 def i32(x: int) -> int:
-    """wrap to int32"""
+    """
+    Wrap an integer to a signed 32-bit integer.
+
+    :param int x: input value
+    :return: wrapped value
+    :rtype: int
+    """
     x &= 0xFFFFFFFF
     return x - 0x100000000 if x & 0x80000000 else x
 
 
 def u32(x: int) -> int:
+    """
+    Wrap an integer to an unsigned 32-bit integer.
+
+    :param int x: input value
+    :return: wrapped value
+    :rtype: int
+    """
     return x & 0xFFFFFFFF
 
 
 def getbitu2(buff, p1, l1, p2, l2) -> int:
-    """get two component bits"""
+    """
+    Get two components of an unsigned bit field.
+
+    :param bytes buff: data buffer
+    :param int p1: start bit of the first component
+    :param int l1: length of the first component (bits)
+    :param int p2: start bit of the second component
+    :param int l2: length of the second component (bits)
+    :return: unsigned value
+    :rtype: int
+    """
     return u32((getbitu(buff, p1, l1) << l2) + getbitu(buff, p2, l2))
 
 
 def getbits2(buff, p1, l1, p2, l2) -> int:
+    """
+    Get two components of a signed bit field.
+
+    :param bytes buff: data buffer
+    :param int p1: start bit of the first component
+    :param int l1: length of the first component (bits)
+    :param int p2: start bit of the second component
+    :param int l2: length of the second component (bits)
+    :return: signed value
+    :rtype: int
+    """
     if getbitu(buff, p1, 1):
         return i32((getbits(buff, p1, l1) << l2) + getbitu(buff, p2, l2))
     return i32(getbitu2(buff, p1, l1, p2, l2))
 
 
 def getbitu3(buff, p1, l1, p2, l2, p3, l3) -> int:
-    """get three component bits"""
-    return u32((getbitu(buff, p1, l1) << (l2 + l3)) + (getbitu(buff, p2, l2) << l3)
-               + getbitu(buff, p3, l3))
+    """
+    Get three components of an unsigned bit field.
+
+    :param bytearray buff: data buffer
+    :param int p1: start bit of the first component
+    :param int l1: length of the first component (bits)
+    :param int p2: start bit of the second component
+    :param int l2: length of the second component (bits)
+    :param int p3: start bit of the third component
+    :param int l3: length of the third component (bits)
+    :return: unsigned value
+    :rtype: int
+    """
+    return u32(
+        (getbitu(buff, p1, l1) << (l2 + l3))
+        + (getbitu(buff, p2, l2) << l3)
+        + getbitu(buff, p3, l3)
+    )
 
 
 def getbits3(buff, p1, l1, p2, l2, p3, l3) -> int:
+    """
+    Get three components of a signed bit field.
+
+    :param bytearray buff: data buffer
+    :param int p1: start bit of the first component
+    :param int l1: length of the first component (bits)
+    :param int p2: start bit of the second component
+    :param int l2: length of the second component (bits)
+    :param int p3: start bit of the third component
+    :param int l3: length of the third component (bits)
+    :return: signed value
+    :rtype: int
+    """
     if getbitu(buff, p1, 1):
-        return i32((getbits(buff, p1, l1) << (l2 + l3))
-                   + (getbitu(buff, p2, l2) << l3) + getbitu(buff, p3, l3))
+        return i32(
+            (getbits(buff, p1, l1) << (l2 + l3))
+            + (getbitu(buff, p2, l2) << l3)
+            + getbitu(buff, p3, l3)
+        )
     return i32(getbitu3(buff, p1, l1, p2, l2, p3, l3))
 
 
 def merge_two_u(a: int, b: int, n: int) -> int:
-    """merge two components"""
+    """
+    Merge two components into an unsigned value.
+
+    :param int a: upper component
+    :param int b: lower component
+    :param int n: number of bits of the lower component
+    :return: unsigned value
+    :rtype: int
+    """
     return u32((a << n) + b)
 
 
 def merge_two_s(a: int, b: int, n: int) -> int:
+    """
+    Merge two components into a signed value.
+
+    :param int a: upper component
+    :param int b: lower component
+    :param int n: number of bits of the lower component
+    :return: signed value
+    :rtype: int
+    """
     return i32((a << n) + b)
 
 
 def getbitg(buff, pos: int, len_: int) -> float:
-    """get sign-magnitude bits"""
+    """
+    Get a sign-magnitude bit field.
+
+    :param bytearray buff: data buffer
+    :param int pos: bit position from the start of the data
+    :param int len_: length
+    :return: signed value
+    :rtype: float
+    """
     value = float(getbitu(buff, pos + 1, len_ - 1))
     return -value if getbitu(buff, pos, 1) else value
 
@@ -118,40 +205,74 @@ def _eph0():
 
 # NavIC/IRNSS -----------------------------------------------------------------
 def decode_irn_eph(buff, eph) -> int:
-    """decode NavIC/IRNSS ephemeris"""
+    """
+    Decode NavIC/IRNSS ephemeris.
+
+    :param bytearray buff: data buffer
+    :param eph_t eph: broadcast ephemeris
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_irn_eph:\n")
     e = _eph0()
     i = 8  # subframe 1
-    tow1 = getbitu(buff, i, 17) * 12.0; i += 17 + 2
-    id1 = getbitu(buff, i, 2); i += 2 + 1
-    week = getbitu(buff, i, 10); i += 10
-    e.f0 = getbits(buff, i, 22) * P2_31; i += 22
-    e.f1 = getbits(buff, i, 16) * P2_43; i += 16
-    e.f2 = getbits(buff, i, 8) * P2_55; i += 8
-    e.sva = getbitu(buff, i, 4); i += 4
-    toc = getbitu(buff, i, 16) * 16.0; i += 16
-    e.tgd[0] = getbits(buff, i, 8) * P2_31; i += 8
-    e.deln = getbits(buff, i, 22) * P2_41 * SC2RAD; i += 22
-    e.iode = getbitu(buff, i, 8); i += 8 + 10
-    e.svh = getbitu(buff, i, 2); i += 2
-    e.cuc = getbits(buff, i, 15) * P2_28; i += 15
-    e.cus = getbits(buff, i, 15) * P2_28; i += 15
-    e.cic = getbits(buff, i, 15) * P2_28; i += 15
-    e.cis = getbits(buff, i, 15) * P2_28; i += 15
-    e.crc = getbits(buff, i, 15) * 0.0625; i += 15
-    e.crs = getbits(buff, i, 15) * 0.0625; i += 15
+    tow1 = getbitu(buff, i, 17) * 12.0
+    i += 17 + 2
+    id1 = getbitu(buff, i, 2)
+    i += 2 + 1
+    week = getbitu(buff, i, 10)
+    i += 10
+    e.f0 = getbits(buff, i, 22) * P2_31
+    i += 22
+    e.f1 = getbits(buff, i, 16) * P2_43
+    i += 16
+    e.f2 = getbits(buff, i, 8) * P2_55
+    i += 8
+    e.sva = getbitu(buff, i, 4)
+    i += 4
+    toc = getbitu(buff, i, 16) * 16.0
+    i += 16
+    e.tgd[0] = getbits(buff, i, 8) * P2_31
+    i += 8
+    e.deln = getbits(buff, i, 22) * P2_41 * SC2RAD
+    i += 22
+    e.iode = getbitu(buff, i, 8)
+    i += 8 + 10
+    e.svh = getbitu(buff, i, 2)
+    i += 2
+    e.cuc = getbits(buff, i, 15) * P2_28
+    i += 15
+    e.cus = getbits(buff, i, 15) * P2_28
+    i += 15
+    e.cic = getbits(buff, i, 15) * P2_28
+    i += 15
+    e.cis = getbits(buff, i, 15) * P2_28
+    i += 15
+    e.crc = getbits(buff, i, 15) * 0.0625
+    i += 15
+    e.crs = getbits(buff, i, 15) * 0.0625
+    i += 15
     e.idot = getbits(buff, i, 14) * P2_43 * SC2RAD
 
     i = 8 * 37 + 8  # subframe 2
-    tow2 = getbitu(buff, i, 17) * 12.0; i += 17 + 2
-    id2 = getbitu(buff, i, 2); i += 2 + 1
-    e.M0 = getbits(buff, i, 32) * P2_31 * SC2RAD; i += 32
-    e.toes = getbitu(buff, i, 16) * 16.0; i += 16
-    e.e = getbitu(buff, i, 32) * P2_33; i += 32
-    sqrtA = getbitu(buff, i, 32) * P2_19; i += 32
-    e.OMG0 = getbits(buff, i, 32) * P2_31 * SC2RAD; i += 32
-    e.omg = getbits(buff, i, 32) * P2_31 * SC2RAD; i += 32
-    e.OMGd = getbits(buff, i, 22) * P2_41 * SC2RAD; i += 22
+    tow2 = getbitu(buff, i, 17) * 12.0
+    i += 17 + 2
+    id2 = getbitu(buff, i, 2)
+    i += 2 + 1
+    e.M0 = getbits(buff, i, 32) * P2_31 * SC2RAD
+    i += 32
+    e.toes = getbitu(buff, i, 16) * 16.0
+    i += 16
+    e.e = getbitu(buff, i, 32) * P2_33
+    i += 32
+    sqrtA = getbitu(buff, i, 32) * P2_19
+    i += 32
+    e.OMG0 = getbits(buff, i, 32) * P2_31 * SC2RAD
+    i += 32
+    e.omg = getbits(buff, i, 32) * P2_31 * SC2RAD
+    i += 32
+    e.OMGd = getbits(buff, i, 22) * P2_41 * SC2RAD
+    i += 22
     e.i0 = getbits(buff, i, 32) * P2_31 * SC2RAD
 
     if id1 != 0 or id2 != 1 or tow1 + 12.0 != tow2 or toc != e.toes:
@@ -172,7 +293,14 @@ def decode_irn_eph(buff, eph) -> int:
 
 
 def decode_irn_ion(buff, ion) -> int:
-    """decode NavIC/IRNSS iono parameters"""
+    """
+    Decode NavIC/IRNSS iono parameters.
+
+    :param bytearray buff: data buffer
+    :param list ion: ionosphere parameters
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_irn_ion:\n")
     id3 = getbitu(buff, 8 * 37 * 2 + 30, 6)
     id4 = getbitu(buff, 8 * 37 * 3 + 30, 6)
@@ -184,12 +312,20 @@ def decode_irn_ion(buff, ion) -> int:
         return 0
     sc = (P2_30, P2_27, P2_24, P2_24, P2P11, P2P14, P2P16, P2P16)
     for k in range(8):
-        ion[k] = getbits(buff, i, 8) * sc[k]; i += 8
+        ion[k] = getbits(buff, i, 8) * sc[k]
+        i += 8
     return 1
 
 
 def decode_irn_utc(buff, utc) -> int:
-    """decode NavIC/IRNSS UTC parameters"""
+    """
+    Decode NavIC/IRNSS UTC parameters.
+
+    :param bytearray buff: data buffer
+    :param list utc: UTC parameters
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_irn_utc:\n")
     id3 = getbitu(buff, 8 * 37 * 2 + 30, 6)
     id4 = getbitu(buff, 8 * 37 * 3 + 30, 6)
@@ -199,20 +335,41 @@ def decode_irn_utc(buff, utc) -> int:
         i = 8 * 37 * 3 + 36
     else:
         return 0
-    utc[0] = getbits(buff, i, 16) * P2_35; i += 16  # A0
-    utc[1] = getbits(buff, i, 13) * P2_51; i += 13  # A1
-    utc[8] = getbits(buff, i, 7) * P2_68; i += 7  # A2
-    utc[4] = float(getbits(buff, i, 8)); i += 8  # dt_LS
-    utc[2] = getbitu(buff, i, 16) * 16.0; i += 16  # tot
-    utc[3] = float(getbitu(buff, i, 10)); i += 10  # WNt
-    utc[5] = float(getbitu(buff, i, 10)); i += 10  # WN_LSF
-    utc[6] = float(getbitu(buff, i, 4)); i += 4  # DN
+    utc[0] = getbits(buff, i, 16) * P2_35
+    i += 16  # A0
+    utc[1] = getbits(buff, i, 13) * P2_51
+    i += 13  # A1
+    utc[8] = getbits(buff, i, 7) * P2_68
+    i += 7  # A2
+    utc[4] = float(getbits(buff, i, 8))
+    i += 8  # dt_LS
+    utc[2] = getbitu(buff, i, 16) * 16.0
+    i += 16  # tot
+    utc[3] = float(getbitu(buff, i, 10))
+    i += 10  # WNt
+    utc[5] = float(getbitu(buff, i, 10))
+    i += 10  # WN_LSF
+    utc[6] = float(getbitu(buff, i, 4))
+    i += 4  # DN
     utc[7] = float(getbits(buff, i, 8))  # dt_LSF
     return 1
 
 
 def decode_irn_nav(buff, eph, ion, utc) -> int:
-    """decode NavIC/IRNSS navigation data (eph/ion/utc: None = not output)"""
+    """
+    Decode NavIC/IRNSS navigation data (eph/ion/UTC: None = not output).
+
+    :param bytearray buff: subframe data (CRC checked), 37 bytes for each of the
+        subframes 1-4
+    :param eph: NavIC/IRNSS ephemeris (None: not output)
+    :type eph: eph_t or None
+    :param ion: NavIC/IRNSS iono parameters (None: not output)
+    :type ion: list or None
+    :param utc: NavIC/IRNSS UTC parameters (None: not output)
+    :type utc: list or None
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_irn_nav:\n")
     if eph is not None and not decode_irn_eph(buff, eph):
         return 0
@@ -225,65 +382,105 @@ def decode_irn_nav(buff, eph, ion, utc) -> int:
 
 # Galileo ---------------------------------------------------------------------
 def decode_gal_inav_eph(buff, eph) -> int:
-    """decode Galileo I/NAV ephemeris"""
+    """
+    Decode Galileo I/NAV ephemeris.
+
+    :param bytearray buff: data buffer
+    :param eph_t eph: broadcast ephemeris
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_gal_inav_eph:\n")
     e = _eph0()
     type_ = [0] * 6
     iod_nav = [0] * 4
     i = 128  # word type 1
-    type_[0] = getbitu(buff, i, 6); i += 6
-    iod_nav[0] = getbitu(buff, i, 10); i += 10
-    e.toes = getbitu(buff, i, 14) * 60.0; i += 14
-    e.M0 = getbits(buff, i, 32) * P2_31 * SC2RAD; i += 32
-    e.e = getbitu(buff, i, 32) * P2_33; i += 32
+    type_[0] = getbitu(buff, i, 6)
+    i += 6
+    iod_nav[0] = getbitu(buff, i, 10)
+    i += 10
+    e.toes = getbitu(buff, i, 14) * 60.0
+    i += 14
+    e.M0 = getbits(buff, i, 32) * P2_31 * SC2RAD
+    i += 32
+    e.e = getbitu(buff, i, 32) * P2_33
+    i += 32
     sqrtA = getbitu(buff, i, 32) * P2_19
 
     i = 128 * 2  # word type 2
-    type_[1] = getbitu(buff, i, 6); i += 6
-    iod_nav[1] = getbitu(buff, i, 10); i += 10
-    e.OMG0 = getbits(buff, i, 32) * P2_31 * SC2RAD; i += 32
-    e.i0 = getbits(buff, i, 32) * P2_31 * SC2RAD; i += 32
-    e.omg = getbits(buff, i, 32) * P2_31 * SC2RAD; i += 32
+    type_[1] = getbitu(buff, i, 6)
+    i += 6
+    iod_nav[1] = getbitu(buff, i, 10)
+    i += 10
+    e.OMG0 = getbits(buff, i, 32) * P2_31 * SC2RAD
+    i += 32
+    e.i0 = getbits(buff, i, 32) * P2_31 * SC2RAD
+    i += 32
+    e.omg = getbits(buff, i, 32) * P2_31 * SC2RAD
+    i += 32
     e.idot = getbits(buff, i, 14) * P2_43 * SC2RAD
 
     i = 128 * 3  # word type 3
-    type_[2] = getbitu(buff, i, 6); i += 6
-    iod_nav[2] = getbitu(buff, i, 10); i += 10
-    e.OMGd = getbits(buff, i, 24) * P2_43 * SC2RAD; i += 24
-    e.deln = getbits(buff, i, 16) * P2_43 * SC2RAD; i += 16
-    e.cuc = getbits(buff, i, 16) * P2_29; i += 16
-    e.cus = getbits(buff, i, 16) * P2_29; i += 16
-    e.crc = getbits(buff, i, 16) * P2_5; i += 16
-    e.crs = getbits(buff, i, 16) * P2_5; i += 16
+    type_[2] = getbitu(buff, i, 6)
+    i += 6
+    iod_nav[2] = getbitu(buff, i, 10)
+    i += 10
+    e.OMGd = getbits(buff, i, 24) * P2_43 * SC2RAD
+    i += 24
+    e.deln = getbits(buff, i, 16) * P2_43 * SC2RAD
+    i += 16
+    e.cuc = getbits(buff, i, 16) * P2_29
+    i += 16
+    e.cus = getbits(buff, i, 16) * P2_29
+    i += 16
+    e.crc = getbits(buff, i, 16) * P2_5
+    i += 16
+    e.crs = getbits(buff, i, 16) * P2_5
+    i += 16
     e.sva = getbitu(buff, i, 8)
 
     i = 128 * 4  # word type 4
-    type_[3] = getbitu(buff, i, 6); i += 6
-    iod_nav[3] = getbitu(buff, i, 10); i += 10
-    svid = getbitu(buff, i, 6); i += 6
-    e.cic = getbits(buff, i, 16) * P2_29; i += 16
-    e.cis = getbits(buff, i, 16) * P2_29; i += 16
-    toc = getbitu(buff, i, 14) * 60.0; i += 14
-    e.f0 = getbits(buff, i, 31) * P2_34; i += 31
-    e.f1 = getbits(buff, i, 21) * P2_46; i += 21
+    type_[3] = getbitu(buff, i, 6)
+    i += 6
+    iod_nav[3] = getbitu(buff, i, 10)
+    i += 10
+    svid = getbitu(buff, i, 6)
+    i += 6
+    e.cic = getbits(buff, i, 16) * P2_29
+    i += 16
+    e.cis = getbits(buff, i, 16) * P2_29
+    i += 16
+    toc = getbitu(buff, i, 14) * 60.0
+    i += 14
+    e.f0 = getbits(buff, i, 31) * P2_34
+    i += 31
+    e.f1 = getbits(buff, i, 21) * P2_46
+    i += 21
     e.f2 = getbits(buff, i, 6) * P2_59
 
     i = 128 * 5  # word type 5
-    type_[4] = getbitu(buff, i, 6); i += 6 + 11 + 11 + 14 + 5
-    e.tgd[0] = getbits(buff, i, 10) * P2_32; i += 10  # BGD E5a/E1
-    e.tgd[1] = getbits(buff, i, 10) * P2_32; i += 10  # BGD E5b/E1
-    e5b_hs = getbitu(buff, i, 2); i += 2
-    e1b_hs = getbitu(buff, i, 2); i += 2
-    e5b_dvs = getbitu(buff, i, 1); i += 1
-    e1b_dvs = getbitu(buff, i, 1); i += 1
-    week = getbitu(buff, i, 12); i += 12  # gst-week
+    type_[4] = getbitu(buff, i, 6)
+    i += 6 + 11 + 11 + 14 + 5
+    e.tgd[0] = getbits(buff, i, 10) * P2_32
+    i += 10  # BGD E5a/E1
+    e.tgd[1] = getbits(buff, i, 10) * P2_32
+    i += 10  # BGD E5b/E1
+    e5b_hs = getbitu(buff, i, 2)
+    i += 2
+    e1b_hs = getbitu(buff, i, 2)
+    i += 2
+    e5b_dvs = getbitu(buff, i, 1)
+    i += 1
+    e1b_dvs = getbitu(buff, i, 1)
+    i += 1
+    week = getbitu(buff, i, 12)
+    i += 12  # gst-week
     tow = getbitu(buff, i, 20)
 
     if type_[:5] != [1, 2, 3, 4, 5]:
         trace(3, "decode_gal_inav error: type=%d %d %d %d %d\n" % tuple(type_[:5]))
         return 0
-    if (iod_nav[0] != iod_nav[1] or iod_nav[0] != iod_nav[2]
-            or iod_nav[0] != iod_nav[3]):
+    if iod_nav[0] != iod_nav[1] or iod_nav[0] != iod_nav[2] or iod_nav[0] != iod_nav[3]:
         trace(3, "decode_gal_inav error: iod_nav=%d %d %d %d\n" % tuple(iod_nav))
         return 0
     e.sat = satno(SYS_GAL, svid)
@@ -308,24 +505,42 @@ def decode_gal_inav_eph(buff, eph) -> int:
 
 
 def _gal_ion(buff, i, ion):
-    ion[0] = getbitu(buff, i, 11) * 0.25; i += 11
-    ion[1] = getbits(buff, i, 11) * P2_8; i += 11
-    ion[2] = getbits(buff, i, 14) * P2_15; i += 14
+    ion[0] = getbitu(buff, i, 11) * 0.25
+    i += 11
+    ion[1] = getbits(buff, i, 11) * P2_8
+    i += 11
+    ion[2] = getbits(buff, i, 14) * P2_15
+    i += 14
     ion[3] = float(getbitu(buff, i, 5))
 
 
 def _gal_utc(buff, i, utc):
-    utc[0] = getbits(buff, i, 32) * P2_30; i += 32  # A0
-    utc[1] = getbits(buff, i, 24) * P2_50; i += 24  # A1
-    utc[4] = float(getbits(buff, i, 8)); i += 8  # dt_LS
-    utc[2] = getbitu(buff, i, 8) * 3600.0; i += 8  # tot
-    utc[3] = float(getbitu(buff, i, 8)); i += 8  # WNt
-    utc[5] = float(getbitu(buff, i, 8)); i += 8  # WN_LSF
-    utc[6] = float(getbitu(buff, i, 3)); i += 3  # DN
+    utc[0] = getbits(buff, i, 32) * P2_30
+    i += 32  # A0
+    utc[1] = getbits(buff, i, 24) * P2_50
+    i += 24  # A1
+    utc[4] = float(getbits(buff, i, 8))
+    i += 8  # dt_LS
+    utc[2] = getbitu(buff, i, 8) * 3600.0
+    i += 8  # tot
+    utc[3] = float(getbitu(buff, i, 8))
+    i += 8  # WNt
+    utc[5] = float(getbitu(buff, i, 8))
+    i += 8  # WN_LSF
+    utc[6] = float(getbitu(buff, i, 3))
+    i += 3  # DN
     utc[7] = float(getbits(buff, i, 8))  # dt_LSF
 
 
 def decode_gal_inav_ion(buff, ion) -> int:
+    """
+    Decode Galileo I/NAV iono parameters.
+
+    :param bytearray buff: data buffer
+    :param list ion: ionosphere parameters
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_gal_inav_ion:\n")
     i = 128 * 5
     if getbitu(buff, i, 6) != 5:
@@ -335,6 +550,14 @@ def decode_gal_inav_ion(buff, ion) -> int:
 
 
 def decode_gal_inav_utc(buff, utc) -> int:
+    """
+    Decode Galileo I/NAV UTC parameters.
+
+    :param bytearray buff: data buffer
+    :param list utc: UTC parameters
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_gal_inav_utc:\n")
     i = 128 * 6
     if getbitu(buff, i, 6) != 6:
@@ -344,7 +567,17 @@ def decode_gal_inav_utc(buff, utc) -> int:
 
 
 def decode_gal_inav(buff, eph, ion, utc) -> int:
-    """decode Galileo I/NAV navigation data"""
+    """
+    Decode Galileo I/NAV navigation data.
+
+    :param bytearray buff: I/NAV data (CRC checked), 16 bytes for each of the word types
+        0-6
+    :param eph_t eph: Galileo I/NAV ephemeris (None: not output)
+    :param list ion: Galileo I/NAV iono parameters (None: not output)
+    :param list utc: Galileo I/NAV UTC parameters (None: not output)
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_gal_inav:\n")
     if eph is not None and not decode_gal_inav_eph(buff, eph):
         return 0
@@ -356,7 +589,14 @@ def decode_gal_inav(buff, eph, ion, utc) -> int:
 
 
 def decode_gal_fnav_eph(buff, eph) -> int:
-    """decode Galileo F/NAV ephemeris"""
+    """
+    Decode Galileo F/NAV ephemeris.
+
+    :param bytes buff: data buffer
+    :param eph_t eph: broadcast ephemeris
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_gal_fnav_eph:\n")
     e = _eph0()
     tow = [0.0] * 4
@@ -364,60 +604,94 @@ def decode_gal_fnav_eph(buff, eph) -> int:
     type_ = [0] * 4
     iod_nav = [0] * 4
     i = 0  # page type 1
-    type_[0] = getbitu(buff, i, 6); i += 6
-    svid = getbitu(buff, i, 6); i += 6
-    iod_nav[0] = getbitu(buff, i, 10); i += 10
-    toc = getbitu(buff, i, 14) * 60.0; i += 14
-    e.f0 = getbits(buff, i, 31) * P2_34; i += 31
-    e.f1 = getbits(buff, i, 21) * P2_46; i += 21
-    e.f2 = getbits(buff, i, 6) * P2_59; i += 6
-    e.sva = getbitu(buff, i, 8); i += 8 + 11 + 11 + 14 + 5
-    e.tgd[0] = getbits(buff, i, 10) * P2_32; i += 10  # BGD E5a/E1
-    e5a_hs = getbitu(buff, i, 2); i += 2
-    week[0] = getbitu(buff, i, 12); i += 12  # gst-week
-    tow[0] = getbitu(buff, i, 20); i += 20
+    type_[0] = getbitu(buff, i, 6)
+    i += 6
+    svid = getbitu(buff, i, 6)
+    i += 6
+    iod_nav[0] = getbitu(buff, i, 10)
+    i += 10
+    toc = getbitu(buff, i, 14) * 60.0
+    i += 14
+    e.f0 = getbits(buff, i, 31) * P2_34
+    i += 31
+    e.f1 = getbits(buff, i, 21) * P2_46
+    i += 21
+    e.f2 = getbits(buff, i, 6) * P2_59
+    i += 6
+    e.sva = getbitu(buff, i, 8)
+    i += 8 + 11 + 11 + 14 + 5
+    e.tgd[0] = getbits(buff, i, 10) * P2_32
+    i += 10  # BGD E5a/E1
+    e5a_hs = getbitu(buff, i, 2)
+    i += 2
+    week[0] = getbitu(buff, i, 12)
+    i += 12  # gst-week
+    tow[0] = getbitu(buff, i, 20)
+    i += 20
     e5a_dvs = getbitu(buff, i, 1)
 
     i = 31 * 8  # page type 2
-    type_[1] = getbitu(buff, i, 6); i += 6
-    iod_nav[1] = getbitu(buff, i, 10); i += 10
-    e.M0 = getbits(buff, i, 32) * P2_31 * SC2RAD; i += 32
-    e.OMGd = getbits(buff, i, 24) * P2_43 * SC2RAD; i += 24
-    e.e = getbitu(buff, i, 32) * P2_33; i += 32
-    sqrtA = getbitu(buff, i, 32) * P2_19; i += 32
-    e.OMG0 = getbits(buff, i, 32) * P2_31 * SC2RAD; i += 32
-    e.idot = getbits(buff, i, 14) * P2_43 * SC2RAD; i += 14
-    week[1] = getbitu(buff, i, 12); i += 12
+    type_[1] = getbitu(buff, i, 6)
+    i += 6
+    iod_nav[1] = getbitu(buff, i, 10)
+    i += 10
+    e.M0 = getbits(buff, i, 32) * P2_31 * SC2RAD
+    i += 32
+    e.OMGd = getbits(buff, i, 24) * P2_43 * SC2RAD
+    i += 24
+    e.e = getbitu(buff, i, 32) * P2_33
+    i += 32
+    sqrtA = getbitu(buff, i, 32) * P2_19
+    i += 32
+    e.OMG0 = getbits(buff, i, 32) * P2_31 * SC2RAD
+    i += 32
+    e.idot = getbits(buff, i, 14) * P2_43 * SC2RAD
+    i += 14
+    week[1] = getbitu(buff, i, 12)
+    i += 12
     tow[1] = getbitu(buff, i, 20)
 
     i = 62 * 8  # page type 3
-    type_[2] = getbitu(buff, i, 6); i += 6
-    iod_nav[2] = getbitu(buff, i, 10); i += 10
-    e.i0 = getbits(buff, i, 32) * P2_31 * SC2RAD; i += 32
-    e.omg = getbits(buff, i, 32) * P2_31 * SC2RAD; i += 32
-    e.deln = getbits(buff, i, 16) * P2_43 * SC2RAD; i += 16
-    e.cuc = getbits(buff, i, 16) * P2_29; i += 16
-    e.cus = getbits(buff, i, 16) * P2_29; i += 16
-    e.crc = getbits(buff, i, 16) * P2_5; i += 16
-    e.crs = getbits(buff, i, 16) * P2_5; i += 16
-    e.toes = getbitu(buff, i, 14) * 60.0; i += 14
-    week[2] = getbitu(buff, i, 12); i += 12
+    type_[2] = getbitu(buff, i, 6)
+    i += 6
+    iod_nav[2] = getbitu(buff, i, 10)
+    i += 10
+    e.i0 = getbits(buff, i, 32) * P2_31 * SC2RAD
+    i += 32
+    e.omg = getbits(buff, i, 32) * P2_31 * SC2RAD
+    i += 32
+    e.deln = getbits(buff, i, 16) * P2_43 * SC2RAD
+    i += 16
+    e.cuc = getbits(buff, i, 16) * P2_29
+    i += 16
+    e.cus = getbits(buff, i, 16) * P2_29
+    i += 16
+    e.crc = getbits(buff, i, 16) * P2_5
+    i += 16
+    e.crs = getbits(buff, i, 16) * P2_5
+    i += 16
+    e.toes = getbitu(buff, i, 14) * 60.0
+    i += 14
+    week[2] = getbitu(buff, i, 12)
+    i += 12
     tow[2] = getbitu(buff, i, 20)
 
     i = 93 * 8  # page type 4
-    type_[3] = getbitu(buff, i, 6); i += 6
-    iod_nav[3] = getbitu(buff, i, 10); i += 10
-    e.cic = getbits(buff, i, 16) * P2_29; i += 16
+    type_[3] = getbitu(buff, i, 6)
+    i += 6
+    iod_nav[3] = getbitu(buff, i, 10)
+    i += 10
+    e.cic = getbits(buff, i, 16) * P2_29
+    i += 16
     e.cis = getbits(buff, i, 16) * P2_29
 
     if type_ != [1, 2, 3, 4]:
-        trace(3, "decode_gal_fnav error: svid=%d type=%d %d %d %d\n"
-              % (svid, *type_))
+        trace(3, "decode_gal_fnav error: svid=%d type=%d %d %d %d\n" % (svid, *type_))
         return 0
-    if (iod_nav[0] != iod_nav[1] or iod_nav[0] != iod_nav[2]
-            or iod_nav[0] != iod_nav[3]):
-        trace(3, "decode_gal_fnav error: svid=%d iod_nav=%d %d %d %d\n"
-              % (svid, *iod_nav))
+    if iod_nav[0] != iod_nav[1] or iod_nav[0] != iod_nav[2] or iod_nav[0] != iod_nav[3]:
+        trace(
+            3, "decode_gal_fnav error: svid=%d iod_nav=%d %d %d %d\n" % (svid, *iod_nav)
+        )
         return 0
     e.sat = satno(SYS_GAL, svid)
     if not e.sat:
@@ -442,6 +716,14 @@ def decode_gal_fnav_eph(buff, eph) -> int:
 
 
 def decode_gal_fnav_ion(buff, ion) -> int:
+    """
+    Decode Galileo F/NAV iono parameters.
+
+    :param bytes buff: data buffer
+    :param list ion: ionosphere parameters
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_gal_fnav_ion:\n")
     if getbitu(buff, 0, 6) != 1:
         return 0
@@ -450,6 +732,14 @@ def decode_gal_fnav_ion(buff, ion) -> int:
 
 
 def decode_gal_fnav_utc(buff, utc) -> int:
+    """
+    Decode Galileo F/NAV UTC parameters.
+
+    :param bytes buff: data buffer
+    :param list utc: UTC parameters
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_gal_fnav_utc:\n")
     i = 93 * 8
     if getbitu(buff, i, 6) != 4:
@@ -459,7 +749,16 @@ def decode_gal_fnav_utc(buff, utc) -> int:
 
 
 def decode_gal_fnav(buff, eph, ion, utc) -> int:
-    """decode Galileo F/NAV navigation data"""
+    """
+    Decode Galileo F/NAV navigation data.
+
+    :param bytes buff: F/NAV data (CRC checked), 31 bytes for each of the page types 1-6
+    :param eph_t eph: Galileo F/NAV ephemeris (None: not output)
+    :param list ion: Galileo F/NAV iono parameters (None: not output)
+    :param list utc: Galileo F/NAV UTC parameters (None: not output)
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_gal_fnav:\n")
     if eph is not None and not decode_gal_fnav_eph(buff, eph):
         return 0
@@ -485,7 +784,14 @@ def _bds_finish(e, toc_bds, sow1, flag):
 
 
 def decode_bds_d1_eph(buff, eph) -> int:
-    """decode BDS D1 ephemeris"""
+    """
+    Decode BDS D1 ephemeris.
+
+    :param bytearray buff: data buffer
+    :param eph_t eph: broadcast ephemeris
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     e = _eph0()
     i = 0  # subframe 1
     frn1 = getbitu(buff, i + 15, 3)
@@ -495,8 +801,8 @@ def decode_bds_d1_eph(buff, eph) -> int:
     e.sva = getbitu(buff, i + 48, 4)
     e.week = getbitu(buff, i + 60, 13)  # week in BDT
     toc_bds = getbitu2(buff, i + 73, 9, i + 90, 8) * 8.0
-    e.tgd[0] = getbits(buff, i + 98, 10) * 0.1 * 1E-9
-    e.tgd[1] = getbits2(buff, i + 108, 4, i + 120, 6) * 0.1 * 1E-9
+    e.tgd[0] = getbits(buff, i + 98, 10) * 0.1 * 1e-9
+    e.tgd[1] = getbits2(buff, i + 108, 4, i + 120, 6) * 0.1 * 1e-9
     e.f2 = getbits(buff, i + 214, 11) * P2_66
     e.f0 = getbits2(buff, i + 225, 7, i + 240, 17) * P2_33
     e.f1 = getbits2(buff, i + 257, 5, i + 270, 17) * P2_50
@@ -543,6 +849,14 @@ def decode_bds_d1_eph(buff, eph) -> int:
 
 
 def decode_bds_d1_ion(buff, ion) -> int:
+    """
+    Decode BDS D1 iono parameters.
+
+    :param bytearray buff: data buffer
+    :param list ion: ionosphere parameters
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_bds_d1_ion:\n")
     i = 0
     if getbitu(buff, i + 15, 3) != 1:
@@ -573,6 +887,14 @@ def _bds_utc(buff, i, utc, sow_signed, wn_pos):
 
 
 def decode_bds_d1_utc(buff, utc) -> int:
+    """
+    Decode BDS D1 UTC parameters.
+
+    :param bytearray buff: data buffer
+    :param list utc: UTC parameters
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_bds_d1_utc:\n")
     i = 8 * 38 * 4  # subframe 5
     if getbitu(buff, 15, 3) != 1:
@@ -584,7 +906,20 @@ def decode_bds_d1_utc(buff, utc) -> int:
 
 
 def decode_bds_d1(buff, eph, ion, utc) -> int:
-    """decode BDS D1 navigation data (IGSO/MEO)"""
+    """
+    Decode BDS D1 navigation data (IGSO/MEO).
+
+    :param bytearray buff: subframe data (parity checked), 38 bytes for each of the
+        subframes 1-5
+    :param eph: BDS D1 ephemeris (None: not output)
+    :type eph: eph_t or None
+    :param ion: BDS D1 iono parameters (None: not output)
+    :type ion: list or None
+    :param utc: BDS D1 UTC parameters (None: not output)
+    :type utc: list or None
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_bds_d1:\n")
     if eph is not None and not decode_bds_d1_eph(buff, eph):
         return 0
@@ -596,7 +931,14 @@ def decode_bds_d1(buff, eph, ion, utc) -> int:
 
 
 def decode_bds_d2_eph(buff, eph) -> int:
-    """decode BDS D2 ephemeris"""
+    """
+    Decode BDS D2 ephemeris.
+
+    :param bytearray buff: data buffer
+    :param eph_t eph: broadcast ephemeris
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_bds_d1_eph:\n")
     e = _eph0()
     i = 0  # page 1
@@ -607,8 +949,8 @@ def decode_bds_d2_eph(buff, eph) -> int:
     e.sva = getbitu(buff, i + 60, 4)
     e.week = getbitu(buff, i + 64, 13)  # week in BDT
     toc_bds = getbitu2(buff, i + 77, 5, i + 90, 12) * 8.0
-    e.tgd[0] = getbits(buff, i + 102, 10) * 0.1 * 1E-9
-    e.tgd[1] = getbits(buff, i + 120, 10) * 0.1 * 1E-9
+    e.tgd[0] = getbits(buff, i + 102, 10) * 0.1 * 1e-9
+    e.tgd[1] = getbits(buff, i + 120, 10) * 0.1 * 1e-9
 
     i = 8 * 38 * 2  # page 3
     pgn3 = getbitu(buff, i + 42, 4)
@@ -674,10 +1016,16 @@ def decode_bds_d2_eph(buff, eph) -> int:
         trace(3, "decode_bds_d2 error: pgn=%d %d %d %d %d %d %d %d %d\n" % pgn)
         return 0
     sow = (sow1, sow3, sow4, sow5, sow6, sow7, sow8, sow9, sow10)
-    if (sow3 != u32(sow1 + 6) or sow4 != u32(sow3 + 3) or sow5 != u32(sow4 + 3)
-            or sow6 != u32(sow5 + 3) or sow7 != u32(sow6 + 3)
-            or sow8 != u32(sow7 + 3) or sow9 != u32(sow8 + 3)
-            or sow10 != u32(sow9 + 3)):
+    if (
+        sow3 != u32(sow1 + 6)
+        or sow4 != u32(sow3 + 3)
+        or sow5 != u32(sow4 + 3)
+        or sow6 != u32(sow5 + 3)
+        or sow7 != u32(sow6 + 3)
+        or sow8 != u32(sow7 + 3)
+        or sow9 != u32(sow8 + 3)
+        or sow10 != u32(sow9 + 3)
+    ):
         trace(3, "decode_bds_d2 error: sow=%d %d %d %d %d %d %d %d %d\n" % sow)
         return 0
     if toc_bds != e.toes:
@@ -696,6 +1044,14 @@ def decode_bds_d2_eph(buff, eph) -> int:
 
 
 def decode_bds_d2_utc(buff, utc) -> int:
+    """
+    Decode BDS D2 UTC parameters.
+
+    :param bytes buff: data buffer
+    :param list utc: UTC parameters
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_bds_d2_utc:\n")
     i = 8 * 38 * 10  # subframe 5 page 102
     if getbitu(buff, 15, 3) != 1 or getbitu(buff, 42, 4) != 1:
@@ -707,7 +1063,18 @@ def decode_bds_d2_utc(buff, utc) -> int:
 
 
 def decode_bds_d2(buff, eph, utc) -> int:
-    """decode BDS D2 navigation data (GEO)"""
+    """
+    Decode BDS D2 navigation data (GEO).
+
+    :param bytes buff: subframe data (parity checked), 38 bytes for each of the pages
+        1-10 of subframe 1 and page 102 of subframe 5
+    :param eph: BDS D2 ephemeris (None: not output)
+    :type eph: eph_t or None
+    :param utc: BDS D2 UTC parameters (None: not output)
+    :type utc: list or None
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_bds_d2:\n")
     if eph is not None and not decode_bds_d2_eph(buff, eph):
         return 0
@@ -725,11 +1092,19 @@ _MASK_HAMMING = (
     (0xF8, 0x00, 0x0F, 0xFF, 0xF0, 0x00, 0x1F, 0xFF, 0xC0, 0x00, 0x80),
     (0x00, 0x00, 0x0F, 0xFF, 0xFF, 0xFF, 0xE0, 0x00, 0x00, 0x01, 0x00),
     (0xFF, 0xFF, 0xF0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00),
-    (0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xF8))
+    (0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xF8),
+)
 
 
 def test_glostr(buff) -> int:
-    """test hamming code of GLONASS navigation string"""
+    """
+    Test hamming code of GLONASS navigation string.
+
+    :param bytearray buff: navigation string with hamming code, 11 bytes from string bit
+        85 (0 padded)
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     n = 0
     cs = 0
     for i in range(8):
@@ -742,45 +1117,83 @@ def test_glostr(buff) -> int:
 
 
 def decode_glostr_eph(buff, geph) -> int:
-    """decode GLONASS ephemeris (geph.tof: frame time within 1/2 day)"""
+    """
+    Decode GLONASS ephemeris (geph.tof: frame time within 1/2 day).
+
+    :param bytearray buff: data buffer
+    :param geph_t geph: GLONASS broadcast ephemeris
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_glostr_eph:\n")
     g = geph_t(0, 0)
     i = 1
     # frame 1
-    frn1 = getbitu(buff, i, 4); i += 4 + 2
-    P1 = getbitu(buff, i, 2); i += 2
-    tk_h = getbitu(buff, i, 5); i += 5
-    tk_m = getbitu(buff, i, 6); i += 6
-    tk_s = getbitu(buff, i, 1) * 30; i += 1
-    g.vel[0] = getbitg(buff, i, 24) * P2_20 * 1E3; i += 24
-    g.acc[0] = getbitg(buff, i, 5) * P2_30 * 1E3; i += 5
-    g.pos[0] = getbitg(buff, i, 27) * P2_11 * 1E3; i += 27 + 4
+    frn1 = getbitu(buff, i, 4)
+    i += 4 + 2
+    P1 = getbitu(buff, i, 2)
+    i += 2
+    tk_h = getbitu(buff, i, 5)
+    i += 5
+    tk_m = getbitu(buff, i, 6)
+    i += 6
+    tk_s = getbitu(buff, i, 1) * 30
+    i += 1
+    g.vel[0] = getbitg(buff, i, 24) * P2_20 * 1e3
+    i += 24
+    g.acc[0] = getbitg(buff, i, 5) * P2_30 * 1e3
+    i += 5
+    g.pos[0] = getbitg(buff, i, 27) * P2_11 * 1e3
+    i += 27 + 4
     # frame 2
-    frn2 = getbitu(buff, i, 4); i += 4
-    Bn = getbitu(buff, i, 1); i += 1 + 2  # MSB of Bn
-    P2 = getbitu(buff, i, 1); i += 1
-    tb = getbitu(buff, i, 7); i += 7 + 5
-    g.vel[1] = getbitg(buff, i, 24) * P2_20 * 1E3; i += 24
-    g.acc[1] = getbitg(buff, i, 5) * P2_30 * 1E3; i += 5
-    g.pos[1] = getbitg(buff, i, 27) * P2_11 * 1E3; i += 27 + 4
+    frn2 = getbitu(buff, i, 4)
+    i += 4
+    Bn = getbitu(buff, i, 1)
+    i += 1 + 2  # MSB of Bn
+    P2 = getbitu(buff, i, 1)
+    i += 1
+    tb = getbitu(buff, i, 7)
+    i += 7 + 5
+    g.vel[1] = getbitg(buff, i, 24) * P2_20 * 1e3
+    i += 24
+    g.acc[1] = getbitg(buff, i, 5) * P2_30 * 1e3
+    i += 5
+    g.pos[1] = getbitg(buff, i, 27) * P2_11 * 1e3
+    i += 27 + 4
     # frame 3
-    frn3 = getbitu(buff, i, 4); i += 4
-    P3 = getbitu(buff, i, 1); i += 1
-    g.gamn = getbitg(buff, i, 11) * P2_40; i += 11 + 1
-    P = getbitu(buff, i, 2); i += 2
-    ln = getbitu(buff, i, 1); i += 1
-    g.vel[2] = getbitg(buff, i, 24) * P2_20 * 1E3; i += 24
-    g.acc[2] = getbitg(buff, i, 5) * P2_30 * 1E3; i += 5
-    g.pos[2] = getbitg(buff, i, 27) * P2_11 * 1E3; i += 27 + 4
+    frn3 = getbitu(buff, i, 4)
+    i += 4
+    P3 = getbitu(buff, i, 1)
+    i += 1
+    g.gamn = getbitg(buff, i, 11) * P2_40
+    i += 11 + 1
+    P = getbitu(buff, i, 2)
+    i += 2
+    ln = getbitu(buff, i, 1)
+    i += 1
+    g.vel[2] = getbitg(buff, i, 24) * P2_20 * 1e3
+    i += 24
+    g.acc[2] = getbitg(buff, i, 5) * P2_30 * 1e3
+    i += 5
+    g.pos[2] = getbitg(buff, i, 27) * P2_11 * 1e3
+    i += 27 + 4
     # frame 4
-    frn4 = getbitu(buff, i, 4); i += 4
-    g.taun = getbitg(buff, i, 22) * P2_30; i += 22
-    g.dtaun = getbitg(buff, i, 5) * P2_30; i += 5
-    g.age = getbitu(buff, i, 5); i += 5 + 14
-    P4 = getbitu(buff, i, 1); i += 1
-    g.sva = getbitu(buff, i, 4); i += 4 + 3
-    _NT = getbitu(buff, i, 11); i += 11
-    slot = getbitu(buff, i, 5); i += 5
+    frn4 = getbitu(buff, i, 4)
+    i += 4
+    g.taun = getbitg(buff, i, 22) * P2_30
+    i += 22
+    g.dtaun = getbitg(buff, i, 5) * P2_30
+    i += 5
+    g.age = getbitu(buff, i, 5)
+    i += 5 + 14
+    P4 = getbitu(buff, i, 1)
+    i += 1
+    g.sva = getbitu(buff, i, 4)
+    i += 4 + 3
+    _NT = getbitu(buff, i, 11)
+    i += 11
+    slot = getbitu(buff, i, 5)
+    i += 5
     M = getbitu(buff, i, 2)
 
     if frn1 != 1 or frn2 != 2 or frn3 != 3 or frn4 != 4:
@@ -814,12 +1227,21 @@ def decode_glostr_eph(buff, geph) -> int:
 
 
 def decode_glostr_utc(buff, utc) -> int:
+    """
+    Decode GLONASS UTC parameters.
+
+    :param bytearray buff: data buffer
+    :param list utc: UTC parameters
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_glostr_utc:\n")
     i = 1 + 80 * 4  # frame 5
     if getbitu(buff, i, 4) != 5:
         return 0
     i += 4 + 11
-    utc[0] = getbits(buff, i, 32) * P2_31; i += 32 + 1 + 6  # tau_C
+    utc[0] = getbits(buff, i, 32) * P2_31
+    i += 32 + 1 + 6  # tau_C
     utc[1] = getbits(buff, i, 22) * P2_30  # tau_GPS
     for k in range(2, 8):
         utc[k] = 0.0
@@ -827,7 +1249,18 @@ def decode_glostr_utc(buff, utc) -> int:
 
 
 def decode_glostr(buff, geph, utc) -> int:
-    """decode GLONASS navigation data strings"""
+    """
+    Decode GLONASS navigation data strings.
+
+    :param bytearray buff: navigation strings 1-5 without hamming code and time mark, 10
+        bytes each
+    :param geph: GLONASS ephemeris (None: not output)
+    :type geph: geph_t or None
+    :param utc: GLONASS UTC parameters (None: not output)
+    :type utc: list or None
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_glostr:\n")
     if geph is not None and not decode_glostr_eph(buff, geph):
         return 0
@@ -838,53 +1271,95 @@ def decode_glostr(buff, geph, utc) -> int:
 
 # GPS/QZSS --------------------------------------------------------------------
 def decode_frame_eph(buff, sys, eph) -> int:
-    """decode GPS/QZSS ephemeris"""
+    """
+    Decode GPS/QZSS ephemeris.
+
+    :param bytearray buff: data buffer
+    :param int sys: satellite system (``SYS_???``)
+    :param eph_t eph: broadcast ephemeris
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_frame_eph: sys=%d\n" % sys)
     e = _eph0()
     i = 24  # subframe 1
-    tow1 = getbitu(buff, i, 17) * 6.0; i += 17 + 2
-    id1 = getbitu(buff, i, 3); i += 3 + 2
-    week = getbitu(buff, i, 10); i += 10
-    e.code = getbitu(buff, i, 2); i += 2
-    e.sva = getbitu(buff, i, 4); i += 4  # ura index
-    e.svh = getbitu(buff, i, 6); i += 6
-    iodc0 = getbitu(buff, i, 2); i += 2
-    e.flag = getbitu(buff, i, 1); i += 1 + 87
-    tgd = getbits(buff, i, 8); i += 8
-    iodc1 = getbitu(buff, i, 8); i += 8
-    toc = getbitu(buff, i, 16) * 16.0; i += 16
-    e.f2 = getbits(buff, i, 8) * P2_55; i += 8
-    e.f1 = getbits(buff, i, 16) * P2_43; i += 16
+    tow1 = getbitu(buff, i, 17) * 6.0
+    i += 17 + 2
+    id1 = getbitu(buff, i, 3)
+    i += 3 + 2
+    week = getbitu(buff, i, 10)
+    i += 10
+    e.code = getbitu(buff, i, 2)
+    i += 2
+    e.sva = getbitu(buff, i, 4)
+    i += 4  # ura index
+    e.svh = getbitu(buff, i, 6)
+    i += 6
+    iodc0 = getbitu(buff, i, 2)
+    i += 2
+    e.flag = getbitu(buff, i, 1)
+    i += 1 + 87
+    tgd = getbits(buff, i, 8)
+    i += 8
+    iodc1 = getbitu(buff, i, 8)
+    i += 8
+    toc = getbitu(buff, i, 16) * 16.0
+    i += 16
+    e.f2 = getbits(buff, i, 8) * P2_55
+    i += 8
+    e.f1 = getbits(buff, i, 16) * P2_43
+    i += 16
     e.f0 = getbits(buff, i, 22) * P2_31
 
     i = 240 + 24  # subframe 2
-    _tow2 = getbitu(buff, i, 17) * 6.0; i += 17 + 2
-    id2 = getbitu(buff, i, 3); i += 3 + 2
-    e.iode = getbitu(buff, i, 8); i += 8
-    e.crs = getbits(buff, i, 16) * P2_5; i += 16
-    e.deln = getbits(buff, i, 16) * P2_43 * SC2RAD; i += 16
-    e.M0 = getbits(buff, i, 32) * P2_31 * SC2RAD; i += 32
-    e.cuc = getbits(buff, i, 16) * P2_29; i += 16
-    e.e = getbitu(buff, i, 32) * P2_33; i += 32
-    e.cus = getbits(buff, i, 16) * P2_29; i += 16
-    sqrtA = getbitu(buff, i, 32) * P2_19; i += 32
-    e.toes = getbitu(buff, i, 16) * 16.0; i += 16
+    _tow2 = getbitu(buff, i, 17) * 6.0
+    i += 17 + 2
+    id2 = getbitu(buff, i, 3)
+    i += 3 + 2
+    e.iode = getbitu(buff, i, 8)
+    i += 8
+    e.crs = getbits(buff, i, 16) * P2_5
+    i += 16
+    e.deln = getbits(buff, i, 16) * P2_43 * SC2RAD
+    i += 16
+    e.M0 = getbits(buff, i, 32) * P2_31 * SC2RAD
+    i += 32
+    e.cuc = getbits(buff, i, 16) * P2_29
+    i += 16
+    e.e = getbitu(buff, i, 32) * P2_33
+    i += 32
+    e.cus = getbits(buff, i, 16) * P2_29
+    i += 16
+    sqrtA = getbitu(buff, i, 32) * P2_19
+    i += 32
+    e.toes = getbitu(buff, i, 16) * 16.0
+    i += 16
     if sys == SYS_GPS:
         e.fit = 6.0 if getbitu(buff, i, 1) else 4.0  # 0:4hr,1:>4hr
     elif sys == SYS_QZS:
         e.fit = 4.0 if getbitu(buff, i, 1) else 2.0  # 0:2hr,1:>2hr
 
     i = 240 * 2 + 24  # subframe 3
-    _tow3 = getbitu(buff, i, 17) * 6.0; i += 17 + 2
-    id3 = getbitu(buff, i, 3); i += 3 + 2
-    e.cic = getbits(buff, i, 16) * P2_29; i += 16
-    e.OMG0 = getbits(buff, i, 32) * P2_31 * SC2RAD; i += 32
-    e.cis = getbits(buff, i, 16) * P2_29; i += 16
-    e.i0 = getbits(buff, i, 32) * P2_31 * SC2RAD; i += 32
-    e.crc = getbits(buff, i, 16) * P2_5; i += 16
-    e.omg = getbits(buff, i, 32) * P2_31 * SC2RAD; i += 32
-    e.OMGd = getbits(buff, i, 24) * P2_43 * SC2RAD; i += 24
-    iode = getbitu(buff, i, 8); i += 8
+    _tow3 = getbitu(buff, i, 17) * 6.0
+    i += 17 + 2
+    id3 = getbitu(buff, i, 3)
+    i += 3 + 2
+    e.cic = getbits(buff, i, 16) * P2_29
+    i += 16
+    e.OMG0 = getbits(buff, i, 32) * P2_31 * SC2RAD
+    i += 32
+    e.cis = getbits(buff, i, 16) * P2_29
+    i += 16
+    e.i0 = getbits(buff, i, 32) * P2_31 * SC2RAD
+    i += 32
+    e.crc = getbits(buff, i, 16) * P2_5
+    i += 16
+    e.omg = getbits(buff, i, 32) * P2_31 * SC2RAD
+    i += 32
+    e.OMGd = getbits(buff, i, 24) * P2_43 * SC2RAD
+    i += 24
+    iode = getbitu(buff, i, 8)
+    i += 8
     e.idot = getbits(buff, i, 14) * P2_43 * SC2RAD
 
     e.A = sqrtA * sqrtA
@@ -895,7 +1370,9 @@ def decode_frame_eph(buff, sys, eph) -> int:
         trace(3, "decode_frame_eph error: id=%d %d %d\n" % (id1, id2, id3))
         return 0
     if iode != e.iode or iode != (e.iodc & 0xFF):
-        trace(3, "decode_frame_eph error: iode=%d %d iodc=%d\n" % (e.iode, iode, e.iodc))
+        trace(
+            3, "decode_frame_eph error: iode=%d %d iodc=%d\n" % (e.iode, iode, e.iodc)
+        )
         return 0
     e.week = adjgpsweek(week)
     e.ttr = gpst2time(e.week, tow1)
@@ -910,22 +1387,39 @@ def decode_frame_eph(buff, sys, eph) -> int:
 
 
 def decode_alm_sat(buff, type_, alm):
-    """decode GPS/QZSS satellite almanac (type=0:GPS,1:QZS-QZO,2:QZS-GEO)"""
+    """
+    Decode GPS/QZSS satellite almanac (type=0: GPS, 1: QZS-QZO, 2: QZS-GEO).
+
+    :param bytes buff: data buffer
+    :param int type_: type
+    :param alm_t alm: almanac
+    """
     trace(4, "decode_alm_sat:\n")
     i = 50
     e_ref = 0.0 if type_ == 0 else (0.06 if type_ == 1 else 0.0)
     i_ref = 0.3 if type_ == 0 else (0.25 if type_ == 1 else 0.0)
-    alm.e = getbits(buff, i, 16) * P2_21 + e_ref; i += 16
-    alm.toas = getbitu(buff, i, 8) * 4096.0; i += 8
-    deltai = getbits(buff, i, 16) * P2_19; i += 16
-    alm.OMGd = getbits(buff, i, 16) * P2_38 * SC2RAD; i += 16
-    alm.svh = getbitu(buff, i, 8); i += 8
-    sqrtA = getbitu(buff, i, 24) * P2_11; i += 24
-    alm.OMG0 = getbits(buff, i, 24) * P2_23 * SC2RAD; i += 24
-    alm.omg = getbits(buff, i, 24) * P2_23 * SC2RAD; i += 24
-    alm.M0 = getbits(buff, i, 24) * P2_23 * SC2RAD; i += 24
-    f0 = getbits(buff, i, 8); i += 8
-    alm.f1 = getbits(buff, i, 11) * P2_38; i += 11
+    alm.e = getbits(buff, i, 16) * P2_21 + e_ref
+    i += 16
+    alm.toas = getbitu(buff, i, 8) * 4096.0
+    i += 8
+    deltai = getbits(buff, i, 16) * P2_19
+    i += 16
+    alm.OMGd = getbits(buff, i, 16) * P2_38 * SC2RAD
+    i += 16
+    alm.svh = getbitu(buff, i, 8)
+    i += 8
+    sqrtA = getbitu(buff, i, 24) * P2_11
+    i += 24
+    alm.OMG0 = getbits(buff, i, 24) * P2_23 * SC2RAD
+    i += 24
+    alm.omg = getbits(buff, i, 24) * P2_23 * SC2RAD
+    i += 24
+    alm.M0 = getbits(buff, i, 24) * P2_23 * SC2RAD
+    i += 24
+    f0 = getbits(buff, i, 8)
+    i += 8
+    alm.f1 = getbits(buff, i, 11) * P2_38
+    i += 11
     alm.f0 = getbitu(buff, i, 3) * P2_17 + f0 * P2_20
     alm.A = sqrtA * sqrtA
     alm.i0 = (i_ref + deltai) * SC2RAD
@@ -934,7 +1428,15 @@ def decode_alm_sat(buff, type_, alm):
 
 
 def decode_alm_gps(buff, frm, alm) -> int:
-    """decode GPS almanac/health"""
+    """
+    Decode GPS almanac/health.
+
+    :param bytes buff: data buffer
+    :param int frm: subframe number
+    :param list alm: almanac data
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_alm_gps:\n")
     svid = getbitu(buff, 50, 6)
     if (frm == 5 and 1 <= svid <= 24) or (frm == 4 and 25 <= svid <= 32):
@@ -946,8 +1448,10 @@ def decode_alm_gps(buff, frm, alm) -> int:
         return 1
     if frm == 5 and svid == 51:  # subframe 5 page 25
         i = 56
-        toas = getbitu(buff, i, 8) * 4096; i += 8
-        week = getbitu(buff, i, 8); i += 8
+        toas = getbitu(buff, i, 8) * 4096
+        i += 8
+        week = getbitu(buff, i, 8)
+        i += 8
         for j in range(24):
             sat = satno(SYS_GPS, j + 1)
             if sat:
@@ -972,7 +1476,14 @@ def decode_alm_gps(buff, frm, alm) -> int:
 
 
 def decode_alm_qzs(buff, alm) -> int:
-    """decode QZSS almanac/health"""
+    """
+    Decode QZSS almanac/health.
+
+    :param bytes buff: data buffer
+    :param list alm: almanac data
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_alm_qzs:\n")
     svid = getbitu(buff, 50, 6)
     if 1 <= svid <= 9:
@@ -984,8 +1495,10 @@ def decode_alm_qzs(buff, alm) -> int:
         return 1
     if svid == 51:
         i = 56
-        toas = getbitu(buff, i, 8) * 4096; i += 8
-        week = getbitu(buff, i, 8); i += 8
+        toas = getbitu(buff, i, 8) * 4096
+        i += 8
+        week = getbitu(buff, i, 8)
+        i += 8
         for j in range(10):
             sat = satno(SYS_QZS, 193 + j)
             if sat:
@@ -1002,12 +1515,19 @@ def decode_alm_qzs(buff, alm) -> int:
 
 
 def decode_frame_alm(buff, alm) -> int:
-    """decode GPS/QZSS almanac/health"""
+    """
+    Decode GPS/QZSS almanac/health.
+
+    :param bytearray buff: data buffer
+    :param list alm: almanac data
+    :return: status (1: ok, 0: error or no almanac)
+    :rtype: int
+    """
     trace(4, "decode_frame_alm:\n")
     ret = 0
     mv = memoryview(bytes(buff))
     for frm in (4, 5):  # subframe 4/5
-        b = mv[90 + (frm - 4) * 30:]
+        b = mv[90 + (frm - 4) * 30 :]
         if getbitu(b, 43, 3) != frm:
             continue
         dataid = getbitu(b, 48, 2)
@@ -1022,7 +1542,7 @@ def _frame_sub45(buff):
     """subframe 4/5 with svid=56 (page 18): memoryview or None"""
     mv = memoryview(bytes(buff))
     for frm in (4, 5):
-        b = mv[90 + (frm - 4) * 30:]
+        b = mv[90 + (frm - 4) * 30 :]
         if frm == 5 and getbitu(b, 48, 2) == 1:
             continue
         if getbitu(b, 43, 3) != frm or getbitu(b, 50, 6) != 56:
@@ -1032,7 +1552,14 @@ def _frame_sub45(buff):
 
 
 def decode_frame_ion(buff, ion) -> int:
-    """decode GPS/QZSS iono parameters"""
+    """
+    Decode GPS/QZSS iono parameters.
+
+    :param bytearray buff: data buffer
+    :param list ion: ionosphere parameters
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_frame_ion:\n")
     b = _frame_sub45(buff)
     if b is None:
@@ -1040,30 +1567,61 @@ def decode_frame_ion(buff, ion) -> int:
     i = 56
     sc = (P2_30, P2_27, P2_24, P2_24, P2P11, P2P14, P2P16, P2P16)
     for k in range(8):
-        ion[k] = getbits(b, i, 8) * sc[k]; i += 8
+        ion[k] = getbits(b, i, 8) * sc[k]
+        i += 8
     return 1
 
 
 def decode_frame_utc(buff, utc) -> int:
-    """decode GPS/QZSS UTC parameters"""
+    """
+    Decode GPS/QZSS UTC parameters.
+
+    :param bytearray buff: data buffer
+    :param list utc: UTC parameters
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(4, "decode_frame_utc:\n")
     b = _frame_sub45(buff)
     if b is None:
         return 0
     i = 120
-    utc[1] = getbits(b, i, 24) * P2_50; i += 24  # A1 (s)
-    utc[0] = getbits(b, i, 32) * P2_30; i += 32  # A0 (s)
-    utc[2] = getbitu(b, i, 8) * P2P12; i += 8  # tot (s)
-    utc[3] = float(getbitu(b, i, 8)); i += 8  # WNt
-    utc[4] = float(getbits(b, i, 8)); i += 8  # dt_LS
-    utc[5] = float(getbitu(b, i, 8)); i += 8  # WN_LSF
-    utc[6] = float(getbitu(b, i, 8)); i += 8  # DN
+    utc[1] = getbits(b, i, 24) * P2_50
+    i += 24  # A1 (s)
+    utc[0] = getbits(b, i, 32) * P2_30
+    i += 32  # A0 (s)
+    utc[2] = getbitu(b, i, 8) * P2P12
+    i += 8  # tot (s)
+    utc[3] = float(getbitu(b, i, 8))
+    i += 8  # WNt
+    utc[4] = float(getbits(b, i, 8))
+    i += 8  # dt_LS
+    utc[5] = float(getbitu(b, i, 8))
+    i += 8  # WN_LSF
+    utc[6] = float(getbitu(b, i, 8))
+    i += 8  # DN
     utc[7] = float(getbits(b, i, 8))  # dt_LSF
     return 1
 
 
 def decode_frame(buff, sys, eph, alm, ion, utc) -> int:
-    """decode GPS/QZSS navigation data (subframes 1-5 w/o parity, 150 bytes)"""
+    """
+    Decode GPS/QZSS navigation data (subframes 1-5 w/o parity, 150 bytes).
+
+    :param bytearray buff: navigation data without parity bits, 30 bytes for each of the
+        subframes 1-5
+    :param int sys: SYS_GPS or SYS_QZSS
+    :param eph: GPS/QZSS ephemeris (None: not output)
+    :type eph: eph_t or None
+    :param alm: almanac/health by satellite number - 1 (None: not output)
+    :type alm: list or None
+    :param ion: GPS/QZSS iono parameters (None: not output)
+    :type ion: list or None
+    :param utc: GPST/QZSS UTC parameters (None: not output)
+    :type utc: list or None
+    :return: status (1: ok, 0: error or no data)
+    :rtype: int
+    """
     trace(4, "decode_frame:\n")
     if eph is not None and not decode_frame_eph(buff, sys, eph):
         return 0
@@ -1078,7 +1636,7 @@ def decode_frame(buff, sys, eph, alm, ion, utc) -> int:
 
 # raw data control ------------------------------------------------------------
 class raw_t:
-    """receiver raw data control type"""
+    """Receiver raw data control type."""
 
     def __init__(self):
         self.time = gtime_t()
@@ -1126,8 +1684,10 @@ _RCV = {
     STRFMT_SEPT: ("septentrio", "input_sbf", "input_sbff"),
     STRFMT_UNICORE: ("unicore", "input_unicore", "input_unicoref"),
 }
-_INIT = {STRFMT_RT17: ("rt17", "init_rt17", "free_rt17"),
-         STRFMT_SEPT: ("septentrio", "init_sbf", "free_sbf")}
+_INIT = {
+    STRFMT_RT17: ("rt17", "init_rt17", "free_rt17"),
+    STRFMT_SEPT: ("septentrio", "init_sbf", "free_sbf"),
+}
 _mods = {}
 
 
@@ -1143,13 +1703,26 @@ def _rcvmod(name: str):
 
 
 def supported(format_: int) -> bool:
-    """True if a decoder for the receiver format is available"""
+    """
+    Test for a decoder of a receiver format.
+
+    :param int format_: format (``STRFMT_???``)
+    :return: True if the decoder is available
+    :rtype: bool
+    """
     r = _RCV.get(format_)
     return bool(r and _rcvmod(r[0]) is not None)
 
 
 def init_raw(raw: raw_t, format_: int) -> int:
-    """initialize receiver raw data control struct"""
+    """
+    Initialize receiver raw data control struct.
+
+    :param raw_t raw: receiver raw data control struct
+    :param int format_: stream format (``STRFMT_???``)
+    :return: status (1: ok, 0: memory allocation error)
+    :rtype: int
+    """
     trace(3, "init_raw: format=%d\n" % format_)
     nf = NFREQ + NEXOBS
     raw.time = gtime_t()
@@ -1217,7 +1790,11 @@ def init_raw(raw: raw_t, format_: int) -> int:
 
 
 def free_raw(raw: raw_t):
-    """free observation and ephemeris buffer"""
+    """
+    Free observation and ephemeris buffer.
+
+    :param raw_t raw: receiver raw data control struct
+    """
     trace(3, "free_raw:\n")
     raw.obs = obs_t(0)
     raw.obuf = obs_t(0)
@@ -1237,7 +1814,16 @@ def free_raw(raw: raw_t):
 
 
 def input_raw(raw: raw_t, format_: int, data: int) -> int:
-    """input receiver raw data from stream (one byte)"""
+    """
+    Input receiver raw data from stream (one byte).
+
+    :param raw_t raw: receiver raw data control struct
+    :param int format_: receiver raw data format (``STRFMT_???``)
+    :param int data: stream data (1 byte)
+    :return: status (-1: error message, 0: no message, 1: input observation data, 2:
+        input ephemeris, 3: input SBAS message, 9: input ion/UTC parameter)
+    :rtype: int
+    """
     r = _RCV.get(format_)
     if r is None:
         return 0
@@ -1248,7 +1834,15 @@ def input_raw(raw: raw_t, format_: int, data: int) -> int:
 
 
 def input_rawf(raw: raw_t, format_: int, fp) -> int:
-    """input receiver raw data from file (fp: rtcm.CFile)"""
+    """
+    Input receiver raw data from file (fp: rtcm.CFile).
+
+    :param raw_t raw: receiver raw data control struct
+    :param int format_: receiver raw data format (``STRFMT_???``)
+    :param CFile fp: file pointer
+    :return: status (-2: end of file or format error, -1 and above: same as input_raw())
+    :rtype: int
+    """
     trace(4, "input_rawf: format=%d\n" % format_)
     r = _RCV.get(format_)
     if r is None:

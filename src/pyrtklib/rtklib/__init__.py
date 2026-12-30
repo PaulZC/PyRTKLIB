@@ -1,1 +1,1 @@
-"""Python ports of RTKLIB src/*.c modules."""
+"""Python ports of the RTKLIB ``src/*.c`` modules."""

@@ -7,14 +7,19 @@ Google Earth KML file (convkml) or CSV file (convcsv).
 Copyright (C) 2007-2017 T.Takasu (BSD-2-Clause). Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-arguments,too-many-locals
-
 import math
 import sys
 
 from pyrtklib.rtklib.geoid import geoidh
 from pyrtklib.rtklib.rtkcmn import (
-    ecef2pos, enu2ecef, expath, gpst2utc, norm, time2epoch, timeadd, trace,
+    ecef2pos,
+    enu2ecef,
+    expath,
+    gpst2utc,
+    norm,
+    time2epoch,
+    timeadd,
+    trace,
 )
 from pyrtklib.rtklib.rtklib_h import MAXEXFILE, R2D
 from pyrtklib.rtklib.solution import freesolbuf, readsolt
@@ -44,8 +49,20 @@ def _time(time, outtime):
     return time
 
 
-def outtrack(f, solbuf, name, color, outalt, outtime):  # pylint: disable=unused-argument
-    """output track"""
+def outtrack(  # pylint: disable=unused-argument
+    f, solbuf, name, color, outalt, outtime
+):
+    """
+    Output track.
+
+    :param file f: output file object
+    :param solbuf_t solbuf: solution buffer
+    :param name: name
+    :type name: str or None
+    :param str color: color
+    :param int outalt: output altitude (0: off, 1: ellipsoidal, 2: geodetic)
+    :param int outtime: output time (0: off, 1: GPST, 2: UTC, 3: JST)
+    """
     w = f.write
     w("<Placemark>\n")
     if name is None:
@@ -67,7 +84,19 @@ def outtrack(f, solbuf, name, color, outalt, outtime):  # pylint: disable=unused
 
 
 def outpoint(fp, time, pos, label, name, style, outalt, outtime):
-    """output point"""
+    """
+    Output point.
+
+    :param file fp: file object
+    :param gtime_t time: time
+    :param list pos: geodetic position {lat,lon,h} (rad,m)
+    :param str label: label
+    :param name: name
+    :type name: str or None
+    :param int style: style
+    :param int outalt: output altitude (0: off, 1: ellipsoidal, 2: geodetic)
+    :param int outtime: output time (0: off, 1: GPST, 2: UTC, 3: JST)
+    """
     w = fp.write
     alt = 0.0
     w("<Placemark>\n")
@@ -87,16 +116,34 @@ def outpoint(fp, time, pos, label, name, style, outalt, outtime):
     if outalt:
         w("<extrude>1</extrude>\n<altitudeMode>absolute</altitudeMode>\n")
         alt = pos[2] - (geoidh(pos) if outalt == 2 else 0.0)
-    w("<coordinates>%13.9f,%12.9f,%5.3f</coordinates>\n" % (pos[1] * R2D, pos[0] * R2D, alt))
+    w(
+        "<coordinates>%13.9f,%12.9f,%5.3f</coordinates>\n"
+        % (pos[1] * R2D, pos[0] * R2D, alt)
+    )
     w("</Point>\n</Placemark>\n")
 
 
 def savekml(file, solbuf, name, tcolor, pcolor, outalt, outtime) -> int:
-    """save kml file"""
+    """
+    Save KML file.
+
+    :param str file: file path
+    :param solbuf_t solbuf: solution buffer
+    :param name: name
+    :type name: str or None
+    :param int tcolor: track color (0: none, 1: white, 2: green, 3: orange, 4: red, 5:
+        yellow)
+    :param int pcolor: point color (0: none, 1: white, 2: green, 3: orange, 4: red, 5:
+        by quality flag)
+    :param int outalt: output altitude (0: off, 1: ellipsoidal, 2: geodetic)
+    :param int outtime: output time (0: off, 1: GPST, 2: UTC, 3: JST)
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     qcolor = [0, 1, 2, 5, 4, 3, 0]
     color = ["ffffffff", "ff008800", "ff00aaff", "ff0000ff", "ff00ffff", "ffff00ff"]
     try:
-        fp = open(file, "w", encoding="utf-8")  # pylint: disable=consider-using-with
+        fp = open(file, "w", encoding="utf-8")
     except OSError:
         sys.stderr.write("file open error : %s\n" % file)
         return 0
@@ -118,13 +165,22 @@ def savekml(file, solbuf, name, tcolor, pcolor, outalt, outtime) -> int:
             for i in range(solbuf.n):
                 pos = ecef2pos(solbuf.data[i].rr)
                 label = (name or "") if solbuf.n == 1 else ""
-                outpoint(fp, solbuf.data[i].time, pos, label, name,
-                         qcolor[solbuf.data[i].stat] if pcolor == 5 else pcolor - 1,
-                         outalt, outtime)
+                outpoint(
+                    fp,
+                    solbuf.data[i].time,
+                    pos,
+                    label,
+                    name,
+                    qcolor[solbuf.data[i].stat] if pcolor == 5 else pcolor - 1,
+                    outalt,
+                    outtime,
+                )
             fp.write("</Folder>\n")
         if norm(solbuf.rb, 3) > 0.0:
             pos = ecef2pos(solbuf.rb)
-            outpoint(fp, solbuf.data[0].time, pos, "Reference Position", None, 0, outalt, 0)
+            outpoint(
+                fp, solbuf.data[0].time, pos, "Reference Position", None, 0, outalt, 0
+            )
         fp.write("</Document>\n</kml>\n")
     return 1
 
@@ -156,10 +212,43 @@ def _read_offset(infile_list, ts, te, tint, qflg, mean, offset, rb=True):
     return solbuf
 
 
-def convkml(infile, outfile, ts, te, tint, qflg, mean, name, offset, tcolor, pcolor,
-            outalt, outtime) -> int:
-    """convert solutions to google earth kml file
-    return : status (0:ok,-1:file read,-2:file format,-3:no data,-4:file write)"""
+def convkml(
+    infile,
+    outfile,
+    ts,
+    te,
+    tint,
+    qflg,
+    mean,
+    name,
+    offset,
+    tcolor,
+    pcolor,
+    outalt,
+    outtime,
+) -> int:
+    """
+    Convert solutions to a Google Earth KML file.
+
+    :param str infile: input solutions file (wild-card (``*``) is expanded)
+    :param str outfile: output KML file path ("": <infile>.kml)
+    :param gtime_t ts: start time (time.time == 0: no limit)
+    :param gtime_t te: end time (time.time == 0: no limit)
+    :param float tint: time interval (s) (0.0: all)
+    :param int qflg: quality flag (0: all)
+    :param int mean: calculate the mean when true
+    :param name: point name
+    :type name: str or None
+    :param list offset: add offset {east,north,up} (m)
+    :param int tcolor: track color (0: none, 1: white, 2: green, 3: orange, 4: red, 5:
+        yellow)
+    :param int pcolor: point color (0: none, 1: white, 2: green, 3: orange, 4: red, 5:
+        by qflag)
+    :param int outalt: output altitude (0: off, 1: ellipsoidal, 2: geodetic)
+    :param int outtime: output time (0: off, 1: GPST, 2: UTC, 3: JST)
+    :return: status (0: ok, -1: file read, -2: file format, -3: no data, -4: file write)
+    :rtype: int
+    """
     trace(3, "convkml : infile=%s outfile=%s\n" % (infile, outfile))
     files = expath(infile, MAXEXFILE)
     if len(files) <= 0:
@@ -174,9 +263,20 @@ def convkml(infile, outfile, ts, te, tint, qflg, mean, name, offset, tcolor, pco
 
 
 def savecsv(file, solbuf, name, outalt, outtime, outorder) -> int:
-    """save csv file"""
+    """
+    Save CSV file.
+
+    :param str file: file path
+    :param solbuf_t solbuf: solution buffer
+    :param str name: name
+    :param int outalt: output altitude (0: off, 1: ellipsoidal, 2: geodetic)
+    :param int outtime: output time (0: off, 1: GPST, 2: UTC, 3: JST)
+    :param int outorder: output order of the coordinates
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     try:
-        fp = open(file, "w", encoding="utf-8")  # pylint: disable=consider-using-with
+        fp = open(file, "w", encoding="utf-8")
     except OSError:
         sys.stderr.write("file open error : %s\n" % file)
         return 0
@@ -199,10 +299,27 @@ def savecsv(file, solbuf, name, outalt, outtime, outorder) -> int:
     return 1
 
 
-def convcsv(infile, outfile, ts, te, tint, qflg, mean, name, offset, outalt, outtime,
-            outorder) -> int:
-    """convert solutions to CSV file
-    return : status (0:ok,-1:file read,-2:file format,-3:no data,-4:file write)"""
+def convcsv(
+    infile, outfile, ts, te, tint, qflg, mean, name, offset, outalt, outtime, outorder
+) -> int:
+    """
+    Convert solutions to a CSV file.
+
+    :param infile: input file path
+    :param str outfile: output CSV file path ("": <infile>.csv)
+    :param gtime_t ts: start time (time.time == 0: no limit)
+    :param gtime_t te: end time (time.time == 0: no limit)
+    :param float tint: time interval (s) (0: all)
+    :param int qflg: quality flag (0: all)
+    :param int mean: output the mean position (0: off, 1: on)
+    :param str name: name
+    :param list offset: offset {e,n,u} (m) to add
+    :param int outalt: output altitude (0: off, 1: ellipsoidal, 2: geodetic)
+    :param int outtime: output time (0: off, 1: GPST, 2: UTC, 3: JST)
+    :param int outorder: output order of the coordinates
+    :return: status (0: ok, -1: file read, -2: file format, -3: no data, -4: file write)
+    :rtype: int
+    """
     trace(3, "convcsv : infile=%s outfile=%s\n" % (infile, outfile))
     files = expath(infile, MAXEXFILE)
     if len(files) <= 0:
