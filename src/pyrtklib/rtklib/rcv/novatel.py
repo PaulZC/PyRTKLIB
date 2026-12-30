@@ -154,7 +154,7 @@ def checkpri(opt: str, sys: int, code: int, idx: int) -> int:
         if "-GL1L" in opt and idx == 0:
             return 0 if code == CODE_L1L else -1
         if "-GL2S" in opt and idx == 1:
-            return 1 if code == CODE_L2X else -1
+            return 1 if code == CODE_L2S else -1  # fixed (C bug), as in the RTKCONV App
         if "-GL2P" in opt and idx == 1:
             return 1 if code == CODE_L2P else -1
         if code == CODE_L1L:
@@ -185,10 +185,10 @@ def checkpri(opt: str, sys: int, code: int, idx: int) -> int:
     elif sys == SYS_CMP:
         if "-CL1P" in opt and idx == 0:
             return 0 if code == CODE_L1P else -1
-        if "-CL7D" in opt and idx == 0:
-            return 0 if code == CODE_L7D else -1
-        if "-CL6I" in opt and idx == 1:
-            return 1 if code == CODE_L6I else -1
+        if "-CL7D" in opt and idx == 1:  # fixed (C bug), as in the RTKCONV App
+            return 1 if code == CODE_L7D else -1
+        if "-CL6I" in opt and idx == 3:  # fixed (C bug), as in the RTKCONV App
+            return 3 if code == CODE_L6I else -1
         if code == CODE_L1P:
             return -1 if nex < 1 else NFREQ
         if code == CODE_L7D:
