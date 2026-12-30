@@ -1855,12 +1855,11 @@ def decode_glonav(raw) -> int:
     if raw.len < 96:
         trace(2, "SBF decode_glonav frame length error: len=%d\n" % raw.len)
         return -1
-    prn = U1(b, p + 6) - 37
-    sat = satno(SYS_GLO, prn)
-    if sat == 0:
-        return -1
-    if not 1 <= prn <= 24:
-        trace(2, "SBF decode_glonav prn error: sat=%d\n" % prn)
+    # SVID 38-61: R01-R24, 63-68: R25-R30
+    sat = svid2sat(U1(b, p + 6))
+    sys, prn = satsys(sat)
+    if sat == 0 or sys != SYS_GLO:
+        trace(2, "SBF decode_glonav svid error: svid=%d\n" % U1(b, p + 6))
         return -1
     eph = geph_t()
     tow = U4(b, p) * 0.001
@@ -1904,7 +1903,7 @@ def decode_gloutc(raw) -> int:
     u = raw.nav.utc_glo
     u[1] = R4(b, p + 12)
     u[0] = R8(b, p + 16)
-    u[2] = float(U4(b, p + 24))
+    u[2] = R4(b, p + 24)
     u[3] = R4(b, p + 28)
     if raw.outtype:
         raw.msgtype = "SBF GLONASS UTC Offsets"
@@ -2367,9 +2366,11 @@ def decode_sbsfast(raw) -> int:
     if type_ > 5 or type_ == 1:
         return -1
     for i in range(sbCount):
-        j = U1(b, p + 12 + i * sbLength + 1)
-        if j >= ss.nsat:
-            break
+        # PRNMaskNo: sequence number in the PRN mask, 0 if the sub-block is to be discarded
+        no = U1(b, p + 12 + i * sbLength)
+        if no == 0 or no > ss.nsat:
+            continue
+        j = no - 1
         fc = ss.sat[j].fcorr
         t0_old = fc.t0
         prc_old = fc.prc

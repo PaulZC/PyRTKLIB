@@ -564,7 +564,7 @@ def satposs(teph: gtime_t, obs, n: int, nav, ephopt: int, rs, dts, var, svh):
                 continue
             dts[i * 2] = d
             dts[1 + i * 2] = 0.0
-            var[0] = SQR(STD_BRDCCLK)  # sic: C code writes *var
+            var[i] = SQR(STD_BRDCCLK)
 
 
 def setseleph(sys: int, sel: int):

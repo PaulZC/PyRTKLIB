@@ -8,7 +8,7 @@
 | rtkcmn.c, trace.c | rtkcmn.py | complete, including the trace/tracet functions (sofa-based precise Earth rotation not used by default) |
 | options.c | options.py | complete (sysopts table, load/save, get/set) |
 | rtcm.c | rtcm.py | complete (init/free, RTCM 2 and 3 input, gen_rtcm2/gen_rtcm3) |
-| rtcm3.c | rtcm3.py | complete, including SSR 1057-1068, 1240-1270 (VTEC 1264) and IGS SSR 4076. Randomised SSR streams identical to C, including the C memory layout for VTEC degree/order 16 |
+| rtcm3.c | rtcm3.py | complete, including SSR 1057-1068, 1240-1270 (VTEC 1264) and IGS SSR 4076. Randomised SSR streams identical to C, including VTEC messages with several layers |
 | rtcm2.c | rtcm2.py | complete (types 1, 3, 9, 14, 16, 17, 18, 19, 22). Test file and randomised streams identical to C |
 | rtcm3e.c | rtcm3e.py | complete (RTCM 3 encoder for str2str/STRSVR conversion) |
 | rcvraw.c | rcvraw.py | complete (navigation subframe decoders, init_raw/input_raw/input_rawf dispatch) |
@@ -42,12 +42,42 @@
 | streamsvr.c | streamsvr.py | complete, including RTCM 3 conversion |
 | rtksvr.c | rtksvr.py | complete, including raw receiver input |
 | datum.c | datum.py | complete. 3,000 Tokyo/JGD2000 transformations identical to C |
-| tle.c | tle.py | complete (SGP4). 143,302 output lines for the RTKLIB TLE data files identical to C |
+| tle.c | tle.py | complete (SGP4). RTKLIB sample TLE files identical to C |
 | gis.c | gis.py | complete. Generated point/multipoint/polyline/polygon shapefiles read identically to C |
 | convkml.c | convkml.py | complete (KML and CSV) |
 | convgpx.c | convgpx.py | complete |
 | download.c | download.py | complete. Download log, files and local-file test identical to C; Python HTTP/FTP fallback when wget is missing |
 | sofa.c | - | not ported: only compiled in with the non-default `SUNPOS_SOFA`/`MOONPOS_SOFA` flags; no RTKLIB tool uses it |
+
+## Fixes added after RTKLIB 2.5.1
+
+These fixes were made in rtklibexplorer's RTKLIB after version 2.5.1, or are
+proposed there in pull requests. In these places PyRTKLIB differs from the 2.5.1
+release on purpose. For C comparisons, first apply
+`tests/receivers/common/rtklib-2.5.1-fixes.patch` to the 2.5.1 source.
+
+| Fix | Original | Contributor |
+|---|---|---|
+| Unicore: GPS L2C and L2P(Y) no longer overwrite each other. New `-GL2L` receiver option | [7b1f428](https://github.com/rtklibexplorer/RTKLIB/commit/7b1f428) | [@rtklibexplorer](https://github.com/rtklibexplorer) |
+| RINEX 2 GPS navigation files convert again. Before, they gave no ephemerides | [#986](https://github.com/rtklibexplorer/RTKLIB/pull/986) | [@daoyyy7777](https://github.com/daoyyy7777) |
+| RINEX 4 navigation files: ionosphere records are read, and message types that RTKLIB can't decode (such as CNAV) are skipped instead of read as wrong ephemerides | [#982](https://github.com/rtklibexplorer/RTKLIB/pull/982) | [@yonitenna](https://github.com/yonitenna) |
+| Septentrio: ephemerides for GLONASS satellites above slot 24, the GLONASS B1 clock value and SBAS fast corrections | [#978](https://github.com/rtklibexplorer/RTKLIB/pull/978) | [@uncommonRaum](https://github.com/uncommonRaum) |
+| u-blox: the QZSS L1C/B signal is kept when the `-MULTICODE` receiver option is set | [#894](https://github.com/rtklibexplorer/RTKLIB/pull/894) | [@ourairquality](https://github.com/ourairquality) |
+| Doppler velocity: the Earth rotation correction had the wrong sign | [#981](https://github.com/rtklibexplorer/RTKLIB/pull/981) | [@yonitenna](https://github.com/yonitenna) |
+| The solution time is right when no GPS satellite is used, for example GLONASS only | [#979](https://github.com/rtklibexplorer/RTKLIB/pull/979) | [@yonitenna](https://github.com/yonitenna) |
+| Real time RTK pairs each rover epoch with the closest base epoch, instead of the first one received. The reference station number and a satellite clock variance are also corrected | [#964](https://github.com/rtklibexplorer/RTKLIB/pull/964) | [@vkitor](https://github.com/vkitor) |
+| DGPS solutions report the right number of satellites, and a rejected RTK epoch keeps the single solution and its accuracy | [#957](https://github.com/rtklibexplorer/RTKLIB/pull/957) | [@tony-baburoni](https://github.com/tony-baburoni) |
+| PPP: a satellite's ionosphere delay is set up again after a long outage | [#949](https://github.com/rtklibexplorer/RTKLIB/pull/949) | [@AndreHauschild](https://github.com/AndreHauschild) |
+| PPP: rounding can no longer stop the satellite attitude calculation | [#958](https://github.com/rtklibexplorer/RTKLIB/pull/958) | [@tony-baburoni](https://github.com/tony-baburoni) |
+| SSR code biases use the right satellite, and missing carrier phase stays missing when phase biases are applied | [e1e13a6](https://github.com/rtklibexplorer/RTKLIB/commit/e1e13a6) | [@rtklibexplorer](https://github.com/rtklibexplorer) |
+| GLONASS: an unknown L1/L2 delay in RINEX 3.05 and later is read as 0, instead of 999999999.999 | [#971](https://github.com/rtklibexplorer/RTKLIB/pull/971) | [@zhaodingjia-Justin](https://github.com/zhaodingjia-Justin), tested by [@yonitenna](https://github.com/yonitenna) |
+| SSR ionosphere (VTEC): several layers, the full range of degrees and the IGS message (4076 subtype 201) are decoded, and the model is corrected. PPP no longer uses it for its first ionosphere estimate, as in RTKLIB | [755e637](https://github.com/rtklibexplorer/RTKLIB/commit/755e637), [50886e2](https://github.com/rtklibexplorer/RTKLIB/commit/50886e2), based on [#851](https://github.com/rtklibexplorer/RTKLIB/pull/851) | [@rtklibexplorer](https://github.com/rtklibexplorer), [@ourairquality](https://github.com/ourairquality) |
+| SBAS: corrections stay with their satellite when the satellite list changes | [#983](https://github.com/rtklibexplorer/RTKLIB/pull/983) | [@gmann14](https://github.com/gmann14) |
+| RTCM 3 encoder: a signal without carrier phase no longer gets a false one | [#980](https://github.com/rtklibexplorer/RTKLIB/pull/980) | [@gmann14](https://github.com/gmann14) |
+| TLE orbits: the higher order drag terms are used for the right satellites, and an orbit with zero eccentricity works | [#985](https://github.com/rtklibexplorer/RTKLIB/pull/985) | [@Nezhinskiy](https://github.com/Nezhinskiy), [@JRusak](https://github.com/JRusak) |
+| NTRIP server: the mountpoint is sent with a leading `/`, which some casters need | [#967](https://github.com/rtklibexplorer/RTKLIB/pull/967) | [@SJuhl75](https://github.com/SJuhl75) |
+| NTRIP caster: a client that sends no request is disconnected after 10 seconds | [#953](https://github.com/rtklibexplorer/RTKLIB/pull/953) | [@ThomasWagnerJKU](https://github.com/ThomasWagnerJKU) |
+| `convbin -v`: versions such as 4.02 are no longer rounded down to 4.01 | [#896](https://github.com/rtklibexplorer/RTKLIB/pull/896) | [@ourairquality](https://github.com/ourairquality) |
 
 ## Applications
 

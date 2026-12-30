@@ -95,7 +95,7 @@ def init_rtcm(rtcm: rtcm_t) -> int:
     rtcm.nmsg3 = [0] * 400
 
     rtcm.obs = obs_t(MAXOBS)
-    rtcm.nav = nav_t()
+    rtcm.nav = nav_t()  # also clears the ssr vtec
     rtcm.nav.eph = [eph_t(0, -1, -1) for _ in range(MAXSAT * 2)]
     rtcm.nav.n = rtcm.nav.nmax = MAXSAT * 2
     rtcm.nav.ns = rtcm.nav.nsmax = 0

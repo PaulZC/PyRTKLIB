@@ -50,7 +50,9 @@ Input formats, in convbin, RTKCONV, str2str, STRSVR, rtkrcv and RTKNAVI:
 "Identical" means each decoder was fed the same real or randomised byte
 streams as the C decoder (file and byte-by-byte stream input, with the
 receiver options) and gave the same observations, ephemerides and message
-counts. ComNav and Tersus are not offered because the C 2.5.1 dispatch
+counts. The C reference is RTKLIB 2.5.1 with the later fixes that PyRTKLIB
+also has. They are listed, with their authors, in [PORTING.md](PORTING.md#fixes-added-after-rtklib-251).
+ComNav and Tersus are not offered because the C 2.5.1 dispatch
 disables them too.
 
 The RTCM 3 encoder (str2str / STRSVR `#rtcm3` conversion) is ported. SP3,

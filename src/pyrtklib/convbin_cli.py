@@ -14,6 +14,7 @@ Python port additions:
               the C convbin 2.5.1.
 """
 
+import math
 import os
 import sys
 import time as _time
@@ -425,7 +426,7 @@ def cmdopts(argv, opt, st):
                 opt.antdel[j] = _atof(p)
         elif a == "-v" and has1:
             i += 1
-            opt.rnxver = int(_atof(argv[i]) * 100.0)
+            opt.rnxver = int(math.floor(_atof(argv[i]) * 100.0 + 0.5))
         elif a == "-od":
             opt.obstype |= OBSTYPE_DOP
         elif a == "-os":

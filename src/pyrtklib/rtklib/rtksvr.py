@@ -421,6 +421,8 @@ def decodefile(svr, index):
 def corr_phase_bias(obs, n, nav):
     for i in range(n):
         for j in range(NFREQ):
+            if obs[i].L[j] == 0.0:
+                continue
             code = obs[i].code[j]
             freq = sat2freq(obs[i].sat, code, nav)
             if freq == 0.0:
@@ -514,8 +516,6 @@ def rtksvrthread(svr):
                 decodefile(svr, i)
             else:
                 fobs[i] = decoderaw(svr, i)
-                if i == 1 and svr.rtcm[1].staid > 0:
-                    sol.refstationid = svr.rtcm[1].staid
         if fobs[1] > 0 and svr.rtk.opt.refpos == POSOPT_SINGLE:
             if svr.rtk.opt.maxaveep <= 0 or svr.nave < svr.rtk.opt.maxaveep:
                 stat, _ = pntpos(svr.obs[1][0].data, svr.obs[1][0].n, svr.nav, svr.rtk.opt, sol)
@@ -527,18 +527,37 @@ def rtksvrthread(svr):
                 svr.rtk.opt.rb[i] = svr.rb_ave[i]
         for i in range(fobs[0]):
             data = [d.copy() for d in svr.obs[0][i].data[:svr.obs[0][i].n]][:MAXOBS * 2]
-            data += [d.copy() for d in svr.obs[1][0].data[:svr.obs[1][0].n]][
+            # pair with the base epoch closest in time decoded this cycle
+            k = 0
+            for j in range(1, fobs[1]):
+                if svr.obs[0][i].n <= 0:
+                    break
+                time = svr.obs[0][i].data[0].time
+                if svr.obs[1][j].n > 0 and (
+                        svr.obs[1][k].n == 0 or
+                        abs(timediff(svr.obs[1][j].data[0].time, time)) <
+                        abs(timediff(svr.obs[1][k].data[0].time, time))):
+                    k = j
+            data += [d.copy() for d in svr.obs[1][k].data[:svr.obs[1][k].n]][
                 :MAXOBS * 2 - len(data)]
             if "-DIS_FCB" not in svr.rtk.opt.pppopt:
                 corr_phase_bias(data, len(data), svr.nav)
             with svr.lock:
                 rtkpos(svr.rtk, data, len(data), svr.nav)
+                if svr.rtcm[1].staid > 0:
+                    svr.rtk.sol.refstationid = svr.rtcm[1].staid
             if svr.rtk.sol.stat != SOLQ_NONE:
                 tt = td(tickget(), tick) / 1000.0 + DTTOL
                 timeset(gpst2utc(timeadd(svr.rtk.sol.time, tt)))
                 writesol(svr, i)
             if td(tickget(), tick) >= svr.cycle:
                 svr.prcout += fobs[0] - i - 1
+        # keep the newest base epoch in obs[1][0] for cycles without base data
+        if fobs[1] > 1:
+            with svr.lock:
+                last = svr.obs[1][fobs[1] - 1]
+                svr.obs[1][0].data[:last.n] = [d.copy() for d in last.data[:last.n]]
+                svr.obs[1][0].n = last.n
         if svr.rtk.sol.stat == SOLQ_NONE and td(tick, tick1hz) >= 1000:
             writesol(svr, 0)
             tick1hz = tick
@@ -655,7 +674,6 @@ def rtksvrstart(svr, cycle, buffsize, strs, paths, formats, navsel, cmds, cmds_p
             svr.rtcm[i].time = ti
             if svr.raw[i] is not None:
                 svr.raw[i].time = ti
-    svr.rtk.vtec_used = 0
     from pyrtklib.rtklib.ephemeris import setseleph  # pylint: disable=import-outside-toplevel
     setseleph(SYS_GAL, 1 if svr.rtk.opt.sateph in (EPHOPT_SSRAPC, EPHOPT_SSRCOM) else 0)
     S.strsync(svr.stream[0], svr.stream[1])

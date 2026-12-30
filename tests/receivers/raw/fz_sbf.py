@@ -20,7 +20,7 @@ def rawnav(bid, svid, wd, crc=None, src=None, extra=0):
     body[0] = svid; body[1] = (R.random() < .95) if crc is None else crc; body[2] = R.randrange(3)
     body[3] = R.randrange(32) if src is None else src; body[4] = R.randrange(15); body[5] = R.randrange(256)
     blk(bid, body)
-SVID = {'G': (1, 37), 'R': (38, 61), 'E': (71, 106), 'S': (120, 140), 'C': (141, 180), 'J': (181, 190), 'I': (191, 197)}
+SVID = {'G': (1, 37), 'R': (38, 68), 'E': (71, 106), 'S': (120, 140), 'C': (141, 180), 'J': (181, 190), 'I': (191, 197)}
 def svid(s): return R.randint(*SVID[s]) if R.random() < .97 else R.choice([0, 62, 66, 110, 200, 220, 240, 255])
 sats = [svid(R.choice('GGGRREECCJIS')) for _ in range(24)]
 lock = {}
@@ -151,6 +151,15 @@ for ep in range(int(sys.argv[3])):
             if body: body[0] = svid(ps) if ps else body[0]
             if len(body) > 6 and ps and R.random() < .6: body[0] = R.randrange(256); body[6 - 6] = body[0]
             blk(bid, body, rev=R.randrange(3))
+    if R.random() < .3:  # SBAS PRN mask and fast corrections that use it
+        iodp = R.randrange(4); mask = sorted(R.sample(range(1, 211), R.randrange(1, 52)))
+        blk(5926, bytes([R.randint(120, 138), iodp, len(mask)]) + bytes(mask))
+        for _ in range(R.randrange(1, 4)):
+            ns = R.randrange(0, 14); ln = R.choice([8, 8, 12])
+            body = bytes([R.randint(120, 138), R.choice([0, 2, 3, 4, 5]), iodp if R.random() < .95 else R.randrange(4), R.randrange(4), ns, ln])
+            for _ in range(ns):
+                body += (bytes([R.randrange(0, len(mask) + 3), R.randrange(16), 0, 0]) + struct.pack('<f', R.uniform(-250, 250)) + NG.rb(4))[:ln]
+            blk(5927, body)
     if R.random() < .05: blk(R.choice([5924, 5902, 4006]), NG.rb(R.randrange(0, 60)), t=0xffffffff if R.random() < .5 else None)
     if R.random() < .05: out.extend(NG.rb(R.randrange(1, 30)))
     if R.random() < .02: out.extend(b'$@' + NG.rb(6))

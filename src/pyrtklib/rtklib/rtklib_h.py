@@ -38,6 +38,7 @@ OMGE = 7.2921151467e-5
 RE_WGS84 = 6378137.0
 FE_WGS84 = 1.0 / 298.257223563
 HION = 350000.0
+TECK = 40.308193E16  # TECU to delay: TECK/freq^2 (m/TECU)
 
 MAXFREQ = 6
 
@@ -804,8 +805,8 @@ class vtec_t:
         self.nmax = [0] * 4
         self.mmax = [0] * 4
         self.hgt = [0.0] * 4
-        self.cosC = [[[0.0] * 16 for _ in range(16)] for _ in range(4)]
-        self.sinC = [[[0.0] * 16 for _ in range(16)] for _ in range(4)]
+        self.cosC = [[[0.0] * 17 for _ in range(17)] for _ in range(4)]
+        self.sinC = [[[0.0] * 17 for _ in range(17)] for _ in range(4)]
 
 
 class sbsmsg_t:
@@ -1110,7 +1111,6 @@ class rtk_t:
         self.initial_mode = 0
         self.epoch = 0
         self.intpres_nb = 0
-        self.vtec_used = 0
         self.intpres_obsb = [obsd_t() for _ in range(MAXOBS)]
 
 
