@@ -449,9 +449,9 @@ python -m sphinx -b html docs docs/_build/html
 
 Then open `docs/_build/html/index.html`. The workflow
 `.github/workflows/docs.yml` publishes it on GitHub Pages for each release, or
-when run manually from `main`. A manual run from another branch only builds it.
-In a fork, first set Settings > Pages > Source to "GitHub Actions", and allow
-the tags `v*` in Settings > Environments > github-pages.
+when run manually from any branch. In a fork, first set Settings > Pages >
+Source to "GitHub Actions", and allow the tags `v*` and any branches other than
+`main` in Settings > Environments > github-pages.
 
 ## Notes
 
