@@ -10,8 +10,10 @@ _**Ported by Claude.** All Paul did was point it in the right direction..._
 
 ![PyRTKLIB launcher with RTKCONV, an RTKPLOT skyplot of the Stonehenge example and the NTRIP browser](img/Screenshot.png)
 
-Documentation, with a reference of all modules:
-<https://paulzc.github.io/PyRTKLIB/>
+## Documentation
+
+The documentation is at <https://paulzc.github.io/PyRTKLIB/>. It contains this
+page, the porting status of each C file and a reference of all modules.
 
 ## What is ported
 
@@ -444,7 +446,7 @@ Python 3.11 or later is needed.
 
 ```
 pip install -e ".[docs]"
-python -m sphinx -b html docs docs/_build/html
+python -m sphinx -E -b html docs docs/_build/html
 ```
 
 Then open `docs/_build/html/index.html`. The workflow

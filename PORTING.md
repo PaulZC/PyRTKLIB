@@ -1,6 +1,6 @@
 # Porting status (RTKLIB 2.5.1 src/ and app/consapp)
 
-## Library (src/*.c -> src/pyrtklib/rtklib/*.py)
+## Library (`src/*.c` -> `src/pyrtklib/rtklib/*.py`)
 
 | C source | Python module | Status |
 |---|---|---|
