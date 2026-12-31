@@ -85,6 +85,53 @@ You can also run it without installing: `cd src`, then
 `python -m pyrtklib ...`. You must install Pillow and numpy yourself in that
 case.
 
+## Using the virtual environment
+
+The install steps above put PyRTKLIB in `.venv`, not in the system Python. All
+the `python` and `py...` commands on this page need that environment to be
+active. Activate it once in each new terminal, from the repository folder:
+
+| Terminal | Command |
+|---|---|
+| Windows Command Prompt | `.venv\Scripts\activate.bat` |
+| Windows PowerShell | `.venv\Scripts\Activate.ps1` |
+| Linux, macOS | `source .venv/bin/activate` |
+
+The prompt then starts with `(.venv)`, and commands work from any folder:
+
+```
+python -m pyrtklib str2str -h
+pystr2str -h
+```
+
+`deactivate` leaves the environment.
+
+To run without activating it, give the path of the environment's Python or
+script instead:
+
+```
+.venv\Scripts\python -m pyrtklib str2str -h     # Windows
+.venv\Scripts\pystr2str -h                      # Windows
+.venv/bin/python -m pyrtklib str2str -h         # Linux, macOS
+```
+
+This also works if PowerShell refuses to run `Activate.ps1` because scripts
+are disabled.
+
+On Windows, `Run_PyRTKLIB.bat` uses `.venv` by itself. It opens the launcher,
+and also runs the command-line tools:
+
+```
+.\Run_PyRTKLIB.bat str2str -h
+```
+
+It runs in the repository folder, so give full paths for files that are
+elsewhere.
+
+`No module named pyrtklib` means that `python` is not the one in `.venv`.
+Activate the environment, or use one of the other ways above. If the error
+stays, repeat the install step.
+
 ## Running the GUI tools
 
 ```
@@ -164,9 +211,8 @@ py<tool> [options]                           # installed script, e.g. pyrnx2rtkp
 The options are the same as in the C programs. Each tool prints its full
 help text: `convbin -h` (or any unknown option), `rnx2rtkp -?`,
 `str2str -h`, `pos2kml -h`, `rtkget -h`, and `rtkrcv -h` for the usage
-line. Exit status is 0 on
-success and 1 on error. The Windows examples below use the venv Python.
-Without the venv, `python` works the same way.
+line. Exit status is 0 on success and 1 on error. The examples below need the
+[virtual environment](#using-the-virtual-environment) to be active.
 
 ### convert: RTCM, receiver raw data or RINEX to RINEX with the RTKCONV defaults
 
