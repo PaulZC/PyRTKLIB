@@ -15,20 +15,31 @@ Options (raw.opt): -EPHALL -INVCP
 Copyright (C) 2009-2020 T.Takasu (BSD-2-Clause). Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-locals,too-many-statements
-# pylint: disable=too-many-branches,too-many-return-statements
-
 import math
 import struct
 
 from pyrtklib.rtklib.rcv import fgetc, fread
 from pyrtklib.rtklib.rcv.septentrio import oget, oset, raw_lockt, raw_lockt_set
 from pyrtklib.rtklib.rcvraw import (
-    decode_bds_d1, decode_bds_d2, decode_frame, decode_gal_inav, decode_glostr,
+    decode_bds_d1,
+    decode_bds_d2,
+    decode_frame,
+    decode_gal_inav,
+    decode_glostr,
 )
 from pyrtklib.rtklib.rtkcmn import (
-    adjgpsweek, code2idx, f32, getbitu, gpst2time, rtk_crc24q, satno, satsys,
-    setbitu, time2gpst, timediff, trace, traceb,
+    adjgpsweek,
+    code2idx,
+    getbitu,
+    gpst2time,
+    rtk_crc24q,
+    satno,
+    satsys,
+    setbitu,
+    time2gpst,
+    timediff,
+    trace,
+    traceb,
 )
 from pyrtklib.rtklib.rtklib_h import *  # pylint: disable=wildcard-import,unused-wildcard-import
 
@@ -58,27 +69,75 @@ _NF = NFREQ + NEXOBS
 
 
 def U1(b, p):
+    """
+    Get an unsigned 8-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
     return b[p]
 
 
 def I1(b, p):
+    """
+    Get a signed 8-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
     v = b[p]
     return v - 256 if v & 0x80 else v
 
 
 def U2(b, p):
+    """
+    Get an unsigned 16-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
     return struct.unpack_from(">H", b, p)[0]
 
 
 def U4(b, p):
+    """
+    Get an unsigned 32-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
     return struct.unpack_from(">I", b, p)[0]
 
 
 def R4(b, p):
+    """
+    Get a single precision number from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: float
+    """
     return struct.unpack_from(">f", b, p)[0]
 
 
 def R8(b, p):
+    """
+    Get a double precision number from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: float
+    """
     return struct.unpack_from(">d", b, p)[0]
 
 
@@ -87,6 +146,14 @@ def _floor(x: float) -> float:
 
 
 def checksum(buff, len_: int) -> int:
+    """
+    Checksum.
+
+    :param bytearray buff: data buffer
+    :param int len_: length
+    :return: checksum
+    :rtype: int
+    """
     cs = 0
     for i in range(4, len_ - 3):
         cs ^= buff[i]
@@ -94,6 +161,12 @@ def checksum(buff, len_: int) -> int:
 
 
 def adj_utcweek(time, utc):
+    """
+    Convert the 8-bit week of the UTC parameters to the full week.
+
+    :param gtime_t time: time
+    :param list utc: UTC parameters
+    """
     if utc[3] >= 256.0:
         return
     _tow, week = time2gpst(time)
@@ -105,11 +178,33 @@ def adj_utcweek(time, utc):
 
 
 def sky_sys(gnssid: int) -> int:
-    return {0: SYS_GPS, 1: SYS_SBS, 2: SYS_GLO, 3: SYS_GAL, 4: SYS_QZS, 5: SYS_CMP,
-            6: SYS_IRN}.get(gnssid, 0)
+    """
+    GNSSId to system.
+
+    :param int gnssid: GNSS identifier of the receiver protocol
+    :return: satellite system (``SYS_???``, 0: unknown)
+    :rtype: int
+    """
+    return {
+        0: SYS_GPS,
+        1: SYS_SBS,
+        2: SYS_GLO,
+        3: SYS_GAL,
+        4: SYS_QZS,
+        5: SYS_CMP,
+        6: SYS_IRN,
+    }.get(gnssid, 0)
 
 
 def sky_sig(sys: int, signal_type: int) -> int:
+    """
+    SkyTraq signal type to observation code.
+
+    :param int sys: satellite system (``SYS_???``)
+    :param int signal_type: signal type of the receiver protocol
+    :return: observation code (``CODE_???``)
+    :rtype: int
+    """
     if sys == SYS_GPS:
         return {1: CODE_L1X, 2: CODE_L2X, 4: CODE_L5X}.get(signal_type, CODE_L1C)
     if sys == SYS_SBS:
@@ -119,14 +214,26 @@ def sky_sig(sys: int, signal_type: int) -> int:
     if sys == SYS_GAL:
         return {4: CODE_L5X, 5: CODE_L7X, 6: CODE_L6X}.get(signal_type, CODE_L1C)
     if sys == SYS_QZS:
-        return {1: CODE_L1X, 2: CODE_L2X, 4: CODE_L5X, 6: CODE_L6X}.get(signal_type, CODE_L1C)
+        return {1: CODE_L1X, 2: CODE_L2X, 4: CODE_L5X, 6: CODE_L6X}.get(
+            signal_type, CODE_L1C
+        )
     if sys == SYS_CMP:
-        return {1: CODE_L1X, 4: CODE_L5X, 5: CODE_L7I, 7: CODE_L6I}.get(signal_type, CODE_L2I)
+        return {1: CODE_L1X, 4: CODE_L5X, 5: CODE_L7I, 7: CODE_L6I}.get(
+            signal_type, CODE_L2I
+        )
     trace(2, "stq rawx gnss type error: type=%d\n" % sys)
     return CODE_NONE
 
 
 def decode_stqtime(raw) -> int:
+    """
+    Decode skytraq measurement epoch (0xDC).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 4
     trace(4, "decode_stqtime: len=%d\n" % raw.len)
@@ -135,7 +242,12 @@ def decode_stqtime(raw) -> int:
     tow = U4(b, p + 4) * 0.001
     raw.time = gpst2time(week, tow)
     if raw.outtype:
-        raw.msgtype = "SKYTRAQ EPOCH (%4d): iod=%d week=%d tow=%.3f" % (raw.len, raw.iod, week, tow)
+        raw.msgtype = "SKYTRAQ EPOCH (%4d): iod=%d week=%d tow=%.3f" % (
+            raw.len,
+            raw.iod,
+            week,
+            tow,
+        )
     return 0
 
 
@@ -148,6 +260,14 @@ def _clear(d, start):
 
 
 def decode_stqraw(raw) -> int:
+    """
+    Decode skytraq raw measurement (0xDD).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 4
     n = 0
@@ -187,7 +307,7 @@ def decode_stqraw(raw) -> int:
         ind = U1(b, q + 22)
         pr1 = R8(b, q + 2) if ind & 1 else 0.0
         cp1 = R8(b, q + 10) if ind & 4 else 0.0
-        cp1 -= _floor((cp1 + 1E9) / 2E9) * 2E9
+        cp1 -= _floor((cp1 + 1e9) / 2e9) * 2e9
         d = raw.obs.data[n]
         d.P[0] = pr1
         d.L[0] = cp1
@@ -210,6 +330,14 @@ def decode_stqraw(raw) -> int:
 
 
 def decode_stqrawx(raw) -> int:
+    """
+    Decode skytraq extended raw measurement data v.1 (0xE5).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 4
     n = 0
@@ -242,7 +370,7 @@ def decode_stqrawx(raw) -> int:
         ind = U2(b, q + 27) & 0xFF  # (uint8_t)
         pr1 = R8(b, q + 4) if ind & 1 else 0.0
         cp1 = R8(b, q + 12) if ind & 4 else 0.0
-        cp1 -= _floor((cp1 + 1E9) / 2E9) * 2E9
+        cp1 -= _floor((cp1 + 1e9) / 2e9) * 2e9
         j = 0
         while j < n:
             if data[j].sat == sat:
@@ -277,6 +405,14 @@ def decode_stqrawx(raw) -> int:
 
 
 def decode_stqgene(raw) -> int:
+    """
+    Decode Galileo ephemeris (0xE6).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 4
     eph = eph_t()
@@ -346,7 +482,11 @@ def decode_stqgene(raw) -> int:
     raw.nav.utc_gal[0:8] = utc
     if "-EPHALL" not in raw.opt:
         o = raw.nav.eph[sat - 1]
-        if eph.iode == o.iode and timediff(eph.toe, o.toe) == 0.0 and timediff(eph.toc, o.toc) == 0.0:
+        if (
+            eph.iode == o.iode
+            and timediff(eph.toe, o.toe) == 0.0
+            and timediff(eph.toc, o.toc) == 0.0
+        ):
             return 0
     raw.nav.eph[sat - 1] = eph
     raw.ephsat = sat
@@ -355,6 +495,14 @@ def decode_stqgene(raw) -> int:
 
 
 def save_subfrm_gps(sat, raw) -> int:
+    """
+    Save gps/QZSS subframe.
+
+    :param int sat: satellite number
+    :param raw_t raw: receiver raw data control struct
+    :return: subframe ID (0: error)
+    :rtype: int
+    """
     b = raw.buff
     p = 7
     trace(4, "save_subfrm_gps: sat=%2d\n" % sat)
@@ -365,11 +513,20 @@ def save_subfrm_gps(sat, raw) -> int:
     if id_ < 1 or 5 < id_:
         trace(2, "stq subframe id error: id=%d\n" % id_)
         return 0
-    raw.subfrm[sat - 1][(id_ - 1) * 30:id_ * 30] = b[p:p + 30]
+    raw.subfrm[sat - 1][(id_ - 1) * 30 : id_ * 30] = b[p : p + 30]
     return id_
 
 
 def decode_ephem(sat, raw) -> int:
+    """
+    Decode ephemeris.
+
+    :param int sat: satellite number
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     eph = eph_t()
     trace(4, "decode_ephem: sat=%2d\n" % sat)
     sys = satsys(sat)[0]
@@ -387,29 +544,76 @@ def decode_ephem(sat, raw) -> int:
 
 
 def decode_alm1(sat, raw) -> int:
+    """
+    Decode almanac and ion/UTC.
+
+    :param int sat: satellite number
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     sys = satsys(sat)[0]
     trace(4, "decode_alm1 : sat=%2d\n" % sat)
     if sys == SYS_GPS:
-        decode_frame(raw.subfrm[sat - 1], sys, None, raw.nav.alm, raw.nav.ion_gps, raw.nav.utc_gps)
+        decode_frame(
+            raw.subfrm[sat - 1],
+            sys,
+            None,
+            raw.nav.alm,
+            raw.nav.ion_gps,
+            raw.nav.utc_gps,
+        )
         adj_utcweek(raw.time, raw.nav.utc_gps)
     elif sys == SYS_QZS:
-        decode_frame(raw.subfrm[sat - 1], sys, None, raw.nav.alm, raw.nav.ion_qzs, raw.nav.utc_qzs)
+        decode_frame(
+            raw.subfrm[sat - 1],
+            sys,
+            None,
+            raw.nav.alm,
+            raw.nav.ion_qzs,
+            raw.nav.utc_qzs,
+        )
         adj_utcweek(raw.time, raw.nav.utc_qzs)
     return 9
 
 
 def decode_alm2(sat, raw) -> int:
+    """
+    Decode almanac.
+
+    :param int sat: satellite number
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     sys = satsys(sat)[0]
     trace(4, "decode_alm2 : sat=%2d\n" % sat)
     if sys == SYS_GPS:
         decode_frame(raw.subfrm[sat - 1], sys, None, raw.nav.alm, None, None)
     elif sys == SYS_QZS:
-        decode_frame(raw.subfrm[sat - 1], sys, None, raw.nav.alm, raw.nav.ion_qzs, raw.nav.utc_qzs)
+        decode_frame(
+            raw.subfrm[sat - 1],
+            sys,
+            None,
+            raw.nav.alm,
+            raw.nav.ion_qzs,
+            raw.nav.utc_qzs,
+        )
         adj_utcweek(raw.time, raw.nav.utc_qzs)
     return 0
 
 
 def decode_stqgps(raw) -> int:
+    """
+    Decode gps/QZSS subframe (0xE0).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 4
     trace(4, "decode_stqgps: len=%d\n" % raw.len)
@@ -417,7 +621,11 @@ def decode_stqgps(raw) -> int:
         trace(2, "stq gps/qzss subframe length error: len=%d\n" % raw.len)
         return -1
     if raw.outtype:
-        raw.msgtype = "SKYTRAQ GPSSF (%4d): prn=%2d id=%d" % (raw.len, U1(b, p + 1), (b[p + 8] >> 2) & 0x7)
+        raw.msgtype = "SKYTRAQ GPSSF (%4d): prn=%2d id=%d" % (
+            raw.len,
+            U1(b, p + 1),
+            (b[p + 8] >> 2) & 0x7,
+        )
     prn = U1(b, p + 1)
     sat = satno(SYS_QZS if MINPRNQZS <= prn <= MAXPRNQZS else SYS_GPS, prn)
     if not sat:
@@ -434,6 +642,14 @@ def decode_stqgps(raw) -> int:
 
 
 def decode_stqglo(raw) -> int:
+    """
+    Decode GLONASS string (0xE1).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 4
     geph = geph_t()
@@ -442,7 +658,11 @@ def decode_stqglo(raw) -> int:
         trace(2, "stq glo string length error: len=%d\n" % raw.len)
         return -1
     if raw.outtype:
-        raw.msgtype = "SKYTRAQ GLSTR (%4d): prn=%2d no=%d" % (raw.len, U1(b, p + 1) - 64, U1(b, p + 2))
+        raw.msgtype = "SKYTRAQ GLSTR (%4d): prn=%2d no=%d" % (
+            raw.len,
+            U1(b, p + 1) - 64,
+            U1(b, p + 2),
+        )
     prn = U1(b, p + 1) - 64
     sat = satno(SYS_GLO, prn)
     if not sat:
@@ -452,11 +672,11 @@ def decode_stqglo(raw) -> int:
     if m < 1 or 4 < m:
         return 0
     sf = raw.subfrm[sat - 1]
-    tmp = bytearray(sf[(m - 1) * 10:(m - 1) * 10 + 11])
+    tmp = bytearray(sf[(m - 1) * 10 : (m - 1) * 10 + 11])
     setbitu(tmp, 1, 4, m)
     for i in range(9):
         setbitu(tmp, 5 + i * 8, 8, b[p + 3 + i])
-    sf[(m - 1) * 10:(m - 1) * 10 + 11] = tmp
+    sf[(m - 1) * 10 : (m - 1) * 10 + 11] = tmp
     if m != 4:
         return 0
     geph.tof = raw.time
@@ -473,6 +693,14 @@ def decode_stqglo(raw) -> int:
 
 
 def decode_stqgloe(raw) -> int:
+    """
+    Decode GLONASS string (requested) (0x5C).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 4
     trace(4, "decode_stqgloe: len=%d\n" % raw.len)
@@ -492,16 +720,24 @@ def _bds_words(b, p, sf, base):
     j = 0
     word = (getbitu(b[p:], j, 26) << 4) & 0xFFFFFFFF
     j += 26
-    tmp = bytearray(sf[base:base + 38])
+    tmp = bytearray(sf[base : base + 38])
     setbitu(tmp, 0, 30, word)
     for i in range(1, 10):
         word = (getbitu(b[p:], j, 22) << 8) & 0xFFFFFFFF
         j += 22
         setbitu(tmp, i * 30, 30, word)
-    sf[base:base + 38] = tmp
+    sf[base : base + 38] = tmp
 
 
 def decode_stqbds(raw) -> int:
+    """
+    Decode BeiDou subframe (0xE2,0xE3).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 4
     eph = eph_t()
@@ -510,7 +746,11 @@ def decode_stqbds(raw) -> int:
         trace(2, "stq bds subframe length error: len=%d\n" % raw.len)
         return -1
     if raw.outtype:
-        raw.msgtype = "SKYTRAQ BDSSF (%4d): prn=%2d id=%d" % (raw.len, U1(b, p + 1) - 200, U1(b, p + 2))
+        raw.msgtype = "SKYTRAQ BDSSF (%4d): prn=%2d id=%d" % (
+            raw.len,
+            U1(b, p + 1) - 200,
+            U1(b, p + 2),
+        )
     prn = U1(b, p + 1) - 200
     sat = satno(SYS_CMP, prn)
     if not sat:
@@ -530,9 +770,11 @@ def decode_stqbds(raw) -> int:
     else:
         if id_ != 1:
             return 0
-        pgn = getbitu(b[p + 3:], 26 + 12, 4)
+        pgn = getbitu(b[p + 3 :], 26 + 12, 4)
         if pgn < 1 or 10 < pgn:
-            trace(2, "stq bds subframe page number error: prn=%2d pgn=%d\n" % (prn, pgn))
+            trace(
+                2, "stq bds subframe page number error: prn=%2d pgn=%d\n" % (prn, pgn)
+            )
             return -1
         _bds_words(b, p + 3, sf, (pgn - 1) * 38)
         if pgn != 10:
@@ -550,6 +792,14 @@ def decode_stqbds(raw) -> int:
 
 
 def decode_stqack(raw) -> int:
+    """
+    Decode ack to request msg (0x83).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     trace(4, "decode_stqack: len=%d\n" % raw.len)
     if raw.len < 9:
         trace(2, "stq ack length error: len=%d\n" % raw.len)
@@ -560,6 +810,14 @@ def decode_stqack(raw) -> int:
 
 
 def decode_stqnack(raw) -> int:
+    """
+    Decode nack to request msg (0x84).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     trace(4, "decode_stqnack: len=%d\n" % raw.len)
     if raw.len < 9:
         trace(2, "stq nack length error: len=%d\n" % raw.len)
@@ -570,22 +828,40 @@ def decode_stqnack(raw) -> int:
 
 
 _DECODE = {
-    ID_STQTIME: decode_stqtime, ID_STQRAW: decode_stqraw, ID_STQRAWX: decode_stqrawx,
-    ID_STQGPS: decode_stqgps, ID_STQGLO: decode_stqglo, ID_STQGLOE: decode_stqgloe,
-    ID_STQGENE: decode_stqgene, ID_STQBDSD1: decode_stqbds, ID_STQBDSD2: decode_stqbds,
-    ID_STQACK: decode_stqack, ID_STQNACK: decode_stqnack,
+    ID_STQTIME: decode_stqtime,
+    ID_STQRAW: decode_stqraw,
+    ID_STQRAWX: decode_stqrawx,
+    ID_STQGPS: decode_stqgps,
+    ID_STQGLO: decode_stqglo,
+    ID_STQGLOE: decode_stqgloe,
+    ID_STQGENE: decode_stqgene,
+    ID_STQBDSD1: decode_stqbds,
+    ID_STQBDSD2: decode_stqbds,
+    ID_STQACK: decode_stqack,
+    ID_STQNACK: decode_stqnack,
 }
 
 
 def decode_stq(raw) -> int:
+    """
+    Decode skytraq message.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     type_ = b[4]
     p = raw.len - 3
     trace(3, "decode_stq: type=%02x len=%d\n" % (type_, raw.len))
     cs = checksum(b, raw.len)
     if cs != b[p] or b[p + 1] != 0x0D or b[p + 2] != 0x0A:
-        trace(2, "stq checksum error: type=%02X cs=%02X tail=%02X%02X%02X\n" % (
-            type_, cs, b[p], b[p + 1], b[p + 2]))
+        trace(
+            2,
+            "stq checksum error: type=%02X cs=%02X tail=%02X%02X%02X\n"
+            % (type_, cs, b[p], b[p + 1], b[p + 2]),
+        )
         return -1
     if raw.outtype:
         raw.msgtype = "SKYTRAQ 0x%02X  (%4d):" % (type_, raw.len)
@@ -594,13 +870,29 @@ def decode_stq(raw) -> int:
 
 
 def sync_stq(buff, data: int) -> bool:
+    """
+    Sync code.
+
+    :param bytearray buff: data buffer
+    :param int data: data byte (0-255)
+    :return: True if the start of a message was found
+    :rtype: bool
+    """
     buff[0] = buff[1]
     buff[1] = data
     return buff[0] == STQSYNC1 and buff[1] == STQSYNC2
 
 
 def input_stq(raw, data: int) -> int:
-    """input SkyTraq raw message from stream"""
+    """
+    Input SkyTraq raw message from stream.
+
+    :param raw_t raw: receiver raw data control struct
+    :param int data: stream data (1 byte)
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     trace(5, "input_stq: data=%02x\n" % data)
     if raw.nbyte == 0:
         if not sync_stq(raw.buff, data):
@@ -622,7 +914,16 @@ def input_stq(raw, data: int) -> int:
 
 
 def input_stqf(raw, fp) -> int:
-    """input SkyTraq raw message from file (fp: rtcm.CFile)"""
+    """
+    Input SkyTraq raw message from file (fp: rtcm.CFile).
+
+    :param raw_t raw: receiver raw data control struct
+    :param CFile fp: file pointer
+    :return: status (-2: end of file, -1: error message, 0: no message, 1: observation
+        data, 2: ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC
+        parameters)
+    :rtype: int
+    """
     trace(4, "input_stqf:\n")
     if raw.nbyte == 0:
         i = 0
@@ -649,7 +950,7 @@ def input_stqf(raw, fp) -> int:
     b = fread(fp, n)
     if len(b) < n:
         return -2
-    raw.buff[4:4 + n] = b
+    raw.buff[4 : 4 + n] = b
     raw.nbyte = 0
     return decode_stq(raw)
 
@@ -672,7 +973,13 @@ _HZ = ("1Hz", "2Hz", "4Hz", "5Hz", "10Hz", "20Hz")
 
 
 def gen_stq(msg: str) -> bytes:
-    """generate SkyTraq binary message from message string (b'' on error)"""
+    """
+    Generate a SkyTraq binary message from a message string.
+
+    :param str msg: message string
+    :return: message bytes (b"" on error)
+    :rtype: bytes
+    """
     trace(4, "gen_stq: msg=%s\n" % msg)
     args = [a for a in msg.split(" ") if a][:32]
     narg = len(args)

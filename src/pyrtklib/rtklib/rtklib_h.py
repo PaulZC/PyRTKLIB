@@ -16,8 +16,6 @@ Copyright (C) 2007-2020 T.Takasu, rtklibexplorer contributors (BSD-2-Clause).
 Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-instance-attributes,too-few-public-methods
-
 import copy
 import os as _os
 
@@ -38,7 +36,7 @@ OMGE = 7.2921151467e-5
 RE_WGS84 = 6378137.0
 FE_WGS84 = 1.0 / 298.257223563
 HION = 350000.0
-TECK = 40.308193E16  # TECU to delay: TECK/freq^2 (m/TECU)
+TECK = 40.308193e16  # TECU to delay: TECK/freq^2 (m/TECU)
 
 MAXFREQ = 6
 
@@ -446,7 +444,12 @@ DLOPT_HOLDLST = 0x08
 
 # type definitions ----------------------------------------------------------
 class gtime_t:
-    """time struct: time (s, integer, as time_t) + fraction of second"""
+    """
+    Time struct: time (s, integer, as time_t) + fraction of second.
+
+    :param int time: time
+    :param float sec: seconds
+    """
 
     __slots__ = ("time", "sec")
 
@@ -455,6 +458,12 @@ class gtime_t:
         self.sec = float(sec)
 
     def copy(self):
+        """
+        Copy the struct.
+
+        :return: independent copy
+        :rtype: gtime_t
+        """
         return gtime_t(self.time, self.sec)
 
     def __repr__(self):
@@ -466,11 +475,23 @@ def _f32list(n):
 
 
 class obsd_t:
-    """observation data record"""
+    """Observation data record."""
 
     __slots__ = (
-        "time", "sat", "rcv", "freq", "LLI", "code", "L", "P", "D", "SNR",
-        "Lstd", "Pstd", "timevalid", "eventime",
+        "time",
+        "sat",
+        "rcv",
+        "freq",
+        "LLI",
+        "code",
+        "L",
+        "P",
+        "D",
+        "SNR",
+        "Lstd",
+        "Pstd",
+        "timevalid",
+        "eventime",
     )
 
     def __init__(self):
@@ -490,6 +511,12 @@ class obsd_t:
         self.eventime = gtime_t()
 
     def copy(self):
+        """
+        Copy the struct.
+
+        :return: independent copy
+        :rtype: obsd_t
+        """
         o = obsd_t()
         o.time = self.time.copy()
         o.sat = self.sat
@@ -509,7 +536,11 @@ class obsd_t:
 
 
 class obs_t:
-    """observation data"""
+    """
+    Observation data.
+
+    :param int nmax: maximum number of items
+    """
 
     __slots__ = ("n", "nmax", "flag", "rcvcount", "tmcount", "data")
 
@@ -523,13 +554,49 @@ class obs_t:
 
 
 class eph_t:
-    """GPS/QZS/GAL/BDS/IRN broadcast ephemeris"""
+    """
+    GPS/QZS/GAL/BDS/IRN broadcast ephemeris.
+
+    :param int sat: satellite number
+    :param int iode: issue of data ephemeris (-1: select the closest in time)
+    :param int iodc: issue of data, clock
+    """
 
     __slots__ = (
-        "sat", "iode", "iodc", "sva", "svh", "week", "code", "flag", "toe",
-        "toc", "ttr", "A", "e", "i0", "OMG0", "omg", "M0", "deln", "OMGd",
-        "idot", "crc", "crs", "cuc", "cus", "cic", "cis", "toes", "fit", "f0",
-        "f1", "f2", "tgd", "Adot", "ndot",
+        "sat",
+        "iode",
+        "iodc",
+        "sva",
+        "svh",
+        "week",
+        "code",
+        "flag",
+        "toe",
+        "toc",
+        "ttr",
+        "A",
+        "e",
+        "i0",
+        "OMG0",
+        "omg",
+        "M0",
+        "deln",
+        "OMGd",
+        "idot",
+        "crc",
+        "crs",
+        "cuc",
+        "cus",
+        "cic",
+        "cis",
+        "toes",
+        "fit",
+        "f0",
+        "f1",
+        "f2",
+        "tgd",
+        "Adot",
+        "ndot",
     )
 
     def __init__(self, sat=0, iode=0, iodc=0):
@@ -554,15 +621,39 @@ class eph_t:
         self.Adot = self.ndot = 0.0
 
     def copy(self):
+        """
+        Copy the struct.
+
+        :return: independent copy
+        :rtype: eph_t
+        """
         return copy.deepcopy(self)
 
 
 class geph_t:
-    """GLONASS broadcast ephemeris"""
+    """
+    GLONASS broadcast ephemeris.
+
+    :param int sat: satellite number
+    :param int iode: issue of data ephemeris (-1: select the closest in time)
+    """
 
     __slots__ = (
-        "sat", "iode", "frq", "svh", "flags", "sva", "age", "toe", "tof",
-        "pos", "vel", "acc", "taun", "gamn", "dtaun",
+        "sat",
+        "iode",
+        "frq",
+        "svh",
+        "flags",
+        "sva",
+        "age",
+        "toe",
+        "tof",
+        "pos",
+        "vel",
+        "acc",
+        "taun",
+        "gamn",
+        "dtaun",
     )
 
     def __init__(self, sat=0, iode=0):
@@ -581,11 +672,17 @@ class geph_t:
         self.taun = self.gamn = self.dtaun = 0.0
 
     def copy(self):
+        """
+        Copy the struct.
+
+        :return: independent copy
+        :rtype: geph_t
+        """
         return copy.deepcopy(self)
 
 
 class seph_t:
-    """SBAS ephemeris"""
+    """SBAS ephemeris."""
 
     __slots__ = ("sat", "t0", "tof", "sva", "svh", "pos", "vel", "acc", "af0", "af1")
 
@@ -601,11 +698,17 @@ class seph_t:
         self.af0 = self.af1 = 0.0
 
     def copy(self):
+        """
+        Copy the struct.
+
+        :return: independent copy
+        :rtype: seph_t
+        """
         return copy.deepcopy(self)
 
 
 class nav_t:
-    """navigation data (subset of members used by the ported modules)"""
+    """Navigation data (subset of members used by the ported modules)."""
 
     def __init__(self):
         self.n = self.nmax = 0
@@ -647,7 +750,7 @@ class nav_t:
 
 
 class sta_t:
-    """station parameters"""
+    """Station parameters."""
 
     def __init__(self):
         self.name = ""
@@ -670,11 +773,17 @@ class sta_t:
         self.glo_cp_bias = [0.0] * 4
 
     def copy(self):
+        """
+        Copy the struct.
+
+        :return: independent copy
+        :rtype: sta_t
+        """
         return copy.deepcopy(self)
 
 
 class sol_t:
-    """solution"""
+    """Solution."""
 
     def __init__(self):
         self.time = gtime_t()
@@ -694,6 +803,12 @@ class sol_t:
         self.refstationid = 0
 
     def copy(self):
+        """
+        Copy the struct.
+
+        :return: independent copy
+        :rtype: sol_t
+        """
         s = sol_t()
         s.time = self.time.copy()
         s.eventime = self.eventime.copy()
@@ -709,13 +824,15 @@ class sol_t:
 
 
 class snrmask_t:
+    """SNR mask."""
+
     def __init__(self):
         self.ena = [0, 0]
         self.mask = [[0.0] * 9 for _ in range(MAXFREQ)]
 
 
 class pcv_t:
-    """antenna parameter"""
+    """Antenna parameter."""
 
     def __init__(self):
         self.sat = 0
@@ -727,28 +844,42 @@ class pcv_t:
         self.var = [[0.0] * 19 for _ in range(NFREQ)]
 
     def copy(self):
+        """
+        Copy the struct.
+
+        :return: independent copy
+        :rtype: pcv_t
+        """
         return copy.deepcopy(self)
 
 
 class pcvs_t:
+    """Antenna parameters list."""
+
     def __init__(self):
         self.n = self.nmax = 0
         self.pcv = []
 
 
 class erpd_t:
+    """Earth rotation parameter record."""
+
     def __init__(self):
         self.mjd = self.xp = self.yp = self.xpr = self.ypr = 0.0
         self.ut1_utc = self.lod = 0.0
 
 
 class erp_t:
+    """Earth rotation parameters."""
+
     def __init__(self):
         self.n = self.nmax = 0
         self.data = []
 
 
 class alm_t:
+    """Almanac."""
+
     def __init__(self):
         self.sat = self.svh = self.svconf = self.week = 0
         self.toa = gtime_t()
@@ -757,7 +888,7 @@ class alm_t:
 
 
 class peph_t:
-    """precise ephemeris"""
+    """Precise ephemeris."""
 
     def __init__(self):
         self.time = gtime_t()
@@ -771,7 +902,7 @@ class peph_t:
 
 
 class pclk_t:
-    """precise clock"""
+    """Precise clock."""
 
     def __init__(self):
         self.time = gtime_t()
@@ -781,7 +912,7 @@ class pclk_t:
 
 
 class tec_t:
-    """TEC grid"""
+    """TEC grid."""
 
     def __init__(self):
         self.time = gtime_t()
@@ -795,7 +926,7 @@ class tec_t:
 
 
 class vtec_t:
-    """VTEC spherical harmonic coefficients (SSR)"""
+    """VTEC spherical harmonic coefficients (SSR)."""
 
     def __init__(self):
         self.udint = 0.0
@@ -810,6 +941,8 @@ class vtec_t:
 
 
 class sbsmsg_t:
+    """SBAS message."""
+
     def __init__(self):
         self.week = self.tow = 0
         self.prn = self.rcv = 0
@@ -817,12 +950,16 @@ class sbsmsg_t:
 
 
 class sbs_t:
+    """SBAS messages list."""
+
     def __init__(self):
         self.n = self.nmax = 0
         self.msgs = []
 
 
 class sbsfcorr_t:
+    """SBAS fast correction."""
+
     def __init__(self):
         self.t0 = gtime_t()
         self.prc = self.rrc = self.dt = 0.0
@@ -830,6 +967,8 @@ class sbsfcorr_t:
 
 
 class sbslcorr_t:
+    """SBAS long term satellite error correction."""
+
     def __init__(self):
         self.t0 = gtime_t()
         self.iode = 0
@@ -839,6 +978,8 @@ class sbslcorr_t:
 
 
 class sbssatp_t:
+    """SBAS satellite correction."""
+
     def __init__(self):
         self.sat = 0
         self.fcorr = sbsfcorr_t()
@@ -846,12 +987,16 @@ class sbssatp_t:
 
 
 class sbssat_t:
+    """SBAS satellite corrections."""
+
     def __init__(self):
         self.iodp = self.nsat = self.tlat = 0
         self.sat = [sbssatp_t() for _ in range(MAXSAT)]
 
 
 class sbsigp_t:
+    """SBAS ionospheric grid point."""
+
     def __init__(self):
         self.t0 = gtime_t()
         self.lat = self.lon = self.give = 0
@@ -859,12 +1004,16 @@ class sbsigp_t:
 
 
 class sbsion_t:
+    """SBAS ionospheric corrections of a band."""
+
     def __init__(self):
         self.iodi = self.nigp = 0
         self.igp = [sbsigp_t() for _ in range(MAXNIGP)]
 
 
 class dgps_t:
+    """DGPS/GNSS correction."""
+
     def __init__(self):
         self.t0 = gtime_t()
         self.prc = self.rrc = 0.0
@@ -873,6 +1022,8 @@ class dgps_t:
 
 
 class ssr_t:
+    """SSR correction."""
+
     def __init__(self):
         self.t0 = [gtime_t() for _ in range(6)]
         self.udi = [0.0] * 6
@@ -889,7 +1040,7 @@ class ssr_t:
 
 
 class prcopt_t:
-    """processing options (defaults = prcopt_default)"""
+    """Processing options (defaults = prcopt_default)."""
 
     def __init__(self):
         self.mode = PMODE_KINEMA
@@ -949,21 +1100,34 @@ class prcopt_t:
         self.rnxopt = ["", ""]
         self.posopt = [0] * 6
         self.syncsol = 0
-        self.odisp = [[[[0.0] * 3 for _ in range(11)] for _ in range(2)] for _ in range(2)]
+        self.odisp = [
+            [[[0.0] * 3 for _ in range(11)] for _ in range(2)] for _ in range(2)
+        ]
         self.freqopt = 0
         self.pppopt = ""
 
     def copy(self):
+        """
+        Copy the struct.
+
+        :return: independent copy
+        :rtype: prcopt_t
+        """
         return copy.deepcopy(self)
 
 
 def prcopt_default() -> prcopt_t:
-    """return a copy of prcopt_default"""
+    """
+    Default processing options.
+
+    :return: new copy of the default options
+    :rtype: prcopt_t
+    """
     return prcopt_t()
 
 
 class solopt_t:
-    """solution output options (defaults = solopt_default)"""
+    """Solution output options (defaults = solopt_default)."""
 
     def __init__(self):
         self.posf = SOLF_LLH
@@ -986,15 +1150,27 @@ class solopt_t:
         self.maxsolstd = 0.0
 
     def copy(self):
+        """
+        Copy the struct.
+
+        :return: independent copy
+        :rtype: solopt_t
+        """
         return copy.deepcopy(self)
 
 
 def solopt_default() -> solopt_t:
+    """
+    Default solution options.
+
+    :return: new copy of the default options
+    :rtype: solopt_t
+    """
     return solopt_t()
 
 
 class filopt_t:
-    """file options"""
+    """File options."""
 
     def __init__(self):
         self.satantp = ""
@@ -1011,11 +1187,17 @@ class filopt_t:
         self.trace = ""
 
     def copy(self):
+        """
+        Copy the struct.
+
+        :return: independent copy
+        :rtype: filopt_t
+        """
         return copy.deepcopy(self)
 
 
 class solbuf_t:
-    """solution buffer"""
+    """Solution buffer."""
 
     def __init__(self):
         self.n = self.nmax = 0
@@ -1029,6 +1211,8 @@ class solbuf_t:
 
 
 class solstat_t:
+    """Solution status record."""
+
     def __init__(self):
         self.time = gtime_t()
         self.sat = self.frq = 0
@@ -1039,13 +1223,15 @@ class solstat_t:
 
 
 class solstatbuf_t:
+    """Solution status buffer."""
+
     def __init__(self):
         self.n = self.nmax = 0
         self.data = []
 
 
 class ssat_t:
-    """satellite status"""
+    """Satellite status."""
 
     def __init__(self):
         self.sys = 0
@@ -1072,11 +1258,17 @@ class ssat_t:
         self.ph = [[0.0] * NFREQ for _ in range(2)]
 
     def copy(self):
+        """
+        Copy the struct.
+
+        :return: independent copy
+        :rtype: ssat_t
+        """
         return copy.deepcopy(self)
 
 
 class ambc_t:
-    """ambiguity control"""
+    """Ambiguity control."""
 
     def __init__(self):
         self.epoch = [gtime_t() for _ in range(4)]
@@ -1088,7 +1280,7 @@ class ambc_t:
 
 
 class rtk_t:
-    """RTK control/result"""
+    """RTK control/result."""
 
     def __init__(self):
         self.sol = sol_t()
@@ -1115,7 +1307,7 @@ class rtk_t:
 
 
 class rnxopt_t:
-    """RINEX options"""
+    """RINEX options."""
 
     def __init__(self):
         self.ts = gtime_t()
@@ -1163,5 +1355,13 @@ class rnxopt_t:
         self.nobs = [0] * RNX_NUMSYS
 
     def copy(self):
+        """
+        Copy the struct.
+
+        :return: independent copy
+        :rtype: rnxopt_t
+        """
         return copy.deepcopy(self)
+
+
 INT_SWAP_STAT = 86400.0  # swap interval of solution status file (s)

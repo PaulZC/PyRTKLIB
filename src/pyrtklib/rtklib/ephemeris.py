@@ -13,14 +13,21 @@ Copyright (C) 2010-2020 T.Takasu, rtklibexplorer contributors (BSD-2-Clause).
 Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name
-
 import math
 
 from pyrtklib.rtklib.rtklib_h import *  # pylint: disable=wildcard-import,unused-wildcard-import
 from pyrtklib.rtklib.rtkcmn import (
-    SQR, cross3, dot3, norm, normv3, satsys, satsys_, timeadd, timediff,
-    time2str, trace,
+    SQR,
+    cross3,
+    dot3,
+    norm,
+    normv3,
+    satsys,
+    satsys_,
+    timeadd,
+    timediff,
+    time2str,
+    trace,
 )
 
 RE_GLO = 6378136.0
@@ -42,7 +49,7 @@ STD_GAL_NAPA = 500.0
 MAX_ITER_KEPLER = 30
 DEFURASSR = 0.15
 MAXECORSSR = 10.0
-MAXCCORSSR = 1E-6 * CLIGHT
+MAXCCORSSR = 1e-6 * CLIGHT
 MAXAGESSR = 90.0
 MAXAGESSR_HRCLK = 10.0
 
@@ -50,13 +57,33 @@ MAXAGESSR_HRCLK = 10.0
 eph_sel = [0, 0, 0, 0, 0, 0, 0]
 
 _URA_VALUE = [
-    2.4, 3.4, 4.85, 6.85, 9.65, 13.65, 24.0, 48.0, 96.0, 192.0, 384.0, 768.0,
-    1536.0, 3072.0, 6144.0,
+    2.4,
+    3.4,
+    4.85,
+    6.85,
+    9.65,
+    13.65,
+    24.0,
+    48.0,
+    96.0,
+    192.0,
+    384.0,
+    768.0,
+    1536.0,
+    3072.0,
+    6144.0,
 ]
 
 
 def var_uraeph(sys: int, ura: int) -> float:
-    """variance by ura ephemeris"""
+    """
+    Variance by URA ephemeris.
+
+    :param int sys: satellite system (``SYS_???``)
+    :param int ura: user range accuracy index
+    :return: variance (m^2)
+    :rtype: float
+    """
     if sys == SYS_GAL:
         if ura <= 49:
             return SQR(ura * 0.01)
@@ -71,7 +98,14 @@ def var_uraeph(sys: int, ura: int) -> float:
 
 
 def eph2clk(time: gtime_t, eph: eph_t) -> float:
-    """broadcast ephemeris to satellite clock bias (s)"""
+    """
+    Broadcast ephemeris to satellite clock bias (s).
+
+    :param gtime_t time: time by satellite clock (GPST)
+    :param eph_t eph: broadcast ephemeris
+    :return: satellite clock bias (s) without relativity correction
+    :rtype: float
+    """
     t = ts = timediff(time, eph.toc)
     for _ in range(2):
         t = ts - (eph.f0 + eph.f1 * t + eph.f2 * t * t)
@@ -79,8 +113,18 @@ def eph2clk(time: gtime_t, eph: eph_t) -> float:
 
 
 def eph2pos(time: gtime_t, eph: eph_t, rs, dts, var, k: int = 0):
-    """broadcast ephemeris to satellite position and clock bias.
-    rs[k:k+3] position, dts[0] clock, var[0] variance (outputs, lists)"""
+    """
+    Broadcast ephemeris to satellite position and clock bias.
+
+    The outputs are rs[k:k+3], dts[0] and var[0].
+
+    :param gtime_t time: time (GPST)
+    :param eph_t eph: broadcast ephemeris
+    :param list rs: satellite position (ECEF) (m), output from index k
+    :param list dts: satellite clock bias (s), output, as a one-element list
+    :param list var: variance (m^2), output, as a one-element list
+    :param int k: start index in rs
+    """
     if eph.A <= 0.0:
         rs[k] = rs[k + 1] = rs[k + 2] = dts[0] = var[0] = 0.0
         return
@@ -156,7 +200,9 @@ def _deq(x, acc):
     b = 5.0 * x[2] * x[2] / r2
     c = -MU_GLO / r3 - a * (1.0 - b)
     return [
-        x[3], x[4], x[5],
+        x[3],
+        x[4],
+        x[5],
         (c + omg2) * x[0] + 2.0 * OMGE_GLO * x[4] + acc[0],
         (c + omg2) * x[1] - 2.0 * OMGE_GLO * x[3] + acc[1],
         (c - 2.0 * a) * x[2] + acc[2],
@@ -176,7 +222,14 @@ def _glorbit(t: float, x, acc):
 
 
 def geph2clk(time: gtime_t, geph: geph_t) -> float:
-    """glonass ephemeris to satellite clock bias (s)"""
+    """
+    GLONASS ephemeris to satellite clock bias (s).
+
+    :param gtime_t time: time by satellite clock (GPST)
+    :param geph_t geph: GLONASS ephemeris
+    :return: satellite clock bias (s)
+    :rtype: float
+    """
     t = ts = timediff(time, geph.toe)
     for _ in range(2):
         t = ts - (-geph.taun + geph.gamn * t)
@@ -184,7 +237,16 @@ def geph2clk(time: gtime_t, geph: geph_t) -> float:
 
 
 def geph2pos(time: gtime_t, geph: geph_t, rs, dts, var, k: int = 0):
-    """glonass ephemeris to satellite position and clock bias"""
+    """
+    GLONASS ephemeris to satellite position and clock bias.
+
+    :param gtime_t time: time (GPST)
+    :param geph_t geph: GLONASS ephemeris
+    :param list rs: satellite position {x,y,z} (ECEF) (m), output
+    :param list dts: satellite clock bias (s), output
+    :param list var: satellite position and clock variance (m^2), output
+    :param int k: start index in rs
+    """
     t = timediff(time, geph.toe)
     dts[0] = -geph.taun + geph.gamn * t
     x = list(geph.pos) + list(geph.vel)
@@ -201,7 +263,14 @@ def geph2pos(time: gtime_t, geph: geph_t, rs, dts, var, k: int = 0):
 
 
 def seph2clk(time: gtime_t, seph: seph_t) -> float:
-    """sbas ephemeris to satellite clock bias (s)"""
+    """
+    SBAS ephemeris to satellite clock bias (s).
+
+    :param gtime_t time: time by satellite clock (GPST)
+    :param seph_t seph: SBAS ephemeris
+    :return: satellite clock bias (s)
+    :rtype: float
+    """
     ts = timediff(time, seph.t0)
     t = ts
     for _ in range(2):
@@ -210,7 +279,16 @@ def seph2clk(time: gtime_t, seph: seph_t) -> float:
 
 
 def seph2pos(time: gtime_t, seph: seph_t, rs, dts, var, k: int = 0):
-    """sbas ephemeris to satellite position and clock bias"""
+    """
+    SBAS ephemeris to satellite position and clock bias.
+
+    :param gtime_t time: time (GPST)
+    :param seph_t seph: SBAS ephemeris
+    :param list rs: satellite position {x,y,z} (ECEF) (m), output
+    :param list dts: satellite clock bias (s), output
+    :param list var: satellite position and clock variance (m^2), output
+    :param int k: start index in rs
+    """
     t = timediff(time, seph.t0)
     for i in range(3):
         rs[k + i] = seph.pos[i] + seph.vel[i] * t + seph.acc[i] * t * t / 2.0
@@ -219,7 +297,16 @@ def seph2pos(time: gtime_t, seph: seph_t, rs, dts, var, k: int = 0):
 
 
 def seleph(time: gtime_t, sat: int, iode: int, nav):
-    """select ephemeris (returns eph_t or None)"""
+    """
+    Select the broadcast ephemeris of a satellite.
+
+    :param gtime_t time: time
+    :param int sat: satellite number
+    :param int iode: issue of data ephemeris (-1: select the closest in time)
+    :param nav_t nav: navigation data
+    :return: ephemeris, or None if there is none
+    :rtype: eph_t or None
+    """
     sys = satsys_(sat)
     if sys == SYS_GPS:
         tmax = MAXDTOE + 1.0
@@ -259,13 +346,25 @@ def seleph(time: gtime_t, sat: int, iode: int, nav):
             j = i
             tmin = t
     if iode >= 0 or j < 0:
-        trace(2, f"no broadcast ephemeris: {time2str(time, 0)} sat={sat:2d} iode={iode:3d}\n")
+        trace(
+            2,
+            f"no broadcast ephemeris: {time2str(time, 0)} sat={sat:2d} iode={iode:3d}\n",
+        )
         return None
     return ephs[j]
 
 
 def selgeph(time: gtime_t, sat: int, iode: int, nav):
-    """select glonass ephemeris"""
+    """
+    Select GLONASS ephemeris.
+
+    :param gtime_t time: time
+    :param int sat: satellite number
+    :param int iode: issue of data ephemeris (-1: select the closest in time)
+    :param nav_t nav: navigation data
+    :return: ephemeris, or None if there is none
+    :rtype: geph_t or None
+    """
     tmax = MAXDTOE_GLO
     tmin = tmax + 1.0
     j = -1
@@ -289,7 +388,15 @@ def selgeph(time: gtime_t, sat: int, iode: int, nav):
 
 
 def selseph(time: gtime_t, sat: int, nav):
-    """select sbas ephemeris"""
+    """
+    Select SBAS ephemeris.
+
+    :param gtime_t time: time
+    :param int sat: satellite number
+    :param nav_t nav: navigation data
+    :return: ephemeris, or None if there is none
+    :rtype: seph_t or None
+    """
     tmax = MAXDTOE_SBS
     tmin = tmax + 1.0
     j = -1
@@ -307,7 +414,16 @@ def selseph(time: gtime_t, sat: int, nav):
 
 
 def ephclk(time: gtime_t, teph: gtime_t, sat: int, nav):
-    """satellite clock with broadcast ephemeris: returns (stat, dts)"""
+    """
+    Satellite clock bias with the broadcast ephemeris.
+
+    :param gtime_t time: time
+    :param gtime_t teph: time to select the ephemeris
+    :param int sat: satellite number
+    :param nav_t nav: navigation data
+    :return: (status (1: ok, 0: error), clock bias (s))
+    :rtype: tuple
+    """
     sys = satsys_(sat)
     if sys in (SYS_GPS, SYS_GAL, SYS_QZS, SYS_CMP, SYS_IRN):
         eph = seleph(teph, sat, -1, nav)
@@ -330,8 +446,26 @@ def ephclk(time: gtime_t, teph: gtime_t, sat: int, nav):
 
 
 def ephpos(time, teph, sat, nav, iode, rs, dts, var, svh, k=0, kd=0, kv=0):
-    """satellite position and clock by broadcast ephemeris.
-    rs[k:k+6], dts[kd:kd+2], var[kv], svh[kv] are outputs"""
+    """
+    Satellite position and clock by broadcast ephemeris.
+
+    The outputs are rs[k:k+6], dts[kd:kd+2], var[kv] and svh[kv].
+
+    :param gtime_t time: time
+    :param gtime_t teph: time to select the ephemeris
+    :param int sat: satellite number
+    :param nav_t nav: navigation data
+    :param int iode: issue of data ephemeris (-1: select the closest in time)
+    :param list rs: satellite position and velocity (ECEF) (m, m/s), output
+    :param list dts: satellite clock bias and drift {bias,drift} (s, s/s)
+    :param list var: variances (m^2)
+    :param list svh: satellite health flags
+    :param int k: start index in rs
+    :param int kd: offset in dts
+    :param int kv: offset in var and svh
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     tt = 1e-3
     sys = satsys_(sat)
     svh[kv] = -1
@@ -374,16 +508,31 @@ def ephpos(time, teph, sat, nav, iode, rs, dts, var, svh, k=0, kd=0, kv=0):
 
 
 def var_urassr(ura: int) -> float:
+    """
+    Variance by URA SSR (ref [10] table 3.3-1 DF389).
+
+    :param int ura: user range accuracy index
+    :return: variance (m^2)
+    :rtype: float
+    """
     if ura <= 0:
         return SQR(DEFURASSR)
     if ura >= 63:
         return SQR(5.4665)
-    std = (math.pow(3.0, (ura >> 3) & 7) * (1.0 + (ura & 7) / 4.0) - 1.0) * 1E-3
+    std = (math.pow(3.0, (ura >> 3) & 7) * (1.0 + (ura & 7) / 4.0) - 1.0) * 1e-3
     return SQR(std)
 
 
 def alm2pos(time, alm, rs) -> float:
-    """almanac to satellite position (rs[0:3]); return clock bias"""
+    """
+    Almanac to satellite position.
+
+    :param gtime_t time: time (GPST)
+    :param list alm: almanac
+    :param list rs: satellite position (ECEF) {x,y,z} (m), output
+    :return: satellite clock bias (s)
+    :rtype: float
+    """
     tk = timediff(time, alm.toa)
     if alm.A <= 0.0:
         rs[0] = rs[1] = rs[2] = 0.0
@@ -415,7 +564,24 @@ def alm2pos(time, alm, rs) -> float:
 
 
 def satpos_sbas(time, teph, sat, nav, rs, dts, var, svh) -> int:
-    from pyrtklib.rtklib.sbas import sbssatcorr  # pylint: disable=import-outside-toplevel
+    """
+    Satellite position and clock with SBAS correction.
+
+    :param gtime_t time: time
+    :param gtime_t teph: time to select the ephemeris
+    :param int sat: satellite number
+    :param nav_t nav: navigation data
+    :param list rs: satellite positions and velocities (ECEF) (m, m/s)
+    :param list dts: satellite clock bias and drift {bias,drift} (s, s/s)
+    :param list var: variances (m^2)
+    :param list svh: satellite health flags
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
+    from pyrtklib.rtklib.sbas import (
+        sbssatcorr,
+    )
+
     sbs = None
     for i in range(nav.sbssat.nsat):
         if nav.sbssat.sat[i].sat == sat:
@@ -433,7 +599,26 @@ def satpos_sbas(time, teph, sat, nav, rs, dts, var, svh) -> int:
 
 
 def satpos_ssr(time, teph, sat, nav, opt, rs, dts, var, svh) -> int:
-    from pyrtklib.rtklib.preceph import satantoff  # pylint: disable=import-outside-toplevel
+    """
+    Satellite position and clock with SSR correction.
+
+    :param gtime_t time: time
+    :param gtime_t teph: time to select the ephemeris
+    :param int sat: satellite number
+    :param nav_t nav: navigation data
+    :param int opt: satellite position option (0: center of mass, 1: antenna phase
+        center)
+    :param list rs: satellite positions and velocities (ECEF) (m, m/s)
+    :param list dts: satellite clock bias and drift {bias,drift} (s, s/s)
+    :param list var: variances (m^2)
+    :param list svh: satellite health flags
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
+    from pyrtklib.rtklib.preceph import (
+        satantoff,
+    )
+
     ssr = nav.ssr[sat - 1]
     if not ssr.t0[0].time:
         trace(2, "no ssr orbit correction: sat=%2d\n" % sat)
@@ -492,15 +677,36 @@ def satpos_ssr(time, teph, sat, nav, opt, rs, dts, var, svh) -> int:
 
 
 def satpos(time, teph, sat, ephopt, nav, rs, dts, var, svh, k=0, kd=0, kv=0):
-    """satellite position, velocity and clock. outputs rs[k:k+6],
-    dts[kd:kd+2], var[kv], svh[kv]"""
+    """
+    Satellite position, velocity and clock.
+
+    The outputs are rs[k:k+6], dts[kd:kd+2], var[kv] and svh[kv].
+
+    :param gtime_t time: time (GPST)
+    :param gtime_t teph: time to select ephemeris (GPST)
+    :param int sat: satellite number
+    :param int ephopt: ephemeris option (``EPHOPT_???``)
+    :param nav_t nav: navigation data
+    :param list rs: sat position and velocity (ECEF) {x,y,z,vx,vy,vz} (m, m/s), output
+    :param list dts: sat clock {bias,drift} (s, s/s), output
+    :param list var: sat position and clock error variance (m^2), output
+    :param list svh: sat health flag (-1: correction not available), output
+    :param int k: start index in rs
+    :param int kd: offset in dts
+    :param int kv: offset in var and svh
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     svh[kv] = 0
     if ephopt == EPHOPT_BRDC:
         return ephpos(time, teph, sat, nav, -1, rs, dts, var, svh, k, kd, kv)
     if ephopt in (EPHOPT_SBAS, EPHOPT_SSRAPC, EPHOPT_SSRCOM, EPHOPT_PREC):
-        from pyrtklib.rtklib.preceph import peph2pos  # pylint: disable=import-outside-toplevel
-        r = rs[k:k + 6]
-        d = dts[kd:kd + 2]
+        from pyrtklib.rtklib.preceph import (
+            peph2pos,
+        )
+
+        r = rs[k : k + 6]
+        d = dts[kd : kd + 2]
         v = [var[kv]]
         h = [svh[kv]]
         if ephopt == EPHOPT_SBAS:
@@ -513,8 +719,8 @@ def satpos(time, teph, sat, ephopt, nav, rs, dts, var, svh, k=0, kd=0, kv=0):
             stat = peph2pos(time, sat, nav, 1, r, d, v)
             if not stat:
                 h[0] = -1
-        rs[k:k + 6] = r
-        dts[kd:kd + 2] = d
+        rs[k : k + 6] = r
+        dts[kd : kd + 2] = d
         var[kv] = v[0]
         svh[kv] = h[0]
         return stat
@@ -523,9 +729,25 @@ def satpos(time, teph, sat, ephopt, nav, rs, dts, var, svh, k=0, kd=0, kv=0):
 
 
 def satposs(teph: gtime_t, obs, n: int, nav, ephopt: int, rs, dts, var, svh):
-    """satellite positions and clocks for obs[0:n].
-    rs: 6*n, dts: 2*n, var: n, svh: n (preallocated lists)"""
-    from pyrtklib.rtklib.preceph import pephclk  # pylint: disable=import-outside-toplevel
+    """
+    Satellite positions, velocities and clocks for all observations of an epoch.
+
+    The outputs are lists of ``6 * n`` (rs), ``2 * n`` (dts), n (var) and n (svh) items.
+
+    :param gtime_t teph: time to select ephemeris (GPST)
+    :param list obs: observation data records (the first n are used)
+    :param int n: number of observations
+    :param nav_t nav: navigation data
+    :param int ephopt: ephemeris option (``EPHOPT_???``)
+    :param list rs: satellite positions and velocities (ECEF), output
+    :param list dts: satellite clocks, output
+    :param list var: sat position and clock error variances (m^2), output
+    :param list svh: sat health flag (-1: correction not available), output
+    """
+    from pyrtklib.rtklib.preceph import (
+        pephclk,
+    )
+
     for i in range(min(n, 2 * MAXOBS)):
         for j in range(6):
             rs[j + i * 6] = 0.0
@@ -554,8 +776,7 @@ def satposs(teph: gtime_t, obs, n: int, nav, ephopt: int, rs, dts, var, svh):
                 trace(3, f"no broadcast clock {time2str(t, 3)} sat={o.sat:2d}\n")
                 continue
         t = timeadd(t, -dt)
-        if not satpos(t, teph, o.sat, ephopt, nav, rs, dts, var, svh,
-                      i * 6, i * 2, i):
+        if not satpos(t, teph, o.sat, ephopt, nav, rs, dts, var, svh, i * 6, i * 2, i):
             trace(3, f"no ephemeris {time2str(t, 3)} sat={o.sat:2d}\n")
             continue
         if dts[i * 2] == 0.0:
@@ -568,15 +789,41 @@ def satposs(teph: gtime_t, obs, n: int, nav, ephopt: int, rs, dts, var, svh):
 
 
 def setseleph(sys: int, sel: int):
-    """set selected satellite ephemeris"""
-    idx = {SYS_GPS: 0, SYS_GLO: 1, SYS_GAL: 2, SYS_QZS: 3, SYS_CMP: 4,
-           SYS_IRN: 5, SYS_SBS: 6}.get(sys)
+    """
+    Set selected satellite ephemeris.
+
+    :param int sys: satellite system (``SYS_???``)
+    :param int sel: ephemeris selection (GPS, QZSS: 0: LNAV, 1: CNAV; Galileo: 0: I/NAV,
+        1: F/NAV)
+    """
+    idx = {
+        SYS_GPS: 0,
+        SYS_GLO: 1,
+        SYS_GAL: 2,
+        SYS_QZS: 3,
+        SYS_CMP: 4,
+        SYS_IRN: 5,
+        SYS_SBS: 6,
+    }.get(sys)
     if idx is not None:
         eph_sel[idx] = sel
 
 
 def getseleph(sys: int) -> int:
-    """get selected satellite ephemeris"""
-    idx = {SYS_GPS: 0, SYS_GLO: 1, SYS_GAL: 2, SYS_QZS: 3, SYS_CMP: 4,
-           SYS_IRN: 5, SYS_SBS: 6}.get(sys)
+    """
+    Get the selected satellite ephemeris.
+
+    :param int sys: satellite system (``SYS_???``)
+    :return: selected ephemeris (see setseleph())
+    :rtype: int
+    """
+    idx = {
+        SYS_GPS: 0,
+        SYS_GLO: 1,
+        SYS_GAL: 2,
+        SYS_QZS: 3,
+        SYS_CMP: 4,
+        SYS_IRN: 5,
+        SYS_SBS: 6,
+    }.get(sys)
     return 0 if idx is None else eph_sel[idx]

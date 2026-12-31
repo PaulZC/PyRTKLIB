@@ -14,10 +14,26 @@ from PIL import Image, ImageTk
 
 from pyrtklib import __version__
 from pyrtklib.ui.globals import (
-    APPNAME, CLICK_CURSOR, DLG_NTRIP, DLG_RTKCONV, DLG_RTKGET, DLG_RTKNAVI,
-    DLG_RTKPLOT, DLG_RTKPOST, DLG_STRSVR, ERRCOL, ICON_BINARY, ICON_EXIT,
-    ICON_IMPORT, ICON_NTRIP, ICON_PLAY, ICON_POS, ICON_REDRAW, ICON_STREAM,
-    INFOCOL, OKCOL,
+    APPNAME,
+    CLICK_CURSOR,
+    DLG_NTRIP,
+    DLG_RTKCONV,
+    DLG_RTKGET,
+    DLG_RTKNAVI,
+    DLG_RTKPLOT,
+    DLG_RTKPOST,
+    DLG_STRSVR,
+    ERRCOL,
+    ICON_BINARY,
+    ICON_EXIT,
+    ICON_IMPORT,
+    ICON_NTRIP,
+    ICON_PLAY,
+    ICON_POS,
+    ICON_REDRAW,
+    ICON_STREAM,
+    INFOCOL,
+    OKCOL,
 )
 from pyrtklib.ui.rtkconv_dialog import RTKCONVDialog
 from pyrtklib.ui.ntrip_dialog import NTRIPDialog
@@ -39,7 +55,7 @@ TOOLS = (
 
 
 class App(Tk):
-    """PyRTKLIB launcher application"""
+    """PyRTKLIB launcher application."""
 
     def __init__(self, *args, **kwargs):
         """
@@ -67,42 +83,82 @@ class App(Tk):
         for row, (name, desc, icon, _) in enumerate(TOOLS):
             img = ImageTk.PhotoImage(Image.open(icon))
             self._images[name] = img
-            Button(frm, image=img, width=45, height=35, cursor=CLICK_CURSOR,
-                   command=lambda n=name: self.start_dialog(n)).grid(
-                       column=0, row=row, padx=3, pady=2)
-            Button(frm, text=name, width=14, anchor=W, cursor=CLICK_CURSOR,
-                   command=lambda n=name: self.start_dialog(n)).grid(
-                       column=1, row=row, sticky=EW, padx=3)
+            Button(
+                frm,
+                image=img,
+                width=45,
+                height=35,
+                cursor=CLICK_CURSOR,
+                command=lambda n=name: self.start_dialog(n),
+            ).grid(column=0, row=row, padx=3, pady=2)
+            Button(
+                frm,
+                text=name,
+                width=14,
+                anchor=W,
+                cursor=CLICK_CURSOR,
+                command=lambda n=name: self.start_dialog(n),
+            ).grid(column=1, row=row, sticky=EW, padx=3)
             Label(frm, text=desc, anchor=W).grid(column=2, row=row, sticky=W, padx=3)
 
         self._frm_status = Frame(self, borderwidth=2, relief="groove")
         self._frm_status.grid(column=0, row=1, sticky=EW)
-        self._lbl_status = Label(self._frm_status, anchor=W, fg=INFOCOL,
-                                 text="RTKLIB 2.5.1 (rtklibexplorer) Python port")
+        self._lbl_status = Label(
+            self._frm_status,
+            anchor=W,
+            fg=INFOCOL,
+            text="RTKLIB 2.5.1 (rtklibexplorer) Python port",
+        )
         self._lbl_status.grid(column=0, row=0, sticky=EW)
         self._img_exit = ImageTk.PhotoImage(Image.open(ICON_EXIT))
-        Button(self._frm_status, image=self._img_exit, width=45, fg=ERRCOL,
-               command=self.on_exit, cursor=CLICK_CURSOR).grid(
-                   column=1, row=0, padx=4, sticky=E)
+        Button(
+            self._frm_status,
+            image=self._img_exit,
+            width=45,
+            fg=ERRCOL,
+            command=self.on_exit,
+            cursor=CLICK_CURSOR,
+        ).grid(column=1, row=0, padx=4, sticky=E)
         self._frm_status.grid_columnconfigure(0, weight=1)
 
     def report_callback_exception(self, exc, val, tb):
         """
-        Tk calls this for an exception in any button, menu or timer callback
-        of any window. Log it with its traceback (console and log file) and
-        show it in the status bar instead of failing silently.
+        Log an exception and show it in the status bar.
+
+        Tk calls this for an exception in any button, menu or timer callback of any
+        window. The traceback goes to the console and the log file.
+
+        :param list exc: exception class
+        :param list val: exception
+        :param traceback tb: traceback
         """
-        self.logger.error("unhandled error in a window callback:\n%s",
-                          "".join(traceback.format_exception(exc, val, tb)))
-        self.set_status(f"Error: {exc.__name__}: {val} (details in ~/.pyrtklib/pyrtklib.log)",
-                        ERRCOL)
+        self.logger.error(
+            "unhandled error in a window callback:\n%s",
+            "".join(traceback.format_exception(exc, val, tb)),
+        )
+        self.set_status(
+            f"Error: {exc.__name__}: {val} (details in ~/.pyrtklib/pyrtklib.log)",
+            ERRCOL,
+        )
 
     def set_status(self, msg: str, col: str = INFOCOL):
-        """set launcher status bar message"""
+        """
+        Set the message in the status bar of the launcher.
+
+        :param str msg: message text
+        :param str col: color
+        """
         self._lbl_status.config(text=msg, fg=col)
 
     def start_dialog(self, name: str, **kwargs):
-        """open (or raise) a tool window (kwargs go to the tool, e.g. files=[...])"""
+        """
+        Open or raise a tool window.
+
+        :param str name: name
+        :param kwargs: arguments of the tool window, such as files
+        :return: tool window
+        :rtype: ToplevelDialog or None
+        """
         cls = {n: c for n, _, _, c in TOOLS}.get(name)
         if cls is None:
             self.set_status(f"{name} is not yet ported to Python", ERRCOL)
@@ -120,15 +176,24 @@ class App(Tk):
         return dlg
 
     def dialog_closed(self, name: str):
-        """called by a tool window when it closes"""
+        """
+        Forget a tool window that was closed.
+
+        :param str name: name
+        """
         self._dialogs.pop(name, None)
 
     def on_exit(self, *args, **kwargs):  # pylint: disable=unused-argument
-        """exit application"""
+        """
+        Handle the exit button and the closing of the window.
+
+        :param args: event arguments (unused)
+        :param kwargs: event keyword arguments (unused)
+        """
         for dlg in list(self._dialogs.values()):
             try:
                 dlg.on_exit()
             except Exception:  # pylint: disable=broad-exception-caught
-                pass
+                self.logger.debug("error closing a tool window", exc_info=True)
         self.quit()
         self.destroy()

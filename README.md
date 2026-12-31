@@ -10,6 +10,21 @@ _**Ported by Claude.** All Paul did was point it in the right direction..._
 
 ![PyRTKLIB launcher with RTKCONV, an RTKPLOT skyplot of the Stonehenge example and the NTRIP browser](img/Screenshot.png)
 
+## Documentation
+
+The documentation is at <https://paulzc.github.io/PyRTKLIB/>. It contains this
+page, the porting status of each C file and a reference of all modules.
+
+## About
+
+PyRTKLIB is a personal project by [@PaulZC](https://github.com/PaulZC). It
+won't be added to PyPI since it contains very little original work, and stands
+squarely on the shoulders of giants. There is also an existing PyPI package
+named [`pyrtklib`](https://pypi.org/project/pyrtklib/); this project should not
+be confused with that one. As described
+[below](#using-the-virtual-environment), it is recommended to install this
+package in a virtual environment to avoid any naming clashes.
+
 ## What is ported
 
 | RTKLIB tool | Python | How it was checked |
@@ -80,6 +95,53 @@ You can also run it without installing: `cd src`, then
 `python -m pyrtklib ...`. You must install Pillow and numpy yourself in that
 case.
 
+## Using the virtual environment
+
+The install steps above put PyRTKLIB in `.venv`, not in the system Python. All
+the `python` and `py...` commands on this page need that environment to be
+active. Activate it once in each new terminal, from the repository folder:
+
+| Terminal | Command |
+|---|---|
+| Windows Command Prompt | `.venv\Scripts\activate.bat` |
+| Windows PowerShell | `.venv\Scripts\Activate.ps1` |
+| Linux, macOS | `source .venv/bin/activate` |
+
+The prompt then starts with `(.venv)`, and commands work from any folder:
+
+```
+python -m pyrtklib str2str -h
+pystr2str -h
+```
+
+`deactivate` leaves the environment.
+
+To run without activating it, give the path of the environment's Python or
+script instead:
+
+```
+.venv\Scripts\python -m pyrtklib str2str -h     # Windows
+.venv\Scripts\pystr2str -h                      # Windows
+.venv/bin/python -m pyrtklib str2str -h         # Linux, macOS
+```
+
+This also works if PowerShell refuses to run `Activate.ps1` because scripts
+are disabled.
+
+On Windows, `Run_PyRTKLIB.bat` uses `.venv` by itself. It opens the launcher,
+and also runs the command-line tools:
+
+```
+.\Run_PyRTKLIB.bat str2str -h
+```
+
+It runs in the repository folder, so give full paths for files that are
+elsewhere.
+
+`No module named pyrtklib` means that `python` is not the one in `.venv`.
+Activate the environment, or use one of the other ways above. If the error
+stays, repeat the install step.
+
 ## Running the GUI tools
 
 ```
@@ -108,7 +170,12 @@ Window settings are saved in `~/.pyrtklib/` (on Windows,
 `C:\Users\<you>\.pyrtklib\`). RTKPOST and RTKNAVI store their processing
 options as normal RTKLIB `.conf` files there (`rtkpost.conf`,
 `rtknavi.conf`). That means `rnx2rtkp -k` and `rtkrcv -o` can use them
-unchanged.
+unchanged. RTKGET does not save the FTP password, so enter it again each time
+the window is opened.
+
+STRSVR and RTKNAVI save their stream settings in `strsvr.json` and
+`rtknavi.json` in the same folder. These include any NTRIP or FTP passwords, as
+plain text. Remove the passwords before you share these files.
 
 ### Diagnostics and logging
 
@@ -159,9 +226,8 @@ py<tool> [options]                           # installed script, e.g. pyrnx2rtkp
 The options are the same as in the C programs. Each tool prints its full
 help text: `convbin -h` (or any unknown option), `rnx2rtkp -?`,
 `str2str -h`, `pos2kml -h`, `rtkget -h`, and `rtkrcv -h` for the usage
-line. Exit status is 0 on
-success and 1 on error. The Windows examples below use the venv Python.
-Without the venv, `python` works the same way.
+line. Exit status is 0 on success and 1 on error. The examples below need the
+[virtual environment](#using-the-virtual-environment) to be active.
 
 ### convert: RTCM, receiver raw data or RINEX to RINEX with the RTKCONV defaults
 
@@ -327,6 +393,11 @@ python -m pyrtklib rtkrcv -nc -p 2105 -w secret -o rtkrcv.conf   # telnet consol
   * `mode g|s|f`, `mark`, `log file|off`
   * `help`/`?` (with `help path` for the stream path formats), `exit`,
     `shutdown`
+* The telnet console (`-p port`) needs a password, given with `-w`. There is
+  no default password, and `console-passwd` in the `.conf` is not used for the
+  login. `-w ""` turns the password off. The connection is not encrypted and
+  the port is open on all network interfaces, so use it only on a network you
+  trust.
 * Navigation data is kept in `rtkrcv.nav` between runs.
 * On Windows the local console uses the Windows console, and Ctrl-C stops
   a cyclic display. `--daemon` is not supported.
@@ -411,9 +482,44 @@ PyRTKLIB/
   tests/compare.py     RINEX comparison against the RTKCONV-EX reference
   tests/receivers/     C-versus-Python harnesses and byte-stream generators
                        for each decoder and library module (see its README)
+  docs/                Sphinx settings and page list of the documentation
   examples/            synthetic 24 h RTCM 3 MSM4 log (Stonehenge) and the
                        script that generated it (examples/synth_rtcm)
 ```
+
+## Checking changes
+
+The code is formatted with [black](https://pypi.org/project/black/), and
+docstrings use the [Sphinx](https://www.sphinx-doc.org/en/master/) style
+(`:param type name:`, `:return:`, `:rtype:`). The settings are in
+`pyproject.toml`.
+
+```
+pip install black pylint bandit
+black --check .
+pylint src/pyrtklib
+bandit -r src tests examples
+```
+
+The code follows the C source function by function and keeps the C names, so
+the pylint messages about names and function sizes are turned off. The
+comparisons with C are described in `tests/receivers/README.md`.
+
+## Building the documentation
+
+The documentation is made from the docstrings, this file and `PORTING.md`.
+Python 3.11 or later is needed.
+
+```
+pip install -e ".[docs]"
+python -m sphinx -E -b html docs docs/_build/html
+```
+
+Then open `docs/_build/html/index.html`. The workflow
+`.github/workflows/docs.yml` publishes it on GitHub Pages for each release, or
+when run manually from any branch. In a fork, first set Settings > Pages >
+Source to "GitHub Actions", and allow the tags `v*` and any branches other than
+`main` in Settings > Environments > github-pages.
 
 ## Notes
 

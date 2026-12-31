@@ -9,21 +9,43 @@ Input: every format the RTKCONV window accepts (RTCM 2/3, all receiver raw
 formats, RINEX). The format comes from the file extension as in RTKCONV's
 Auto mode, or from -f.
 
-usage: python -m pyrtklib.rtkconv_cli input [-f FORMAT] [-o out.obs] [-n out.nav]
-                                       [-v 3.04] [-tr "2026/12/08 18:00:00"]
-"""
+Usage::
+
+    python -m pyrtklib.rtkconv_cli input [-f FORMAT] [-o out.obs] [-n out.nav]
+                                    [-v 3.04] [-tr "2026/12/08 18:00:00"]"""
 
 import argparse
 import os
 import sys
 
 from pyrtklib.rtklib.rtklib_h import (
-    FREQTYPE_ALL, MAXPRNGLO, MAXRCVFMT, OBSTYPE_ALL, STRFMT_BINEX, STRFMT_CRES,
-    STRFMT_JAVAD, STRFMT_OEM4, STRFMT_RINEX, STRFMT_RT17, STRFMT_RTCM2, STRFMT_RTCM3,
-    STRFMT_SBP, STRFMT_SEPT, STRFMT_STQ, STRFMT_UBX, STRFMT_UNICORE, gtime_t, rnxopt_t,
+    FREQTYPE_ALL,
+    MAXPRNGLO,
+    MAXRCVFMT,
+    OBSTYPE_ALL,
+    STRFMT_BINEX,
+    STRFMT_CRES,
+    STRFMT_JAVAD,
+    STRFMT_OEM4,
+    STRFMT_RINEX,
+    STRFMT_RT17,
+    STRFMT_RTCM2,
+    STRFMT_RTCM3,
+    STRFMT_SBP,
+    STRFMT_SEPT,
+    STRFMT_STQ,
+    STRFMT_UBX,
+    STRFMT_UNICORE,
+    gtime_t,
+    rnxopt_t,
 )
 from pyrtklib.rtklib.rtkcmn import (
-    epoch2time, formatstrs, satid2no, set_showmsg, str2time, timeget, utc2gpst,
+    formatstrs,
+    satid2no,
+    set_showmsg,
+    str2time,
+    timeget,
+    utc2gpst,
 )
 from pyrtklib.rtklib.convrnx import convrnx
 from pyrtklib.rtklib.rinex import rnxcomment
@@ -35,18 +57,34 @@ RNXVER = [210, 211, 212, 300, 301, 302, 303, 304, 305, 400, 401, 402]
 
 # input formats of the RTKCONV window (convmain.cpp: formatstrs[0..MAXRCVFMT]
 # and RINEX; the unused "------" slots are left out)
-FORMATS = tuple(formatstrs[i] for i in range(MAXRCVFMT + 1)
-                if formatstrs[i] != "------") + (formatstrs[STRFMT_RINEX],)
+FORMATS = tuple(
+    formatstrs[i] for i in range(MAXRCVFMT + 1) if formatstrs[i] != "------"
+) + (formatstrs[STRFMT_RINEX],)
 
 # formats that need the approximate log start time (RTKCONV asks for it)
 TRTCM_FORMATS = (STRFMT_RTCM2, STRFMT_RTCM3, STRFMT_RT17)
 
-_EXT_FMT = {".rtcm2": STRFMT_RTCM2, ".rtcm3": STRFMT_RTCM3, ".gps": STRFMT_OEM4,
-            ".ubx": STRFMT_UBX, ".sbp": STRFMT_SBP, ".bin": STRFMT_CRES,
-            ".jps": STRFMT_JAVAD, ".bnx": STRFMT_BINEX, ".binex": STRFMT_BINEX,
-            ".rt17": STRFMT_RT17, ".sbf": STRFMT_SEPT, ".unc": STRFMT_UNICORE,
-            ".stq": STRFMT_STQ, ".obs": STRFMT_RINEX, ".OBS": STRFMT_RINEX, ".nav": STRFMT_RINEX,
-            ".NAV": STRFMT_RINEX, ".rnx": STRFMT_RINEX, ".RNX": STRFMT_RINEX}
+_EXT_FMT = {
+    ".rtcm2": STRFMT_RTCM2,
+    ".rtcm3": STRFMT_RTCM3,
+    ".gps": STRFMT_OEM4,
+    ".ubx": STRFMT_UBX,
+    ".sbp": STRFMT_SBP,
+    ".bin": STRFMT_CRES,
+    ".jps": STRFMT_JAVAD,
+    ".bnx": STRFMT_BINEX,
+    ".binex": STRFMT_BINEX,
+    ".rt17": STRFMT_RT17,
+    ".sbf": STRFMT_SEPT,
+    ".unc": STRFMT_UNICORE,
+    ".stq": STRFMT_STQ,
+    ".obs": STRFMT_RINEX,
+    ".OBS": STRFMT_RINEX,
+    ".nav": STRFMT_RINEX,
+    ".NAV": STRFMT_RINEX,
+    ".rnx": STRFMT_RINEX,
+    ".RNX": STRFMT_RINEX,
+}
 
 
 def autoformat(path: str) -> int:
@@ -67,8 +105,30 @@ def autoformat(path: str) -> int:
         return _EXT_FMT[p]
     if p[2:] in ("nav", "NAV"):  # .?nav (.gnav, .hnav, ...)
         return STRFMT_RINEX
-    if p[3:] in ("o", "O", "n", "N", "p", "P", "g", "G", "h", "H", "q", "Q",
-                 "l", "L", "c", "C", "i", "I") and len(p) == 4:  # .yyo, .yyn, ...
+    if (
+        p[3:]
+        in (
+            "o",
+            "O",
+            "n",
+            "N",
+            "p",
+            "P",
+            "g",
+            "G",
+            "h",
+            "H",
+            "q",
+            "Q",
+            "l",
+            "L",
+            "c",
+            "C",
+            "i",
+            "I",
+        )
+        and len(p) == 4
+    ):  # .yyo, .yyn, ...
         return STRFMT_RINEX
     if p.lower() in (".rtcm", ".rtc", ".rt3"):
         return STRFMT_RTCM3
@@ -77,13 +137,15 @@ def autoformat(path: str) -> int:
 
 def format_by_name(name: str) -> int:
     """
-    STRFMT_* from a format name: a formatstrs entry ("u-blox UBX") or a
-    convbin -r style short name ("ubx"), case ignored.
+    Get the input format from a format name.
 
-    :return: STRFMT_* or -1
+    :param str name: entry of formatstrs ("u-blox UBX") or short name as in convbin -r
+        ("ubx"), case ignored
+    :return: format (``STRFMT_???``, -1: unknown)
     :rtype: int
     """
-    from pyrtklib.convbin_cli import NAME_FMT  # pylint: disable=import-outside-toplevel
+    from pyrtklib.convbin_cli import NAME_FMT
+
     n = name.strip().lower()
     for i, s in enumerate(formatstrs):
         if s.lower() == n and s != "------":
@@ -92,13 +154,16 @@ def format_by_name(name: str) -> int:
 
 
 def default_rnxopt(**kw) -> rnxopt_t:
-    """RINEX options with the RTKCONV defaults (see winapp convmain.cpp).
+    """
+    RINEX options with the RTKCONV defaults (see winapp convmain.cpp).
 
-    Keyword overrides: rnxver, navsys, obstype, freqtype, ttol, trtcm,
-    ts, te, tint, tunit, staid, runby, marker, markerno, markertype,
-    name, rec, ant, antdel, apppos, autopos, rcvopt, phshift, halfcyc,
-    sortsats, outiono, outtime, outleaps, sep_nav, comment (list of 2),
-    exsats (space separated satellite ids), glofcn, mask.
+    :param kw: option values: rnxver, navsys, obstype, freqtype, ttol, trtcm, ts, te,
+        tint, tunit, staid, runby, marker, markerno, markertype, name, rec, ant, antdel,
+        apppos, autopos, rcvopt, phshift, halfcyc, sortsats, outiono, outtime, outleaps,
+        sep_nav, comment (list of 2), exsats (space separated satellite IDs), glofcn and
+        mask
+    :return: RINEX options
+    :rtype: rnxopt_t
     """
     opt = rnxopt_t()
     opt.rnxver = 304
@@ -136,33 +201,60 @@ def _parse_time(s: str):
 
 
 def main(argv=None) -> int:
-    """CLI entry point"""
+    """
+    Main entry point of the command line tool.
+
+    :param argv: command line arguments (None: sys.argv)
+    :type argv: list or None
+    :return: exit status (0: ok)
+    :rtype: int
+    """
     ap = argparse.ArgumentParser(
         prog="pyrtkconv",
         description="Convert RTCM 2/3, receiver raw data or RINEX to RINEX "
-                    "(Python port of RTKLIB convrnx, RTKCONV defaults)",
+        "(Python port of RTKLIB convrnx, RTKCONV defaults)",
         epilog="formats (-f): " + ", ".join(FORMATS) + "; or the convbin names "
-               "rtcm2, rtcm3, nov, ubx, sbp, hemis, stq, javad, nvs, binex, rt17, sbf, "
-               "unicore, rinex. Auto (extension): .rtcm2 .rtcm3 .gps .ubx .sbp .bin .jps "
-               ".bnx .binex .rt17 .sbf .unc .stq .obs .nav .rnx .yyo .yyn ...")
+        "rtcm2, rtcm3, nov, ubx, sbp, hemis, stq, javad, nvs, binex, rt17, sbf, "
+        "unicore, rinex. Auto (extension): .rtcm2 .rtcm3 .gps .ubx .sbp .bin .jps "
+        ".bnx .binex .rt17 .sbf .unc .stq .obs .nav .rnx .yyo .yyn ...",
+    )
     ap.add_argument("infile", help="input file (wild-cards allowed)")
-    ap.add_argument("-f", "--format", default="auto",
-                    help="input format (default auto: from the file extension)")
+    ap.add_argument(
+        "-f",
+        "--format",
+        default="auto",
+        help="input format (default auto: from the file extension)",
+    )
     ap.add_argument("-o", "--obs", help="output RINEX OBS file (default: <infile>.obs)")
     ap.add_argument("-n", "--nav", help="output RINEX NAV file (default: <infile>.nav)")
     ap.add_argument("-v", "--ver", default="3.04", help="RINEX version (default 3.04)")
-    ap.add_argument("-tr", "--trtcm", type=_parse_time,
-                    help='approx. log start time "y/m/d h:m:s" (GPST, default now); '
-                         'used for RTCM 2, RTCM 3 and RT17')
+    ap.add_argument(
+        "-tr",
+        "--trtcm",
+        type=_parse_time,
+        help='approx. log start time "y/m/d h:m:s" (GPST, default now); '
+        "used for RTCM 2, RTCM 3 and RT17",
+    )
     ap.add_argument("-ts", type=_parse_time, help='start time "y/m/d h:m:s"')
     ap.add_argument("-te", type=_parse_time, help='end time "y/m/d h:m:s"')
     ap.add_argument("-ti", type=float, default=0.0, help="time interval (s)")
-    ap.add_argument("-y", "--exclude-sys", default="",
-                    help="exclude systems, e.g. RS (G,R,E,J,S,C,I)")
-    ap.add_argument("--sepnav", action="store_true", help="separate nav files per system")
-    ap.add_argument("--sbas", action="store_true",
-                    help="also write the SBAS log <infile>.sbs (receiver raw formats)")
-    ap.add_argument("-ro", "--rcvopt", default="", help="receiver options, e.g. -EPHALL")
+    ap.add_argument(
+        "-y",
+        "--exclude-sys",
+        default="",
+        help="exclude systems, e.g. RS (G,R,E,J,S,C,I)",
+    )
+    ap.add_argument(
+        "--sepnav", action="store_true", help="separate nav files per system"
+    )
+    ap.add_argument(
+        "--sbas",
+        action="store_true",
+        help="also write the SBAS log <infile>.sbs (receiver raw formats)",
+    )
+    ap.add_argument(
+        "-ro", "--rcvopt", default="", help="receiver options, e.g. -EPHALL"
+    )
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args(argv)
 
@@ -185,8 +277,13 @@ def main(argv=None) -> int:
     base = os.path.splitext(args.infile)[0]
     obs = args.obs or base + ".obs"
     nav = args.nav or base + ".nav"
-    kw = {"rnxver": ver, "navsys": navsys, "tint": args.ti, "sep_nav": int(args.sepnav),
-          "rcvopt": args.rcvopt}
+    kw = {
+        "rnxver": ver,
+        "navsys": navsys,
+        "tint": args.ti,
+        "sep_nav": int(args.sepnav),
+        "rcvopt": args.rcvopt,
+    }
     if fmt not in TRTCM_FORMATS:
         kw["trtcm"] = gtime_t()  # RTKCONV sets it only for RTCM 2/3 and RT17
     elif args.trtcm is not None:
@@ -198,8 +295,9 @@ def main(argv=None) -> int:
     opt = default_rnxopt(**kw)
     ofile = [obs, nav, "", "", "", "", "", "", ""]
     if args.sepnav:
-        ofile[2:8] = [base + ext for ext in (".gnav", ".hnav", ".qnav", ".lnav",
-                                             ".cnav", ".inav")]
+        ofile[2:8] = [
+            base + ext for ext in (".gnav", ".hnav", ".qnav", ".lnav", ".cnav", ".inav")
+        ]
     if args.sbas and fmt != STRFMT_RINEX:
         ofile[8] = base + ".sbs"
 

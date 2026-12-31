@@ -5,26 +5,61 @@ Python port of RTKLIB app/consapp/str2str/str2str.c (rtklibexplorer 2.5.1).
 Copyright (C) 2007-2020 by T.TAKASU, All rights reserved. (BSD-2-Clause)
 See LICENSE.md.
 
-usage: python -m pyrtklib str2str [-in stream] [[-msg ...] -out stream ...] [options]
-       (same options as the C str2str; -h for help; stop with Ctrl-C)
-"""
+Usage::
+
+    python -m pyrtklib str2str [-in stream] [[-msg ...] -out stream ...] [options]
+
+Same options as the C str2str; -h for help; stop with Ctrl-C."""
 
 import signal
 import sys
 import time as _time
 
 from pyrtklib.rtklib.rtkcmn import (
-    pos2ecef, reppath, time2str, timeget, traceclose, traceopen, tracelevel, utc2gpst,
+    pos2ecef,
+    reppath,
+    time2str,
+    timeget,
+    traceclose,
+    traceopen,
+    tracelevel,
+    utc2gpst,
 )
 from pyrtklib.rtklib.rtklib_h import (
-    D2R, PATCH_LEVEL, STR_FILE, STR_NTRIPCAS, STR_NTRIPCLI, STR_NTRIPSVR, STR_SERIAL,
-    STR_TCPCLI, STR_TCPSVR, STR_UDPCLI, STR_UDPSVR, STRFMT_BINEX, STRFMT_CRES,
-    STRFMT_JAVAD, STRFMT_NVS, STRFMT_OEM4, STRFMT_RT17, STRFMT_RTCM2, STRFMT_RTCM3,
-    STRFMT_SBP, STRFMT_SEPT, STRFMT_STQ, STRFMT_UBX, STRFMT_UNICORE, VER_RTKLIB,
+    D2R,
+    PATCH_LEVEL,
+    STR_FILE,
+    STR_NTRIPCAS,
+    STR_NTRIPCLI,
+    STR_NTRIPSVR,
+    STR_SERIAL,
+    STR_TCPCLI,
+    STR_TCPSVR,
+    STR_UDPCLI,
+    STR_UDPSVR,
+    STRFMT_BINEX,
+    STRFMT_CRES,
+    STRFMT_JAVAD,
+    STRFMT_NVS,
+    STRFMT_OEM4,
+    STRFMT_RT17,
+    STRFMT_RTCM2,
+    STRFMT_RTCM3,
+    STRFMT_SBP,
+    STRFMT_SEPT,
+    STRFMT_STQ,
+    STRFMT_UBX,
+    STRFMT_UNICORE,
+    VER_RTKLIB,
 )
 from pyrtklib.rtklib.stream import strsetdir, strsetproxy
 from pyrtklib.rtklib.streamsvr import (
-    strconvnew, strsvr_t, strsvrinit, strsvrstart, strsvrstat, strsvrstop,
+    strconvnew,
+    strsvr_t,
+    strsvrinit,
+    strsvrstart,
+    strsvrstat,
+    strsvrstop,
 )
 
 PRGNAME = "str2str"
@@ -117,16 +152,33 @@ HELP = """
       - HEX send hex messages
     - other string lines (like NMEA commands) are send as is"""
 
-FMTS = {"#rtcm2": STRFMT_RTCM2, "#rtcm3": STRFMT_RTCM3, "#nov": STRFMT_OEM4,
-        "#ubx": STRFMT_UBX, "#swift": STRFMT_SBP, "#hemis": STRFMT_CRES, "#stq": STRFMT_STQ,
-        "#javad": STRFMT_JAVAD, "#nvs": STRFMT_NVS, "#binex": STRFMT_BINEX,
-        "#rt17": STRFMT_RT17, "#sbf": STRFMT_SEPT, "#unicore": STRFMT_UNICORE}
+FMTS = {
+    "#rtcm2": STRFMT_RTCM2,
+    "#rtcm3": STRFMT_RTCM3,
+    "#nov": STRFMT_OEM4,
+    "#ubx": STRFMT_UBX,
+    "#swift": STRFMT_SBP,
+    "#hemis": STRFMT_CRES,
+    "#stq": STRFMT_STQ,
+    "#javad": STRFMT_JAVAD,
+    "#nvs": STRFMT_NVS,
+    "#binex": STRFMT_BINEX,
+    "#rt17": STRFMT_RT17,
+    "#sbf": STRFMT_SEPT,
+    "#unicore": STRFMT_UNICORE,
+}
 
 _intr = [0]
 
 
 def decodefmt(path):
-    """-> (path without #format, fmt or -1)"""
+    """
+    Split the format from a stream path.
+
+    :param str path: path
+    :return: (path without the format, format (-1: none))
+    :rtype: tuple
+    """
     p = path.rfind("#")
     if p >= 0 and path[p:] in FMTS:
         return path[:p], FMTS[path[p:]]
@@ -134,23 +186,43 @@ def decodefmt(path):
 
 
 def decodepath(path):
-    """-> (type, strpath, fmt) or None"""
+    """
+    Decode a stream path.
+
+    :param str path: path
+    :return: (stream type, stream path, format), or None on error
+    :rtype: tuple or None
+    """
     buff, fmt = decodefmt(path)
     p = buff.find("://")
     if p < 0:
         return STR_FILE, buff, fmt
-    for key, typ in (("serial", STR_SERIAL), ("tcpsvr", STR_TCPSVR), ("tcpcli", STR_TCPCLI),
-                     ("ntripc", STR_NTRIPCAS), ("ntrips", STR_NTRIPSVR),
-                     ("ntrip", STR_NTRIPCLI), ("file", STR_FILE), ("udpsvr", STR_UDPSVR),
-                     ("udpcli", STR_UDPCLI)):
+    for key, typ in (
+        ("serial", STR_SERIAL),
+        ("tcpsvr", STR_TCPSVR),
+        ("tcpcli", STR_TCPCLI),
+        ("ntripc", STR_NTRIPCAS),
+        ("ntrips", STR_NTRIPSVR),
+        ("ntrip", STR_NTRIPCLI),
+        ("file", STR_FILE),
+        ("udpsvr", STR_UDPSVR),
+        ("udpcli", STR_UDPCLI),
+    ):
         if path.startswith(key):
-            return typ, buff[p + 3:], fmt
+            return typ, buff[p + 3 :], fmt
     sys.stderr.write("stream path error: %s\n" % buff)
     return None
 
 
 def readcmd(file, type_):
-    """commands of section type_ (0:start, 1:stop, 2:periodic) from a command file"""
+    """
+    Read receiver commands from a command file.
+
+    :param str file: file path
+    :param int type_: section (0: start, 1: stop, 2: periodic)
+    :return: commands ("" on error)
+    :rtype: str
+    """
     try:
         with open(file, encoding="latin-1") as fp:
             lines = fp.read().splitlines(keepends=True)
@@ -167,7 +239,7 @@ def readcmd(file, type_):
     cmd = "".join(out)
     if len(cmd) >= MAXRCVCMD:
         sys.stderr.write("Stream command size overflow in file %s\n" % file)
-        cmd = cmd[:MAXRCVCMD - 1]
+        cmd = cmd[: MAXRCVCMD - 1]
     return cmd
 
 
@@ -191,7 +263,14 @@ def _atof(s):
 
 
 def main(argv=None):
-    """str2str main"""
+    """
+    Main entry point of the command line tool.
+
+    :param argv: command line arguments (None: sys.argv)
+    :type argv: list or None
+    :return: exit status (0: ok)
+    :rtype: int
+    """
     argv = list(sys.argv[1:] if argv is None else argv)
     ss = "E-WCC"
     conv = [None] * MAXSTR
@@ -242,7 +321,11 @@ def main(argv=None):
             i += 1
             log = argv[i]
         elif a == "-p" and i + 3 < argc:
-            pos = [_atof(argv[i + 1]) * D2R, _atof(argv[i + 2]) * D2R, _atof(argv[i + 3])]
+            pos = [
+                _atof(argv[i + 1]) * D2R,
+                _atof(argv[i + 2]) * D2R,
+                _atof(argv[i + 3]),
+            ]
             stapos = pos2ecef(pos)
             i += 3
         elif a == "-px" and i + 3 < argc:
@@ -251,8 +334,31 @@ def main(argv=None):
         elif a == "-o" and i + 3 < argc:
             stadel = [_atof(argv[i + k]) for k in (1, 2, 3)]
             i += 3
-        elif a in ("-opt", "-sta", "-d", "-s", "-r", "-n", "-f", "-c", "-c1", "-c2", "-c3",
-                   "-c4", "-a", "-i", "-l", "-x", "-b", "-fl", "-t") and i + 1 < argc:
+        elif (
+            a
+            in (
+                "-opt",
+                "-sta",
+                "-d",
+                "-s",
+                "-r",
+                "-n",
+                "-f",
+                "-c",
+                "-c1",
+                "-c2",
+                "-c3",
+                "-c4",
+                "-a",
+                "-i",
+                "-l",
+                "-x",
+                "-b",
+                "-fl",
+                "-t",
+            )
+            and i + 1 < argc
+        ):
             i += 1
             v = argv[i]
             if a == "-opt":
@@ -318,7 +424,11 @@ def main(argv=None):
         ant = (antinfo.split(",") + ["", "", ""])[:3] if antinfo else ["", "", ""]
         rcv = (rcvinfo.split(",") + ["", "", ""])[:3] if rcvinfo else ["", "", ""]
         st = conv[i].out.sta
-        st.antdes, st.antsno, st.antsetup = ant[0], ant[1], _atoi(ant[2]) if ant[2] else 0
+        st.antdes, st.antsno, st.antsetup = (
+            ant[0],
+            ant[1],
+            _atoi(ant[2]) if ant[2] else 0,
+        )
         st.rectype, st.recver, st.recsno = rcv[0], rcv[1], rcv[2]
         st.pos = list(stapos)
         st.del_ = list(stadel)
@@ -336,14 +446,18 @@ def main(argv=None):
     strsetproxy(proxy)
     cmds = [readcmd(f, 0) if f else "" for f in cmdfile]
     cmds_periodic = [readcmd(f, 2) if f else "" for f in cmdfile]
-    if not strsvrstart(svr, opts, types, paths, logs, conv, cmds, cmds_periodic, stapos):
+    if not strsvrstart(
+        svr, opts, types, paths, logs, conv, cmds, cmds_periodic, stapos
+    ):
         sys.stderr.write("stream server start error\n")
         return 1
     while not _intr[0]:
         stat, _, byte, bps, strmsg = strsvrstat(svr)
         buff = "".join(ss[(stat[k] if k < len(stat) else 0) + 1] for k in range(MAXSTR))
-        sys.stderr.write("%s [%s] %10d B %7d bps %s\n" % (
-            time2str(utc2gpst(timeget()), 0), buff, byte[0], bps[0], strmsg))
+        sys.stderr.write(
+            "%s [%s] %10d B %7d bps %s\n"
+            % (time2str(utc2gpst(timeget()), 0), buff, byte[0], bps[0], strmsg)
+        )
         sys.stderr.flush()
         t_end = _time.time() + dispint / 1000.0
         while not _intr[0] and _time.time() < t_end:

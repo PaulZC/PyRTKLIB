@@ -13,8 +13,6 @@ Copyright (C) 2009-2020 T.Takasu, rtklibexplorer contributors (BSD-2-Clause).
 Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-instance-attributes
-
 from pyrtklib.rtklib.rtkcmn import getbitu, rtk_crc24q, setbitu, trace
 from pyrtklib.rtklib.rtklib_h import (
     MAXOBS,
@@ -33,7 +31,7 @@ from pyrtklib.rtklib.rtklib_h import (
 
 
 class rtcm_t:
-    """RTCM control struct type"""
+    """RTCM control struct type."""
 
     def __init__(self):
         self.staid = 0
@@ -72,7 +70,13 @@ class rtcm_t:
 
 
 def init_rtcm(rtcm: rtcm_t) -> int:
-    """initialize rtcm control struct (reallocates obs/eph buffers)"""
+    """
+    Initialize RTCM control struct (reallocates obs/eph buffers).
+
+    :param rtcm_t rtcm: RTCM control struct
+    :return: status (1: ok, 0: memory allocation error)
+    :rtype: int
+    """
     rtcm.staid = rtcm.stah = rtcm.seqno = rtcm.outtype = 0
     rtcm.time = gtime_t()
     rtcm.time_s = gtime_t()
@@ -106,7 +110,11 @@ def init_rtcm(rtcm: rtcm_t) -> int:
 
 
 def free_rtcm(rtcm: rtcm_t):
-    """free observation and ephemeris buffers"""
+    """
+    Free observation and ephemeris buffers.
+
+    :param rtcm_t rtcm: RTCM control struct
+    """
     rtcm.obs = obs_t(0)
     rtcm.nav.eph = []
     rtcm.nav.n = rtcm.nav.nmax = 0
@@ -116,8 +124,11 @@ def free_rtcm(rtcm: rtcm_t):
 
 class CFile:
     """
-    Minimal in-memory stand-in for a C ``FILE*`` opened "rb",
-    supporting getc/seek semantics used by the RTKLIB input functions.
+    Minimal in-memory file with the C getc() and seek behavior.
+
+    It replaces a C ``FILE*`` opened with "rb" in the RTKLIB input functions.
+
+    :param str path: path
     """
 
     def __init__(self, path: str):
@@ -126,16 +137,25 @@ class CFile:
         self.pos = 0
 
     def close(self):
+        """Close the file (nothing to do)."""
         self.data = b""
 
     @property
     def size(self) -> int:
+        """
+        Size of the file.
+
+        :return: number of bytes
+        :rtype: int
+        """
         return len(self.data)
 
 
 def _rtcm3_complete(rtcm: rtcm_t) -> int:
     """message bytes complete: check parity and decode"""
-    from pyrtklib.rtklib.rtcm3 import decode_rtcm3  # pylint: disable=import-outside-toplevel
+    from pyrtklib.rtklib.rtcm3 import (
+        decode_rtcm3,
+    )
 
     rtcm.nbyte_invalid = rtcm.nbyte
     rtcm.nbyte = 0
@@ -146,7 +166,15 @@ def _rtcm3_complete(rtcm: rtcm_t) -> int:
 
 
 def input_rtcm3(rtcm: rtcm_t, data: int) -> int:
-    """input RTCM 3 message from stream (one byte)"""
+    """
+    Input RTCM 3 message from stream (one byte).
+
+    :param rtcm_t rtcm: RTCM control struct
+    :param int data: stream data (1 byte)
+    :return: status (-1: error message, 0: no message, 1: input observation data, 2:
+        input ephemeris, 5: input station pos/ant parameters, 10: input SSR messages)
+    :rtype: int
+    """
     if rtcm.nbyte == 0:
         if data != RTCM3PREAMB:
             return 0
@@ -164,11 +192,16 @@ def input_rtcm3(rtcm: rtcm_t, data: int) -> int:
 
 def input_rtcm3f(rtcm: rtcm_t, fp: CFile) -> int:
     """
-    input RTCM 3 message from file.
+    Input an RTCM 3 message from a file.
 
-    Equivalent to the C byte loop (returns 0 every 4096 bytes, -2 at EOF,
-    rewinds to last preamble+1 after a parity error) but copies message
-    bodies in bulk for speed.
+    This is equivalent to the C byte loop: it returns 0 every 4096 bytes and -2 at the
+    end of the file, and rewinds to the last preamble + 1 after a parity error. Message
+    bodies are copied in bulk for speed.
+
+    :param rtcm_t rtcm: RTCM control struct
+    :param CFile fp: file pointer
+    :return: status (-2: end of file, -1 and above: same as input_rtcm3())
+    :rtype: int
     """
     data = fp.data
     n = len(data)
@@ -198,7 +231,7 @@ def input_rtcm3f(rtcm: rtcm_t, fp: CFile) -> int:
             continue
         need = rtcm.len + 3 - rtcm.nbyte
         take = min(need, n - fp.pos, 4096 - i)
-        rtcm.buff[rtcm.nbyte: rtcm.nbyte + take] = data[fp.pos: fp.pos + take]
+        rtcm.buff[rtcm.nbyte : rtcm.nbyte + take] = data[fp.pos : fp.pos + take]
         rtcm.nbyte += take
         fp.pos += take
         i += take
@@ -216,10 +249,21 @@ def input_rtcm3f(rtcm: rtcm_t, fp: CFile) -> int:
 
 def gen_rtcm3(rtcm: rtcm_t, type_: int, subtype: int, sync: int) -> int:
     """
-    generate RTCM 3 message into rtcm.buff (rtcm.nbyte bytes incl. preamble,
-    length and CRC-24Q). returns 1 on success, 0 on error
+    Generate an RTCM 3 message.
+
+    The message is stored in rtcm.buff (rtcm.nbyte bytes with preamble, length and
+    CRC-24Q).
+
+    :param rtcm_t rtcm: RTCM control struct
+    :param int type_: message type
+    :param int subtype: message subtype
+    :param int sync: sync flag (1: another message follows)
+    :return: status (1: ok, 0: error)
+    :rtype: int
     """
-    from pyrtklib.rtklib.rtcm3e import encode_rtcm3  # pylint: disable=import-outside-toplevel
+    from pyrtklib.rtklib.rtcm3e import (
+        encode_rtcm3,
+    )
 
     trace(4, "gen_rtcm3: type=%d subtype=%d sync=%d\n" % (type_, subtype, sync))
     rtcm.nbit = rtcm.len = rtcm.nbyte = 0
@@ -246,18 +290,51 @@ def gen_rtcm3(rtcm: rtcm_t, type_: int, subtype: int, sync: int) -> int:
 
 
 def input_rtcm2(rtcm: rtcm_t, data: int) -> int:
-    """input RTCM 2 message from stream (see rtcm2.py)"""
-    from pyrtklib.rtklib.rtcm2 import input_rtcm2 as f  # pylint: disable=import-outside-toplevel
+    """
+    Input RTCM 2 message from stream (see rtcm2.py).
+
+    :param rtcm_t rtcm: RTCM control struct
+    :param int data: stream data (1 byte)
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 5: station position/antenna parameters, 6: time parameter, 7: DGPS
+        corrections, 9: special message)
+    :rtype: int
+    """
+    from pyrtklib.rtklib.rtcm2 import (
+        input_rtcm2 as f,
+    )
+
     return f(rtcm, data)
 
 
 def input_rtcm2f(rtcm: rtcm_t, fp: CFile) -> int:
-    """input RTCM 2 message from file (see rtcm2.py)"""
-    from pyrtklib.rtklib.rtcm2 import input_rtcm2f as f  # pylint: disable=import-outside-toplevel
+    """
+    Input RTCM 2 message from file (see rtcm2.py).
+
+    :param rtcm_t rtcm: RTCM control struct
+    :param CFile fp: file pointer
+    :return: status (-2: end of file, -1 and above: same as input_rtcm2())
+    :rtype: int
+    """
+    from pyrtklib.rtklib.rtcm2 import (
+        input_rtcm2f as f,
+    )
+
     return f(rtcm, fp)
 
 
 def gen_rtcm2(rtcm: rtcm_t, type_: int, sync: int) -> int:
-    """generate RTCM 2 message (not implemented in RTKLIB, returns 0)"""
-    from pyrtklib.rtklib.rtcm2 import gen_rtcm2 as f  # pylint: disable=import-outside-toplevel
+    """
+    Generate an RTCM 2 message (not implemented in RTKLIB).
+
+    :param rtcm_t rtcm: RTCM control struct
+    :param int type_: message type
+    :param int sync: sync flag (1: another message follows)
+    :return: always 0
+    :rtype: int
+    """
+    from pyrtklib.rtklib.rtcm2 import (
+        gen_rtcm2 as f,
+    )
+
     return f(rtcm, type_, sync)

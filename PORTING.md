@@ -1,6 +1,6 @@
 # Porting status (RTKLIB 2.5.1 src/ and app/consapp)
 
-## Library (src/*.c -> src/pyrtklib/rtklib/*.py)
+## Library (`src/*.c` -> `src/pyrtklib/rtklib/*.py`)
 
 | C source | Python module | Status |
 |---|---|---|
@@ -78,6 +78,35 @@ release on purpose. For C comparisons, first apply
 | NTRIP server: the mountpoint is sent with a leading `/`, which some casters need | [#967](https://github.com/rtklibexplorer/RTKLIB/pull/967) | @SJuhl75 |
 | NTRIP caster: a client that sends no request is disconnected after 10 seconds | [#953](https://github.com/rtklibexplorer/RTKLIB/pull/953) | @ThomasWagnerJKU |
 | `convbin -v`: versions such as 4.02 are no longer rounded down to 4.01 | [#896](https://github.com/rtklibexplorer/RTKLIB/pull/896) | @ourairquality |
+
+## Differences from C for security
+
+Program output is not affected by these.
+
+* External programs (`wget`, `gzip`, `crx2rnx`) are started without a command
+  shell. In C, shell characters in a URL or in a file name can run other
+  commands.
+* `download.py` ignores names in an FTP file list that contain a folder, so a
+  server cannot direct a file to another folder. The FTPS client that is used
+  when `wget` is missing checks the server certificate.
+* A tar archive is refused if it would write outside the output folder.
+* Passwords are not written to the trace file.
+* The remote console of `rtkrcv` (`-p port`) starts only with a password from
+  `-w`. In C, the password is `admin` unless it is changed, and
+  `console-passwd` in the options file replaces the one from `-w`. PyRTKLIB
+  does not use `console-passwd` for the login.
+* RTKGET does not save the FTP password in its settings file.
+
+As in C, the remote console of `rtkrcv` is unencrypted and listens on all
+network interfaces.
+
+## Differences from C in the windows
+
+* In RTKNAVI and RTKPOST, an `llh` antenna position of 0,0,0 means "not set".
+  In C, it is converted to a position near the centre of the earth or on the
+  equator. The command-line tools behave as in C.
+* RTKNAVI and RTKPOST do not start if the positioning mode needs a base station
+  position and none is entered.
 
 ## Applications
 

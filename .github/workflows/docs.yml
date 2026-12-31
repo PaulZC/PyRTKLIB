@@ -1,10 +1,9 @@
 name: Documentation
 
 # Builds the Sphinx documentation and publishes it on GitHub Pages.
-# Runs for each release, or manually. A manual run from a branch other than main
-# only builds, as a check.
+# Runs for each release, or manually from any branch.
 # In the repository settings, Pages > Source must be "GitHub Actions", and the
-# github-pages environment must allow the main branch and the release tags (v*).
+# github-pages environment must allow the branches used and the release tags (v*).
 
 on:
   release:
@@ -37,7 +36,6 @@ jobs:
           path: docs/_build/html
 
   publish:
-    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:

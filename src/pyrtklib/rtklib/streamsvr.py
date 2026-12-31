@@ -11,8 +11,6 @@ stream, relays data back from one output stream, sends periodic commands
 and NMEA GGA requests, exactly as strsvrthread() in C.
 """
 
-# pylint: disable=too-many-instance-attributes,too-many-arguments,invalid-name
-
 import math
 import threading
 import time as _time
@@ -20,43 +18,118 @@ import time as _time
 from pyrtklib.rtklib import stream as S
 from pyrtklib.rtklib.rtcm import init_rtcm, input_rtcm3, rtcm_t
 from pyrtklib.rtklib.rtkcmn import (
-    satno, satsys, tickget, time2gpst, timeget, tracet, utc2gpst,
+    satno,
+    satsys,
+    tickget,
+    time2gpst,
+    timeget,
+    tracet,
+    utc2gpst,
 )
 from pyrtklib.rtklib.rtklib_h import (
-    DTTOL, MAXPRNCMP, MAXPRNGAL, MAXPRNGLO, MAXPRNGPS, MAXPRNIRN, MAXPRNQZS, MAXSAT,
-    MINPRNCMP, MINPRNGAL, MINPRNGLO, MINPRNGPS, MINPRNIRN, MINPRNQZS, NEXOBS, NFREQ,
-    SOLQ_SINGLE, STR_FILE, STR_MODE_R, STR_MODE_RW, STR_MODE_W, STR_NONE, STRFMT_RTCM2,
-    STRFMT_RTCM3, SYS_CMP, SYS_GAL, SYS_GLO, SYS_GPS, SYS_IRN, SYS_QZS, SYS_SBS, sol_t,
+    DTTOL,
+    MAXPRNCMP,
+    MAXPRNGAL,
+    MAXPRNGLO,
+    MAXPRNGPS,
+    MAXPRNIRN,
+    MAXPRNQZS,
+    MAXSAT,
+    MINPRNCMP,
+    MINPRNGAL,
+    MINPRNGLO,
+    MINPRNGPS,
+    MINPRNIRN,
+    MINPRNQZS,
+    NEXOBS,
+    NFREQ,
+    SOLQ_SINGLE,
+    STR_FILE,
+    STR_MODE_R,
+    STR_MODE_RW,
+    STR_MODE_W,
+    STR_NONE,
+    STRFMT_RTCM2,
+    STRFMT_RTCM3,
+    SYS_CMP,
+    SYS_GAL,
+    SYS_GLO,
+    SYS_GPS,
+    SYS_IRN,
+    SYS_QZS,
+    SYS_SBS,
+    sol_t,
 )
 
 
 def is_obsmsg(msg):
-    return (1001 <= msg <= 1004 or 1009 <= msg <= 1012 or 1071 <= msg <= 1077
-            or 1081 <= msg <= 1087 or 1091 <= msg <= 1097 or 1101 <= msg <= 1107
-            or 1111 <= msg <= 1117 or 1121 <= msg <= 1127 or 1131 <= msg <= 1137)
+    """
+    Test observation data message.
+
+    :param int msg: message type
+    :return: True for an observation data message
+    :rtype: bool
+    """
+    return (
+        1001 <= msg <= 1004
+        or 1009 <= msg <= 1012
+        or 1071 <= msg <= 1077
+        or 1081 <= msg <= 1087
+        or 1091 <= msg <= 1097
+        or 1101 <= msg <= 1107
+        or 1111 <= msg <= 1117
+        or 1121 <= msg <= 1127
+        or 1131 <= msg <= 1137
+    )
 
 
 def is_navmsg(msg):
+    """
+    Test navigation data message.
+
+    :param int msg: message type
+    :return: True for a navigation data message
+    :rtype: bool
+    """
     return msg in (1019, 1020, 1044, 1045, 1046, 1042, 63, 1041)
 
 
 def is_stamsg(msg):
+    """
+    Test station info message.
+
+    :param int msg: message type
+    :return: True for a station information message
+    :rtype: bool
+    """
     return msg in (1005, 1006, 1007, 1008, 1013, 1033, 1230)
 
 
 def is_tint(time, tint):
+    """
+    Test time interval.
+
+    :param gtime_t time: time
+    :param float tint: time interval (s) (0: all)
+    :return: 1 if the time is on the interval, otherwise 0
+    :rtype: int
+    """
     if tint <= 0.0:
         return 1
     return math.fmod(time2gpst(time)[0] + DTTOL, tint) <= 2.0 * DTTOL
 
 
 def _input_rtcm2(rtcm, data):
-    from pyrtklib.rtklib.rtcm import input_rtcm2  # pylint: disable=import-outside-toplevel
+    from pyrtklib.rtklib.rtcm import (
+        input_rtcm2,
+    )
+
     return input_rtcm2(rtcm, data)
 
 
 def _gen(rtcm, otype, msg, sync):
-    from pyrtklib.rtklib import rtcm as R  # pylint: disable=import-outside-toplevel
+    from pyrtklib.rtklib import rtcm as R
+
     if otype == STRFMT_RTCM2:
         return R.gen_rtcm2(rtcm, msg, sync) if hasattr(R, "gen_rtcm2") else 0
     if otype == STRFMT_RTCM3:
@@ -65,7 +138,7 @@ def _gen(rtcm, otype, msg, sync):
 
 
 class strconv_t:
-    """stream converter type"""
+    """Stream converter type."""
 
     def __init__(self):
         self.itype = self.otype = 0
@@ -78,7 +151,18 @@ class strconv_t:
 
 
 def strconvnew(itype, otype, msgs, staid, stasel, opt):
-    """new stream converter: msgs 'type[(tint)],...' (None if no message)"""
+    """
+    Generate a stream converter.
+
+    :param int itype: input stream type (``STRFMT_???``)
+    :param int otype: output stream type (``STRFMT_???``)
+    :param str msgs: output message type and interval (, separated)
+    :param int staid: station ID
+    :param bool stasel: station info selection (0: remote, 1: local)
+    :param str opt: receiver or RTCM options
+    :return: stream converter, or None if there is no message
+    :rtype: strconv_t or None
+    """
     conv = strconv_t()
     conv.out.nmsg = 0
     for p in msgs.split(","):
@@ -88,8 +172,8 @@ def strconvnew(itype, otype, msgs, staid, stasel, opt):
         tint = 0.0
         try:
             if "(" in p:
-                msg = int(p[:p.index("(")])
-                tint = float(p[p.index("(") + 1:].rstrip(")"))
+                msg = int(p[: p.index("(")])
+                tint = float(p[p.index("(") + 1 :].rstrip(")"))
             else:
                 msg = int(p)
         except ValueError:
@@ -110,7 +194,10 @@ def strconvnew(itype, otype, msgs, staid, stasel, opt):
     init_rtcm(conv.out)
     if itype not in (STRFMT_RTCM2, STRFMT_RTCM3):
         try:
-            from pyrtklib.rtklib.rcvraw import init_raw, raw_t  # pylint: disable=import-outside-toplevel
+            from pyrtklib.rtklib.rcvraw import (
+                init_raw,
+                raw_t,
+            )
         except ImportError:
             return None
         conv.raw = raw_t()
@@ -124,6 +211,11 @@ def strconvnew(itype, otype, msgs, staid, stasel, opt):
 
 
 def strconvfree(conv):  # pylint: disable=unused-argument
+    """
+    Free stream converter.
+
+    :param strconv_t conv: stream converter
+    """
     return
 
 
@@ -134,7 +226,9 @@ def _copy_ephs(out, src, ret):
         out.nav.geph[prn - 1] = src.nav.geph[prn - 1].copy()
         out.ephsat, out.ephset = sat, set_
     elif sys in (SYS_GPS, SYS_GAL, SYS_QZS, SYS_CMP, SYS_IRN):
-        out.nav.eph[sat - 1 + MAXSAT * set_] = src.nav.eph[sat - 1 + MAXSAT * set_].copy()
+        out.nav.eph[sat - 1 + MAXSAT * set_] = src.nav.eph[
+            sat - 1 + MAXSAT * set_
+        ].copy()
         out.ephsat, out.ephset = sat, set_
     del ret
 
@@ -149,6 +243,13 @@ def _copy_obs(out, src):
 
 
 def raw2rtcm(out, raw, ret):
+    """
+    Copy received data from receiver raw to RTCM.
+
+    :param rtcm_t out: output buffer
+    :param raw_t raw: receiver raw data control struct
+    :param int ret: decoder status
+    """
     out.time = raw.time
     if ret == 1:
         for i in range(raw.obs.n):
@@ -163,12 +264,32 @@ def raw2rtcm(out, raw, ret):
     elif ret == 5:
         out.sta = raw.sta.copy()
     elif ret == 9:
-        for k in ("utc_gps", "utc_glo", "utc_gal", "utc_qzs", "utc_cmp", "utc_irn",
-                  "utc_sbs", "ion_gps", "ion_gal", "ion_qzs", "ion_cmp", "ion_irn"):
+        for k in (
+            "utc_gps",
+            "utc_glo",
+            "utc_gal",
+            "utc_qzs",
+            "utc_cmp",
+            "utc_irn",
+            "utc_sbs",
+            "ion_gps",
+            "ion_gal",
+            "ion_qzs",
+            "ion_cmp",
+            "ion_irn",
+        ):
             setattr(out.nav, k, list(getattr(raw.nav, k)))
 
 
 def rtcm2rtcm(out, rtcm, ret, stasel):
+    """
+    Copy received data from receiver RTCM to RTCM.
+
+    :param rtcm_t out: output buffer
+    :param rtcm_t rtcm: RTCM control struct
+    :param int ret: decoder status
+    :param bool stasel: station info selection (0: remote, 1: local)
+    """
     out.time = rtcm.time
     if not stasel:
         out.staid = rtcm.staid
@@ -181,11 +302,26 @@ def rtcm2rtcm(out, rtcm, ret, stasel):
             out.sta = rtcm.sta.copy()
 
 
-_MSMSYS = ((1071, SYS_GPS), (1081, SYS_GLO), (1091, SYS_GAL), (1101, SYS_SBS),
-           (1111, SYS_QZS), (1121, SYS_CMP), (1131, SYS_IRN))
+_MSMSYS = (
+    (1071, SYS_GPS),
+    (1081, SYS_GLO),
+    (1091, SYS_GAL),
+    (1101, SYS_SBS),
+    (1111, SYS_QZS),
+    (1121, SYS_CMP),
+    (1131, SYS_IRN),
+)
 
 
 def write_rtcm3_msm(stream, out, msg, sync):
+    """
+    Write rtcm3 MSM to stream.
+
+    :param stream_t stream: stream
+    :param rtcm_t out: output buffer
+    :param int msg: message type
+    :param int sync: synchronous GNSS flag (1: more messages follow for the same epoch)
+    """
     sys = next((s for m0, s in _MSMSYS if m0 <= msg <= m0 + 6), None)
     if sys is None:
         return
@@ -220,12 +356,19 @@ def write_rtcm3_msm(stream, out, msg, sync):
         out.obs.data = buff
         out.obs.n = len(buff)
         if _gen(out, STRFMT_RTCM3, msg, 1 if i < nmsg - 1 else sync):
-            S.strwrite(stream, bytes(out.buff[:out.nbyte]))
+            S.strwrite(stream, bytes(out.buff[: out.nbyte]))
     out.obs.data = data
     out.obs.n = nobs
 
 
 def write_obs(time, stream, conv):
+    """
+    Write obs data messages.
+
+    :param gtime_t time: time
+    :param stream_t stream: stream
+    :param strconv_t conv: stream converter
+    """
     j = 0
     for i in range(conv.out.nmsg):
         if not is_obsmsg(conv.out.msgs[i]) or not is_tint(time, conv.out.tint[i]):
@@ -238,33 +381,55 @@ def write_obs(time, stream, conv):
         if conv.otype == STRFMT_RTCM2:
             if not _gen(conv.out, STRFMT_RTCM2, m, int(i != j)):
                 continue
-            S.strwrite(stream, bytes(conv.out.buff[:conv.out.nbyte]))
+            S.strwrite(stream, bytes(conv.out.buff[: conv.out.nbyte]))
         elif conv.otype == STRFMT_RTCM3:
             if m <= 1012:
                 if not _gen(conv.out, STRFMT_RTCM3, m, int(i != j)):
                     continue
-                S.strwrite(stream, bytes(conv.out.buff[:conv.out.nbyte]))
+                S.strwrite(stream, bytes(conv.out.buff[: conv.out.nbyte]))
             else:
                 write_rtcm3_msm(stream, conv.out, m, int(i != j))
 
 
 def write_nav(time, stream, conv):  # pylint: disable=unused-argument
+    """
+    Write nav data messages.
+
+    :param gtime_t time: time
+    :param stream_t stream: stream
+    :param strconv_t conv: stream converter
+    """
     for i in range(conv.out.nmsg):
         m = conv.out.msgs[i]
         if not is_navmsg(m) or conv.out.tint[i] > 0.0:
             continue
         if not _gen(conv.out, conv.otype, m, 0):
             continue
-        S.strwrite(stream, bytes(conv.out.buff[:conv.out.nbyte]))
+        S.strwrite(stream, bytes(conv.out.buff[: conv.out.nbyte]))
 
 
-_NAVSYS = {1019: (SYS_GPS, 0, MINPRNGPS, MAXPRNGPS), 1020: (SYS_GLO, 0, MINPRNGLO, MAXPRNGLO),
-           1044: (SYS_QZS, 0, MINPRNQZS, MAXPRNQZS), 1045: (SYS_GAL, 1, MINPRNGAL, MAXPRNGAL),
-           1046: (SYS_GAL, 0, MINPRNGAL, MAXPRNGAL), 63: (SYS_CMP, 0, MINPRNCMP, MAXPRNCMP),
-           1042: (SYS_CMP, 0, MINPRNCMP, MAXPRNCMP), 1041: (SYS_IRN, 0, MINPRNIRN, MAXPRNIRN)}
+_NAVSYS = {
+    1019: (SYS_GPS, 0, MINPRNGPS, MAXPRNGPS),
+    1020: (SYS_GLO, 0, MINPRNGLO, MAXPRNGLO),
+    1044: (SYS_QZS, 0, MINPRNQZS, MAXPRNQZS),
+    1045: (SYS_GAL, 1, MINPRNGAL, MAXPRNGAL),
+    1046: (SYS_GAL, 0, MINPRNGAL, MAXPRNGAL),
+    63: (SYS_CMP, 0, MINPRNCMP, MAXPRNCMP),
+    1042: (SYS_CMP, 0, MINPRNCMP, MAXPRNCMP),
+    1041: (SYS_IRN, 0, MINPRNIRN, MAXPRNIRN),
+}
 
 
 def nextsat(nav, sat, msg):
+    """
+    Next ephemeris satellite.
+
+    :param nav_t nav: navigation data
+    :param int sat: satellite number
+    :param int msg: message type
+    :return: satellite number (0: none)
+    :rtype: int
+    """
     if msg not in _NAVSYS:
         return 0
     sys, set_, p1, p2 = _NAVSYS[msg]
@@ -284,6 +449,12 @@ def nextsat(nav, sat, msg):
 
 
 def write_nav_cycle(stream, conv):
+    """
+    Write cyclic nav data messages.
+
+    :param stream_t stream: stream
+    :param strconv_t conv: stream converter
+    """
     tick = tickget()
     for i in range(conv.out.nmsg):
         m = conv.out.msgs[i]
@@ -299,10 +470,16 @@ def write_nav_cycle(stream, conv):
         conv.out.ephsat = conv.ephsat[i] = sat
         if not _gen(conv.out, conv.otype, m, 0):
             continue
-        S.strwrite(stream, bytes(conv.out.buff[:conv.out.nbyte]))
+        S.strwrite(stream, bytes(conv.out.buff[: conv.out.nbyte]))
 
 
 def write_sta_cycle(stream, conv):
+    """
+    Write cyclic station info messages.
+
+    :param stream_t stream: stream
+    :param strconv_t conv: stream converter
+    """
     tick = tickget()
     for i in range(conv.out.nmsg):
         m = conv.out.msgs[i]
@@ -314,11 +491,17 @@ def write_sta_cycle(stream, conv):
         conv.tick[i] = tick
         if not _gen(conv.out, conv.otype, m, 0):
             continue
-        S.strwrite(stream, bytes(conv.out.buff[:conv.out.nbyte]))
+        S.strwrite(stream, bytes(conv.out.buff[: conv.out.nbyte]))
 
 
 def strconv(stream, conv, buff):
-    """convert input data and write to the output stream"""
+    """
+    Convert input data and write it to the output stream.
+
+    :param stream_t stream: stream
+    :param strconv_t conv: stream converter
+    :param bytes buff: data buffer
+    """
     for b in buff:
         if conv.itype == STRFMT_RTCM2:
             ret = _input_rtcm2(conv.rtcm, b)
@@ -327,7 +510,10 @@ def strconv(stream, conv, buff):
             ret = input_rtcm3(conv.rtcm, b)
             rtcm2rtcm(conv.out, conv.rtcm, ret, conv.stasel)
         else:
-            from pyrtklib.rtklib.rcvraw import input_raw  # pylint: disable=import-outside-toplevel
+            from pyrtklib.rtklib.rcvraw import (
+                input_raw,
+            )
+
             ret = input_raw(conv.raw, conv.itype, b)
             raw2rtcm(conv.out, conv.raw, ret)
         if ret == 1:
@@ -339,12 +525,19 @@ def strconv(stream, conv, buff):
 
 
 def periodic_cmd(cycle, cmd, stream):
+    """
+    Periodic command.
+
+    :param int cycle: cycle count or time (ms)
+    :param str cmd: commands
+    :param stream_t stream: stream
+    """
     for msg in cmd.replace("\r", "\n").split("\n"):
         period = 0
         r = msg.rfind("#")
         if r >= 0:
             try:
-                period = int(msg[r + 1:].split()[0])
+                period = int(msg[r + 1 :].split()[0])
             except (ValueError, IndexError):
                 period = 0
             msg = msg[:r].rstrip(" ")
@@ -355,7 +548,7 @@ def periodic_cmd(cycle, cmd, stream):
 
 
 class strsvr_t:
-    """stream server type"""
+    """Stream server type."""
 
     def __init__(self):
         self.state = 0
@@ -378,6 +571,11 @@ class strsvr_t:
 
 
 def strsvrthread(svr):
+    """
+    Stream server thread.
+
+    :param strsvr_t svr: server control struct
+    """
     sol_nmea = sol_t()
     svr.tick = tickget()
     tick_nmea = (svr.tick - 1000) & 0xFFFFFFFF
@@ -409,7 +607,9 @@ def strsvrthread(svr):
                 S.strwrite(svr.strlog[i], data)
         for i in range(svr.nstr):
             periodic_cmd(cyc * svr.cycle, svr.cmds_periodic[i], svr.stream[i])
-        if svr.nmeacycle > 0 and S._tdiff(tick, tick_nmea) >= svr.nmeacycle:  # pylint: disable=protected-access
+        if (  # pylint: disable=protected-access
+            0 < svr.nmeacycle <= S._tdiff(tick, tick_nmea)
+        ):
             sol_nmea.stat = SOLQ_SINGLE
             sol_nmea.ns = 10
             sol_nmea.time = utc2gpst(timeget())
@@ -429,18 +629,37 @@ def strsvrthread(svr):
 
 
 def strsvrinit(svr, nout):
-    """initialize stream server (nout: number of output streams)"""
+    """
+    Initialize the stream server.
+
+    :param strsvr_t svr: stream server struct
+    :param int nout: number of output streams
+    """
     tracet(3, "strsvrinit: nout=%d\n" % nout)
     svr.__init__()  # pylint: disable=unnecessary-dunder-call
     svr.nstr = min(nout + 1, 16)
 
 
 def strsvrstart(svr, opts, strs, paths, logs, conv, cmds, cmds_periodic, nmeapos):
-    """start stream server
-    opts: [inactive timeout, reconnect interval, averaging time of rate, buffer size,
-           server cycle (ms), nmea cycle (ms), file swap margin (s), relay back stream]
-    strs/paths/logs/cmds/cmds_periodic: per stream (0:input, 1..: outputs)
-    conv: converters for output streams (None: no conversion)"""
+    """
+    Start the stream server.
+
+    Each list has one item per stream (0: input, 1-: outputs).
+
+    :param strsvr_t svr: stream server struct
+    :param list opts: {inactive timeout (ms), reconnect interval (ms), rate averaging
+        time (ms), buffer size (bytes), server cycle (ms), NMEA cycle (ms), file swap
+        margin (s), relay back stream}
+    :param list strs: stream types (0: input, 1-: outputs)
+    :param list paths: stream paths
+    :param list logs: log file paths
+    :param list conv: converters of the output streams (None: no conversion)
+    :param list cmds: start-up commands
+    :param list cmds_periodic: periodic commands
+    :param list nmeapos: NMEA request position (ECEF) (m) (None: no)
+    :return: status (0: error, 1: ok)
+    :rtype: int
+    """
     tracet(3, "strsvrstart:\n")
     if svr.state:
         return 0
@@ -453,8 +672,9 @@ def strsvrstart(svr, opts, strs, paths, logs, conv, cmds, cmds_periodic, nmeapos
     svr.relayback = opts[7]
     svr.nmeapos = list(nmeapos[0:3]) if nmeapos else [0.0] * 3
     for i in range(svr.nstr):
-        svr.cmds_periodic[i] = (cmds_periodic[i] if cmds_periodic and cmds_periodic[i]
-                                else "")
+        svr.cmds_periodic[i] = (
+            cmds_periodic[i] if cmds_periodic and cmds_periodic[i] else ""
+        )
     for i in range(svr.nstr - 1):
         svr.conv[i] = conv[i] if conv else None
     svr.pbuf = bytearray()
@@ -466,7 +686,11 @@ def strsvrstart(svr, opts, strs, paths, logs, conv, cmds, cmds_periodic, nmeapos
             for k in range(i - 1, -1, -1):
                 S.strclose(svr.stream[k])
             return 0
-        rw = (STR_MODE_R if i == 0 else STR_MODE_W) if strs[i] == STR_FILE else STR_MODE_RW
+        rw = (
+            (STR_MODE_R if i == 0 else STR_MODE_W)
+            if strs[i] == STR_FILE
+            else STR_MODE_RW
+        )
         if S.stropen(svr.stream[i], strs[i], rw, paths[i]):
             continue
         for k in range(i - 1, -1, -1):
@@ -489,7 +713,12 @@ def strsvrstart(svr, opts, strs, paths, logs, conv, cmds, cmds_periodic, nmeapos
 
 
 def strsvrstop(svr, cmds):
-    """stop stream server (cmds: stop commands per stream)"""
+    """
+    Stop the stream server.
+
+    :param strsvr_t svr: stream server struct
+    :param list cmds: stop commands of the streams (None: no command)
+    """
     tracet(3, "strsvrstop:\n")
     for i in range(svr.nstr):
         if cmds and cmds[i]:
@@ -500,7 +729,13 @@ def strsvrstop(svr, cmds):
 
 
 def strsvrstat(svr):
-    """-> (stat[], log_stat[], byte[], bps[], msg)"""
+    """
+    Get the stream server status.
+
+    :param strsvr_t svr: stream server struct
+    :return: (stream status, log status, bytes, bit rates (bps), message)
+    :rtype: tuple
+    """
     stat, log_stat, byte, bps = [], [], [], []
     msg = ""
     for i in range(svr.nstr):
@@ -520,7 +755,14 @@ def strsvrstat(svr):
 
 
 def strsvrpeek(svr, nmax):
-    """peek input data -> bytes"""
+    """
+    Peek the input data of the stream server.
+
+    :param strsvr_t svr: stream server struct
+    :param int nmax: buffer size (bytes)
+    :return: input data
+    :rtype: bytes
+    """
     if not svr.state:
         return b""
     with svr.lock:
@@ -530,5 +772,15 @@ def strsvrpeek(svr, nmax):
     return data
 
 
-__all__ = ["strconv_t", "strconvnew", "strconvfree", "strsvr_t", "strsvrinit", "strsvrstart",
-           "strsvrstop", "strsvrstat", "strsvrpeek", "STR_MODE_W"]
+__all__ = [
+    "strconv_t",
+    "strconvnew",
+    "strconvfree",
+    "strsvr_t",
+    "strsvrinit",
+    "strsvrstart",
+    "strsvrstop",
+    "strsvrstat",
+    "strsvrpeek",
+    "STR_MODE_W",
+]

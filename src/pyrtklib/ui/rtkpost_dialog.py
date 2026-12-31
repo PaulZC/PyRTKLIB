@@ -14,52 +14,107 @@ Processing options are kept as an RTKLIB .conf file (~/.pyrtklib/rtkpost.conf)
 so they can be used unchanged with rnx2rtkp -k.
 """
 
-# pylint: disable=too-many-instance-attributes,too-many-statements,unnecessary-lambda
+# pylint: disable=unnecessary-lambda
 
 import json
 import os
 import queue
 import threading
 from tkinter import (
-    DISABLED, END, EW, NORMAL, NSEW, Button, Checkbutton, E, Entry, Frame, IntVar,
-    Label, LabelFrame, Scrollbar, StringVar, Text, Toplevel, W, filedialog,
+    DISABLED,
+    END,
+    EW,
+    NORMAL,
+    NSEW,
+    Button,
+    Checkbutton,
+    E,
+    Entry,
+    Frame,
+    IntVar,
+    Label,
+    LabelFrame,
+    Scrollbar,
+    StringVar,
+    Text,
+    Toplevel,
+    W,
+    filedialog,
     messagebox,
 )
 
 from pyrtklib.rtklib.postpos import postpos
 from pyrtklib.rtklib.rtkcmn import set_showmsg, str2time, time2str, timeget, utc2gpst
 from pyrtklib.rtklib.rtklib_h import (
-    PATCH_LEVEL, PMODE_DGPS, PMODE_FIXED, VER_RTKLIB, filopt_t, gtime_t,
-    prcopt_default, solopt_default,
+    PATCH_LEVEL,
+    PMODE_DGPS,
+    PMODE_FIXED,
+    VER_RTKLIB,
+    filopt_t,
+    gtime_t,
+    prcopt_default,
+    solopt_default,
 )
 from pyrtklib.ui.globals import (
-    CLICK_CURSOR, CONFIGDIR, DLG_RTKPOST, ERRCOL, INFOCOL, OKCOL,
+    CLICK_CURSOR,
+    CONFIGDIR,
+    DLG_RTKPOST,
+    ERRCOL,
+    INFOCOL,
+    OKCOL,
 )
-from pyrtklib.ui.procopt_dialog import ProcOptDialog, load_conf, save_conf
+from pyrtklib.ui.procopt_dialog import (
+    ProcOptDialog,
+    base_pos_missing,
+    load_conf,
+    save_conf,
+)
 from pyrtklib.ui.toplevel_dialog import ToplevelDialog
 
 CONFIGFILE = os.path.join(CONFIGDIR, "rtkpost.json")
 OPTSFILE = os.path.join(CONFIGDIR, "rtkpost.conf")
 NNAV = 4
 OBS_TYPES = (("RINEX OBS", "*.obs *.*o *.*O *.rnx *.crx *.*d"), ("All files", "*.*"))
-NAV_TYPES = (("RINEX NAV / SP3 / CLK", "*.nav *.*n *.*N *.*g *.*p *.rnx *.sp3 *.eph "
-              "*.clk *.*i *.sbs *.fcb"), ("All files", "*.*"))
+NAV_TYPES = (
+    (
+        "RINEX NAV / SP3 / CLK",
+        "*.nav *.*n *.*N *.*g *.*p *.rnx *.sp3 *.eph *.clk *.*i *.sbs *.fcb",
+    ),
+    ("All files", "*.*"),
+)
 
 
 def text2time(text: str):
-    """'yyyy/mm/dd hh:mm:ss' to gtime_t (None if invalid)"""
+    """
+    Text "yyyy/mm/dd hh:mm:ss" to time.
+
+    :param str text: text
+    :return: time, or None if the text is not valid
+    :rtype: gtime_t or None
+    """
     s = text.replace("/", " ").replace(":", " ").replace("-", " ")
     return str2time(s, 0, len(s))
 
 
 def default_opts():
-    """RTKPOST default options (prcopt_default etc.)"""
+    """
+    Default options of RTKPOST.
+
+    :return: (processing options, solution options, file options)
+    :rtype: tuple
+    """
     sopt = solopt_default()
     return prcopt_default(), sopt, filopt_t()
 
 
 class RTKPOSTDialog(ToplevelDialog):
-    """RTKPOST window"""
+    """
+    RTKPOST window.
+
+    :param App app: launcher application
+    :param args: positional arguments
+    :param kwargs: keyword arguments
+    """
 
     def __init__(self, app, *args, **kwargs):
         super().__init__(app, DLG_RTKPOST, *args, **kwargs)
@@ -92,8 +147,14 @@ class RTKPOSTDialog(ToplevelDialog):
     def _filerow(self, frm, var, row, cmd):
         ent = Entry(frm, textvariable=var, width=64)
         ent.grid(column=0, row=row, sticky=EW, padx=3)
-        Button(frm, image=self.img_load, width=45, height=26, cursor=CLICK_CURSOR,
-               command=cmd).grid(column=1, row=row, padx=3, pady=1)
+        Button(
+            frm,
+            image=self.img_load,
+            width=45,
+            height=26,
+            cursor=CLICK_CURSOR,
+            command=cmd,
+        ).grid(column=1, row=row, padx=3, pady=1)
         return ent
 
     def _body(self):
@@ -103,53 +164,95 @@ class RTKPOSTDialog(ToplevelDialog):
         self._ent_ts = Entry(self._frm_time, textvariable=self._ts, width=20)
         self._chk_te = Checkbutton(self._frm_time, text="End", variable=self._te_ena)
         self._ent_te = Entry(self._frm_time, textvariable=self._te, width=20)
-        self._chk_tint = Checkbutton(self._frm_time, text="Interval (s)",
-                                     variable=self._tint_ena)
+        self._chk_tint = Checkbutton(
+            self._frm_time, text="Interval (s)", variable=self._tint_ena
+        )
         self._ent_tint = Entry(self._frm_time, textvariable=self._tint, width=8)
-        self._chk_tunit = Checkbutton(self._frm_time, text="Unit (H)", variable=self._tunit_ena)
+        self._chk_tunit = Checkbutton(
+            self._frm_time, text="Unit (H)", variable=self._tunit_ena
+        )
         self._ent_tunit = Entry(self._frm_time, textvariable=self._tunit, width=8)
 
         self._frm_rov = LabelFrame(c, text="RINEX OBS: Rover")
-        self._filerow(self._frm_rov, self._rov, 0,
-                      lambda: self._browse(self._rov, "Rover RINEX OBS", OBS_TYPES))
+        self._filerow(
+            self._frm_rov,
+            self._rov,
+            0,
+            lambda: self._browse(self._rov, "Rover RINEX OBS", OBS_TYPES),
+        )
         self._frm_base = LabelFrame(c, text="RINEX OBS: Base Station")
         self._ent_base = self._filerow(
-            self._frm_base, self._base, 0,
-            lambda: self._browse(self._base, "Base RINEX OBS", OBS_TYPES))
+            self._frm_base,
+            self._base,
+            0,
+            lambda: self._browse(self._base, "Base RINEX OBS", OBS_TYPES),
+        )
         self._frm_nav = LabelFrame(c, text="RINEX NAV / CLK, SP3, FCB, IONEX, SBAS")
         for i in range(NNAV):
-            self._filerow(self._frm_nav, self._nav[i], i,
-                          lambda v=self._nav[i]: self._browse(v, "NAV / Products", NAV_TYPES))
+            self._filerow(
+                self._frm_nav,
+                self._nav[i],
+                i,
+                lambda v=self._nav[i]: self._browse(v, "NAV / Products", NAV_TYPES),
+            )
 
         self._frm_out = LabelFrame(c, text="Solution")
-        self._chk_outdir = Checkbutton(self._frm_out, text="Dir", variable=self._outdir_ena)
+        self._chk_outdir = Checkbutton(
+            self._frm_out, text="Dir", variable=self._outdir_ena
+        )
         self._ent_outdir = Entry(self._frm_out, textvariable=self._outdir, width=56)
-        self._btn_outdir = Button(self._frm_out, image=self.img_load, width=45, height=26,
-                                  cursor=CLICK_CURSOR, command=lambda: self._on_outdir())
+        self._btn_outdir = Button(
+            self._frm_out,
+            image=self.img_load,
+            width=45,
+            height=26,
+            cursor=CLICK_CURSOR,
+            command=lambda: self._on_outdir(),
+        )
         self._ent_outfile = Entry(self._frm_out, textvariable=self._outfile, width=64)
         self._btn_outfile = Button(
-            self._frm_out, image=self.img_load, width=45, height=26, cursor=CLICK_CURSOR,
-            command=lambda: self._browse(self._outfile, "Solution file",
-                                         (("Position", "*.pos"), ("All", "*.*")), save=True))
+            self._frm_out,
+            image=self.img_load,
+            width=45,
+            height=26,
+            cursor=CLICK_CURSOR,
+            command=lambda: self._browse(
+                self._outfile,
+                "Solution file",
+                (("Position", "*.pos"), ("All", "*.*")),
+                save=True,
+            ),
+        )
 
         self._frm_btn = Frame(c)
         self._btns = {}
         for key, img, text, cmd in (
-                ("options", self.img_settings, "Options", self._on_options),
-                ("execute", self.img_play, "Execute", self._on_execute),
-                ("abort", self.img_stop, "Abort", self._on_abort),
-                ("view", self.img_info, "View", self._on_view),
-                ("plot", self.img_pending, "Plot", self._on_plot)):
-            self._btns[key] = Button(self._frm_btn, image=img, width=45, height=35,
-                                     cursor=CLICK_CURSOR, command=cmd)
+            ("options", self.img_settings, "Options", self._on_options),
+            ("execute", self.img_play, "Execute", self._on_execute),
+            ("abort", self.img_stop, "Abort", self._on_abort),
+            ("view", self.img_info, "View", self._on_view),
+            ("plot", self.img_pending, "Plot", self._on_plot),
+        ):
+            self._btns[key] = Button(
+                self._frm_btn,
+                image=img,
+                width=45,
+                height=35,
+                cursor=CLICK_CURSOR,
+                command=cmd,
+            )
             self._btns[key].text = Label(self._frm_btn, text=text)
 
     def _do_layout(self):
         self._frm_time.grid(column=0, row=0, sticky=EW, padx=3, pady=3)
-        for col, (chk, ent) in enumerate(((self._chk_ts, self._ent_ts),
-                                         (self._chk_te, self._ent_te),
-                                         (self._chk_tint, self._ent_tint),
-                                         (self._chk_tunit, self._ent_tunit))):
+        for col, (chk, ent) in enumerate(
+            (
+                (self._chk_ts, self._ent_ts),
+                (self._chk_te, self._ent_te),
+                (self._chk_tint, self._ent_tint),
+                (self._chk_tunit, self._ent_tunit),
+            )
+        ):
             chk.grid(column=col * 2, row=0, sticky=W)
             ent.grid(column=col * 2 + 1, row=0, sticky=W, padx=(0, 8))
         for row, frm in enumerate((self._frm_rov, self._frm_base, self._frm_nav), 1):
@@ -169,8 +272,13 @@ class RTKPOSTDialog(ToplevelDialog):
         self.container.grid_columnconfigure(0, weight=1)
 
     def _attach_events(self):
-        for var in (self._ts_ena, self._te_ena, self._tint_ena, self._tunit_ena,
-                    self._outdir_ena):
+        for var in (
+            self._ts_ena,
+            self._te_ena,
+            self._tint_ena,
+            self._tunit_ena,
+            self._outdir_ena,
+        ):
             var.trace_add("write", lambda *a: self._update_widgets())
         self._rov.trace_add("write", lambda *a: self._set_outfile())
         self._outdir.trace_add("write", lambda *a: self._set_outfile())
@@ -193,19 +301,28 @@ class RTKPOSTDialog(ToplevelDialog):
 
     # events -------------------------------------------------------------
     def _browse(self, var, title, types, save=False):
-        init = os.path.dirname(var.get()) or os.path.dirname(self._rov.get()) or os.getcwd()
+        init = (
+            os.path.dirname(var.get())
+            or os.path.dirname(self._rov.get())
+            or os.getcwd()
+        )
         if save:
-            path = filedialog.asksaveasfilename(parent=self, title=title, initialdir=init,
-                                                filetypes=types)
+            path = filedialog.asksaveasfilename(
+                parent=self, title=title, initialdir=init, filetypes=types
+            )
         else:
-            path = filedialog.askopenfilename(parent=self, title=title, initialdir=init,
-                                              filetypes=types)
+            path = filedialog.askopenfilename(
+                parent=self, title=title, initialdir=init, filetypes=types
+            )
         if path:
             var.set(os.path.normpath(path))
 
     def _on_outdir(self):
-        path = filedialog.askdirectory(parent=self, title="Output Directory",
-                                       initialdir=self._outdir.get() or os.getcwd())
+        path = filedialog.askdirectory(
+            parent=self,
+            title="Output Directory",
+            initialdir=self._outdir.get() or os.getcwd(),
+        )
         if path:
             self._outdir.set(os.path.normpath(path))
             self._outdir_ena.set(1)
@@ -224,7 +341,9 @@ class RTKPOSTDialog(ToplevelDialog):
         if self._optdlg is not None and self._optdlg.winfo_exists():
             self._optdlg.lift()
             return
-        self._optdlg = ProcOptDialog(self, "RTKPOST Options", self.opts, self._on_options_ok)
+        self._optdlg = ProcOptDialog(
+            self, "RTKPOST Options", self.opts, self._on_options_ok
+        )
 
     def _on_options_ok(self, opts):
         self.opts = opts
@@ -242,6 +361,13 @@ class RTKPOSTDialog(ToplevelDialog):
             base = self._base.get().strip()
             if not base:
                 self.set_status_label("No base station obs file", ERRCOL)
+                return
+            if base_pos_missing(self.opts[0]):
+                self.set_status_label(
+                    "No base position. Enter it in Options > Positions, or set the "
+                    "base postype to rinexhead",
+                    ERRCOL,
+                )
                 return
             infile.append(base)
         infile += [v.get().strip() for v in self._nav if v.get().strip()]
@@ -275,8 +401,10 @@ class RTKPOSTDialog(ToplevelDialog):
         self._save_config()
         self._abort.clear()
         self._worker = threading.Thread(
-            target=self._run, args=(ts, te, tint, tunit, popt, sopt, fopt, infile, outfile),
-            daemon=True)
+            target=self._run,
+            args=(ts, te, tint, tunit, popt, sopt, fopt, infile, outfile),
+            daemon=True,
+        )
         self._worker.start()
         self._update_widgets()
         self.after(100, self._poll)
@@ -291,8 +419,20 @@ class RTKPOSTDialog(ToplevelDialog):
 
         set_showmsg(cb)
         try:
-            stat = postpos(ts, te, tint, tunit, popt, sopt, fopt, infile, len(infile),
-                           outfile, "", "")
+            stat = postpos(
+                ts,
+                te,
+                tint,
+                tunit,
+                popt,
+                sopt,
+                fopt,
+                infile,
+                len(infile),
+                outfile,
+                "",
+                "",
+            )
             self._queue.put(("done", stat))
         except Exception as err:  # pylint: disable=broad-exception-caught
             self.logger.exception("processing error")
@@ -340,11 +480,19 @@ class RTKPOSTDialog(ToplevelDialog):
     def _on_plot(self):
         path = self._outfile.get().strip()
         try:
-            self.app.start_dialog("RTKPLOT", files=[path] if os.path.exists(path) else [])
+            self.app.start_dialog(
+                "RTKPLOT", files=[path] if os.path.exists(path) else []
+            )
         except (AttributeError, TypeError):
             self.set_status_label("RTKPLOT is not available", ERRCOL)
 
     def on_exit(self, *args, **kwargs):
+        """
+        Handle the exit button and the closing of the window.
+
+        :param args: event arguments (unused)
+        :param kwargs: event keyword arguments (unused)
+        """
         self._abort.set()
         self._save_config()
         super().on_exit(*args, **kwargs)
@@ -375,18 +523,37 @@ class RTKPOSTDialog(ToplevelDialog):
             pass
 
     def _persist_vars(self):
-        out = [("ts_ena", self._ts_ena), ("te_ena", self._te_ena),
-               ("tint_ena", self._tint_ena), ("tunit_ena", self._tunit_ena),
-               ("ts", self._ts), ("te", self._te), ("tint", self._tint),
-               ("tunit", self._tunit), ("rov", self._rov), ("base", self._base),
-               ("outdir_ena", self._outdir_ena), ("outdir", self._outdir),
-               ("outfile", self._outfile)]
+        out = [
+            ("ts_ena", self._ts_ena),
+            ("te_ena", self._te_ena),
+            ("tint_ena", self._tint_ena),
+            ("tunit_ena", self._tunit_ena),
+            ("ts", self._ts),
+            ("te", self._te),
+            ("tint", self._tint),
+            ("tunit", self._tunit),
+            ("rov", self._rov),
+            ("base", self._base),
+            ("outdir_ena", self._outdir_ena),
+            ("outdir", self._outdir),
+            ("outfile", self._outfile),
+        ]
         out += [(f"nav{i}", v) for i, v in enumerate(self._nav)]
         return out
 
     # for scripting / tests --------------------------------------------------
     def set_inputs(self, rov, base="", nav=(), outfile=None, conf=None):
-        """set input files (and optionally an options .conf file)"""
+        """
+        Set the input files.
+
+        :param str rov: rover observation file path
+        :param str base: base station observation file path
+        :param nav_t nav: navigation file paths
+        :param outfile: output file path
+        :type outfile: str or None
+        :param conf: options file (.conf) path (None: none)
+        :type conf: str or None
+        """
         self._rov.set(rov)
         self._base.set(base)
         for i in range(NNAV):
@@ -400,17 +567,27 @@ class RTKPOSTDialog(ToplevelDialog):
         self._update_widgets()
 
     def execute(self):
-        """start processing as if Execute were pressed"""
+        """Start the processing, as the Execute button."""
         self._on_execute()
 
     @property
     def busy(self) -> bool:
-        """processing running"""
+        """
+        Test for running processing.
+
+        :return: True while processing is running
+        :rtype: bool
+        """
         return self._worker is not None and self._worker.is_alive()
 
 
 class TextViewer(Toplevel):
-    """simple read-only text file viewer (RTKPOST View)"""
+    """
+    Simple read-only text file viewer (RTKPOST View).
+
+    :param parent: parent window
+    :param str path: path
+    """
 
     MAXBYTES = 4 * 1024 * 1024
 

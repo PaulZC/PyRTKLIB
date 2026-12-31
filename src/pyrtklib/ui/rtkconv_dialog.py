@@ -10,55 +10,111 @@ Conversion runs in a worker thread; progress messages from RTKLIB's
 showmsg() are passed back to the tkinter thread through a queue.
 """
 
-# pylint: disable=too-many-instance-attributes,too-many-statements,unnecessary-lambda
+# pylint: disable=unnecessary-lambda
 
 import json
 import os
 import queue
 import threading
 from tkinter import (
-    DISABLED, EW, NORMAL, NSEW, Button, Checkbutton, E, Entry, Frame, IntVar,
-    Label, LabelFrame, StringVar, W, filedialog, messagebox,
+    DISABLED,
+    EW,
+    NORMAL,
+    Button,
+    Checkbutton,
+    E,
+    Entry,
+    Frame,
+    IntVar,
+    Label,
+    LabelFrame,
+    StringVar,
+    W,
+    filedialog,
+    messagebox,
 )
 from tkinter.ttk import Combobox
 
 from pyrtklib.rtklib.convrnx import convrnx
 from pyrtklib.rtklib.rtkcmn import (
-    epoch2time, set_showmsg, str2time, time2epoch, time2str, timeget,
+    epoch2time,
+    set_showmsg,
+    str2time,
+    time2epoch,
+    time2str,
+    timeget,
     utc2gpst,
 )
 from pyrtklib.rtklib.rtklib_h import STRFMT_RINEX, gtime_t
 from pyrtklib.rtkconv_cli import (
-    FORMATS, RNXVER, TRTCM_FORMATS, autoformat, default_rnxopt, format_by_name,
+    FORMATS,
+    RNXVER,
+    TRTCM_FORMATS,
+    autoformat,
+    default_rnxopt,
+    format_by_name,
 )
 from pyrtklib.ui.convopt_dialog import DEFAULT_OPTIONS, ConvOptDialog
 from pyrtklib.ui.globals import (
-    CLICK_CURSOR, CONFIGDIR, DLG_CONVOPT, DLG_RTKCONV, ERRCOL, INFOCOL, OKCOL,
+    CLICK_CURSOR,
+    CONFIGDIR,
+    DLG_CONVOPT,
+    DLG_RTKCONV,
+    ERRCOL,
+    INFOCOL,
+    OKCOL,
     READONLY,
 )
 from pyrtklib.ui.toplevel_dialog import ToplevelDialog
 
 FORMAT_AUTO = "Auto"
-OUTLABELS = ("RINEX OBS", "RINEX NAV", "GLO NAV", "SBAS NAV", "QZS NAV",
-             "GAL NAV", "BDS NAV", "NavIC NAV", "SBAS Log")
+OUTLABELS = (
+    "RINEX OBS",
+    "RINEX NAV",
+    "GLO NAV",
+    "SBAS NAV",
+    "QZS NAV",
+    "GAL NAV",
+    "BDS NAV",
+    "NavIC NAV",
+    "SBAS Log",
+)
 OUTEXT = (".obs", ".nav", ".gnav", ".hnav", ".qnav", ".lnav", ".cnav", ".inav", ".sbs")
 CONFIGFILE = os.path.join(CONFIGDIR, "rtkconv.json")
 TIMEFMT = "%Y/%m/%d %H:%M:%S"
 
 
 def time2text(t: gtime_t) -> str:
-    """gtime_t to 'yyyy/mm/dd hh:mm:ss'"""
+    """
+    Time to text "yyyy/mm/dd hh:mm:ss".
+
+    :param gtime_t t: time
+    :return: time text
+    :rtype: str
+    """
     return time2str(t, 0)
 
 
 def text2time(text: str):
-    """'yyyy/mm/dd hh:mm:ss' to gtime_t (None if invalid)"""
+    """
+    Text "yyyy/mm/dd hh:mm:ss" to time.
+
+    :param str text: text
+    :return: time, or None if the text is not valid
+    :rtype: gtime_t or None
+    """
     s = text.replace("/", " ").replace(":", " ").replace("-", " ")
     return str2time(s, 0, len(s))
 
 
 class RTKCONVDialog(ToplevelDialog):
-    """RTKCONV window"""
+    """
+    RTKCONV window.
+
+    :param App app: launcher application
+    :param args: positional arguments
+    :param kwargs: keyword arguments
+    """
 
     def __init__(self, app, *args, **kwargs):
         super().__init__(app, DLG_RTKCONV, *args, **kwargs)
@@ -100,55 +156,112 @@ class RTKCONVDialog(ToplevelDialog):
         self._ent_ts = Entry(self._frm_time, textvariable=self._ts, width=20)
         self._chk_te = Checkbutton(self._frm_time, text="End", variable=self._te_ena)
         self._ent_te = Entry(self._frm_time, textvariable=self._te, width=20)
-        self._chk_tint = Checkbutton(self._frm_time, text="Interval (s)", variable=self._tint_ena)
+        self._chk_tint = Checkbutton(
+            self._frm_time, text="Interval (s)", variable=self._tint_ena
+        )
         self._ent_tint = Entry(self._frm_time, textvariable=self._tint, width=8)
-        self._chk_tunit = Checkbutton(self._frm_time, text="Unit (H)", variable=self._tunit_ena)
+        self._chk_tunit = Checkbutton(
+            self._frm_time, text="Unit (H)", variable=self._tunit_ena
+        )
         self._ent_tunit = Entry(self._frm_time, textvariable=self._tunit, width=8)
 
         self._frm_in = LabelFrame(c, text="RTCM, Receiver Raw Data or RINEX OBS")
         self._ent_infile = Entry(self._frm_in, textvariable=self._infile, width=60)
-        self._btn_infile = Button(self._frm_in, image=self.img_load, width=45, height=35,
-                                  command=lambda: self._on_infile(), cursor=CLICK_CURSOR)
+        self._btn_infile = Button(
+            self._frm_in,
+            image=self.img_load,
+            width=45,
+            height=35,
+            command=lambda: self._on_infile(),
+            cursor=CLICK_CURSOR,
+        )
         self._lbl_format = Label(self._frm_in, text="Format")
-        self._cmb_format = Combobox(self._frm_in, textvariable=self._format, width=20,
-                                    values=(FORMAT_AUTO,) + FORMATS, state=READONLY)
+        self._cmb_format = Combobox(
+            self._frm_in,
+            textvariable=self._format,
+            width=20,
+            values=(FORMAT_AUTO,) + FORMATS,
+            state=READONLY,
+        )
         self._lbl_trtcm = Label(self._frm_in, text="Approx. log start (GPST)")
         self._ent_trtcm = Entry(self._frm_in, textvariable=self._trtcm, width=20)
-        self._btn_now = Button(self._frm_in, text="Now", command=lambda: self._on_now(),
-                               cursor=CLICK_CURSOR)
+        self._btn_now = Button(
+            self._frm_in,
+            text="Now",
+            command=lambda: self._on_now(),
+            cursor=CLICK_CURSOR,
+        )
 
         self._frm_out = LabelFrame(c, text="RINEX output")
-        self._chk_outdir = Checkbutton(self._frm_out, text="Output Directory",
-                                       variable=self._outdir_ena)
+        self._chk_outdir = Checkbutton(
+            self._frm_out, text="Output Directory", variable=self._outdir_ena
+        )
         self._ent_outdir = Entry(self._frm_out, textvariable=self._outdir, width=50)
-        self._btn_outdir = Button(self._frm_out, image=self.img_load, width=45, height=35,
-                                  command=lambda: self._on_outdir(), cursor=CLICK_CURSOR)
+        self._btn_outdir = Button(
+            self._frm_out,
+            image=self.img_load,
+            width=45,
+            height=35,
+            command=lambda: self._on_outdir(),
+            cursor=CLICK_CURSOR,
+        )
         self._chk_out = []
         self._ent_out = []
         for i, lbl in enumerate(OUTLABELS):
-            self._chk_out.append(Checkbutton(self._frm_out, text=lbl, width=10, anchor=W,
-                                             variable=self._out_ena[i],
-                                             command=self._update_widgets))
-            self._ent_out.append(Entry(self._frm_out, textvariable=self._outfile[i], width=60))
+            self._chk_out.append(
+                Checkbutton(
+                    self._frm_out,
+                    text=lbl,
+                    width=10,
+                    anchor=W,
+                    variable=self._out_ena[i],
+                    command=self._update_widgets,
+                )
+            )
+            self._ent_out.append(
+                Entry(self._frm_out, textvariable=self._outfile[i], width=60)
+            )
 
         self._frm_btn = Frame(c)
-        self._btn_options = Button(self._frm_btn, image=self.img_settings, width=45, height=35,
-                                   command=lambda: self._on_options(), cursor=CLICK_CURSOR)
+        self._btn_options = Button(
+            self._frm_btn,
+            image=self.img_settings,
+            width=45,
+            height=35,
+            command=lambda: self._on_options(),
+            cursor=CLICK_CURSOR,
+        )
         self._lbl_options = Label(self._frm_btn, text="Options")
-        self._btn_convert = Button(self._frm_btn, image=self.img_play, width=45, height=35,
-                                   command=lambda: self._on_convert(), cursor=CLICK_CURSOR)
+        self._btn_convert = Button(
+            self._frm_btn,
+            image=self.img_play,
+            width=45,
+            height=35,
+            command=lambda: self._on_convert(),
+            cursor=CLICK_CURSOR,
+        )
         self._lbl_convert = Label(self._frm_btn, text="Convert")
-        self._btn_abort = Button(self._frm_btn, image=self.img_stop, width=45, height=35,
-                                 command=lambda: self._on_abort(), cursor=CLICK_CURSOR,
-                                 state=DISABLED)
+        self._btn_abort = Button(
+            self._frm_btn,
+            image=self.img_stop,
+            width=45,
+            height=35,
+            command=lambda: self._on_abort(),
+            cursor=CLICK_CURSOR,
+            state=DISABLED,
+        )
         self._lbl_abort = Label(self._frm_btn, text="Abort")
 
     def _do_layout(self):
         self._frm_time.grid(column=0, row=0, sticky=EW, padx=3, pady=3)
-        for col, (chk, ent) in enumerate(((self._chk_ts, self._ent_ts),
-                                         (self._chk_te, self._ent_te),
-                                         (self._chk_tint, self._ent_tint),
-                                         (self._chk_tunit, self._ent_tunit))):
+        for col, (chk, ent) in enumerate(
+            (
+                (self._chk_ts, self._ent_ts),
+                (self._chk_te, self._ent_te),
+                (self._chk_tint, self._ent_tint),
+                (self._chk_tunit, self._ent_tunit),
+            )
+        ):
             chk.grid(column=col * 2, row=0, sticky=W)
             ent.grid(column=col * 2 + 1, row=0, sticky=W, padx=(0, 8))
 
@@ -168,20 +281,31 @@ class RTKCONVDialog(ToplevelDialog):
         self._btn_outdir.grid(column=2, row=0, padx=3, pady=2)
         for i in range(len(OUTLABELS)):
             self._chk_out[i].grid(column=0, row=i + 1, sticky=W)
-            self._ent_out[i].grid(column=1, row=i + 1, columnspan=2, sticky=EW, padx=(0, 3))
+            self._ent_out[i].grid(
+                column=1, row=i + 1, columnspan=2, sticky=EW, padx=(0, 3)
+            )
         self._frm_out.grid_columnconfigure(1, weight=1)
 
         self._frm_btn.grid(column=0, row=3, sticky=E, padx=3, pady=3)
-        for col, (btn, lbl) in enumerate(((self._btn_options, self._lbl_options),
-                                         (self._btn_convert, self._lbl_convert),
-                                         (self._btn_abort, self._lbl_abort))):
+        for col, (btn, lbl) in enumerate(
+            (
+                (self._btn_options, self._lbl_options),
+                (self._btn_convert, self._lbl_convert),
+                (self._btn_abort, self._lbl_abort),
+            )
+        ):
             btn.grid(column=col, row=0, padx=6)
             lbl.grid(column=col, row=1)
         self.container.grid_columnconfigure(0, weight=1)
 
     def _attach_events(self):
-        for var in (self._ts_ena, self._te_ena, self._tint_ena, self._tunit_ena,
-                    self._outdir_ena):
+        for var in (
+            self._ts_ena,
+            self._te_ena,
+            self._tint_ena,
+            self._tunit_ena,
+            self._outdir_ena,
+        ):
             var.trace_add("write", lambda *a: self._update_widgets())
         self._infile.trace_add("write", lambda *a: self._set_outfiles())
         self._outdir.trace_add("write", lambda *a: self._set_outfiles())
@@ -201,13 +325,19 @@ class RTKCONVDialog(ToplevelDialog):
         self._ent_ts["state"] = NORMAL if self._ts_ena.get() else DISABLED
         self._ent_te["state"] = NORMAL if self._te_ena.get() else DISABLED
         self._ent_tint["state"] = NORMAL if self._tint_ena.get() else DISABLED
-        self._ent_tunit["state"] = (NORMAL if self._tunit_ena.get() and self._ts_ena.get()
-                                    and self._te_ena.get() else DISABLED)
+        self._ent_tunit["state"] = (
+            NORMAL
+            if self._tunit_ena.get() and self._ts_ena.get() and self._te_ena.get()
+            else DISABLED
+        )
         self._ent_outdir["state"] = NORMAL if self._outdir_ena.get() else DISABLED
         fmt = self._input_format()
         # SBAS log only for non-RINEX input (UpdateEnable: OutFileEna9=!rnx)
-        rnx = fmt == STRFMT_RINEX if self._format.get() == FORMAT_AUTO else \
-            "RINEX" in self._format.get()
+        rnx = (
+            fmt == STRFMT_RINEX
+            if self._format.get() == FORMAT_AUTO
+            else "RINEX" in self._format.get()
+        )
         self._chk_out[8]["state"] = DISABLED if rnx else NORMAL
         for i in range(len(OUTLABELS)):
             ena = self._out_ena[i].get() and not (i == 8 and rnx)
@@ -237,22 +367,35 @@ class RTKCONVDialog(ToplevelDialog):
 
     def _on_infile(self):
         path = filedialog.askopenfilename(
-            parent=self, title="Input RTCM, RCV RAW or RINEX File",
+            parent=self,
+            title="Input RTCM, RCV RAW or RINEX File",
             initialdir=os.path.dirname(self._infile.get()) or os.getcwd(),
-            filetypes=(("All files", "*.*"),
-                       ("RTCM 2", "*.rtcm2"), ("RTCM 3", "*.rtcm3 *.rtcm *.rtc *.rt3"),
-                       ("NovAtel", "*.gps"), ("u-blox", "*.ubx"), ("Swift SBP", "*.sbp"),
-                       ("Hemisphere", "*.bin"), ("Javad", "*.jps"),
-                       ("BINEX", "*.bnx *.binex"), ("Trimble RT17", "*.rt17"),
-                       ("Septentrio", "*.sbf"), ("Unicore", "*.unc"),
-                       ("RINEX OBS", "*.obs *.*o *.*O *.rnx"),
-                       ("RINEX NAV", "*.nav *.*n *.*g *.*l *.*p")))
+            filetypes=(
+                ("All files", "*.*"),
+                ("RTCM 2", "*.rtcm2"),
+                ("RTCM 3", "*.rtcm3 *.rtcm *.rtc *.rt3"),
+                ("NovAtel", "*.gps"),
+                ("u-blox", "*.ubx"),
+                ("Swift SBP", "*.sbp"),
+                ("Hemisphere", "*.bin"),
+                ("Javad", "*.jps"),
+                ("BINEX", "*.bnx *.binex"),
+                ("Trimble RT17", "*.rt17"),
+                ("Septentrio", "*.sbf"),
+                ("Unicore", "*.unc"),
+                ("RINEX OBS", "*.obs *.*o *.*O *.rnx"),
+                ("RINEX NAV", "*.nav *.*n *.*g *.*l *.*p"),
+            ),
+        )
         if path:
             self._infile.set(os.path.normpath(path))
 
     def _on_outdir(self):
-        path = filedialog.askdirectory(parent=self, title="Output Directory",
-                                       initialdir=self._outdir.get() or os.getcwd())
+        path = filedialog.askdirectory(
+            parent=self,
+            title="Output Directory",
+            initialdir=self._outdir.get() or os.getcwd(),
+        )
         if path:
             self._outdir.set(os.path.normpath(path))
             self._outdir_ena.set(1)
@@ -264,7 +407,9 @@ class RTKCONVDialog(ToplevelDialog):
         if self._optdlg is not None and self._optdlg.winfo_exists():
             self._optdlg.lift()
             return
-        self._optdlg = ConvOptDialog(self, DLG_CONVOPT, self.options, self._on_options_ok)
+        self._optdlg = ConvOptDialog(
+            self, DLG_CONVOPT, self.options, self._on_options_ok
+        )
 
     def _on_options_ok(self, options: dict):
         self.options = options
@@ -355,14 +500,17 @@ class RTKCONVDialog(ToplevelDialog):
         # check overwrite output files (as RTKCONV's confirmation dialog)
         exist = [f for f in ofile if f and os.path.exists(f)]
         if exist and not messagebox.askyesno(
-                "Overwrite", "Overwrite existing file(s)?\n\n" + "\n".join(exist),
-                parent=self):
+            "Overwrite",
+            "Overwrite existing file(s)?\n\n" + "\n".join(exist),
+            parent=self,
+        ):
             self.set_status_label("Conversion cancelled", INFOCOL)
             return
         self._save_config()
         self._abort.clear()
-        self._worker = threading.Thread(target=self._run, args=(fmt, opt, infile, ofile),
-                                        daemon=True)
+        self._worker = threading.Thread(
+            target=self._run, args=(fmt, opt, infile, ofile), daemon=True
+        )
         self._worker.start()
         self._update_widgets()
         self.after(100, self._poll)
@@ -398,7 +546,9 @@ class RTKCONVDialog(ToplevelDialog):
                         made = [f for f in ofile if f and os.path.exists(f)]
                         self.set_status_label(
                             f"Done: {time2text(opt.tstart)} - {time2text(opt.tend)} "
-                            f"-> {', '.join(os.path.basename(f) for f in made)}", OKCOL)
+                            f"-> {', '.join(os.path.basename(f) for f in made)}",
+                            OKCOL,
+                        )
                     elif stat < 0:
                         self.set_status_label("Conversion aborted", ERRCOL)
                     else:
@@ -422,6 +572,12 @@ class RTKCONVDialog(ToplevelDialog):
         self.set_status_label("Aborting...", ERRCOL)
 
     def on_exit(self, *args, **kwargs):
+        """
+        Handle the exit button and the closing of the window.
+
+        :param args: event arguments (unused)
+        :param kwargs: event keyword arguments (unused)
+        """
         self._abort.set()
         self._save_config()
         super().on_exit(*args, **kwargs)
@@ -452,27 +608,46 @@ class RTKCONVDialog(ToplevelDialog):
             pass
 
     def _persist_vars(self):
-        return (("ts_ena", self._ts_ena), ("te_ena", self._te_ena),
-                ("tint_ena", self._tint_ena), ("tunit_ena", self._tunit_ena),
-                ("ts", self._ts), ("te", self._te), ("tint", self._tint),
-                ("tunit", self._tunit), ("infile", self._infile),
-                ("format", self._format), ("outdir_ena", self._outdir_ena),
-                ("outdir", self._outdir))
+        return (
+            ("ts_ena", self._ts_ena),
+            ("te_ena", self._te_ena),
+            ("tint_ena", self._tint_ena),
+            ("tunit_ena", self._tunit_ena),
+            ("ts", self._ts),
+            ("te", self._te),
+            ("tint", self._tint),
+            ("tunit", self._tunit),
+            ("infile", self._infile),
+            ("format", self._format),
+            ("outdir_ena", self._outdir_ena),
+            ("outdir", self._outdir),
+        )
 
     # for scripting / tests --------------------------------------------------
     def set_input(self, path: str, trtcm: str = None):
-        """set input file (and optionally approx. log start time)"""
+        """
+        Set the input file.
+
+        :param str path: path
+        :param trtcm: approximate log start time "yyyy/mm/dd hh:mm:ss"
+        :type trtcm: str or None
+        """
         self._infile.set(path)
         if trtcm:
             self._trtcm.set(trtcm)
 
     def convert(self):
-        """start conversion as if Convert were pressed"""
+        """Start the conversion, as the Convert button."""
         self._on_convert()
 
     @property
     def busy(self) -> bool:
-        """conversion running"""
+        """
+        Test for a running conversion.
+
+        :return: True while a conversion is running
+        :rtype: bool
+        """
         return self._worker is not None
 
 

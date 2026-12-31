@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyrtklib"
-version = "0.3.0"
+version = "1.0.0"
 description = "Python port of RTKLIB (rtklibexplorer 2.5.1) with a PyGPSClient-style tkinter UI"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -18,6 +18,7 @@ dependencies = ["Pillow>=9.0", "numpy>=1.24"]
 
 [project.optional-dependencies]
 serial = ["pyserial>=3.5"]
+docs = ["sphinx>=8.2", "furo", "myst-parser"]
 
 [project.scripts]
 pyrtkconv = "pyrtklib.rtkconv_cli:main"
@@ -44,3 +45,36 @@ where = ["src"]
 [tool.setuptools.package-data]
 "pyrtklib.ui" = ["resources/*.png", "resources/*.txt"]
 "pyrtklib.rtklib" = ["data/*.f32", "data/*.txt"]
+
+[tool.black]
+target-version = ["py310"]
+
+[tool.pylint.main]
+source-roots = ["src"]
+
+[tool.pylint."messages control"]
+# The modules follow the RTKLIB C source function by function so that the two
+# can be compared side by side and give byte-identical output. These messages
+# object to that structure, not to mistakes in the code.
+disable = [
+    # C names are kept (gtime_t, rtk.P, SQR, NX, ...)
+    "invalid-name",
+    # C printf formats are kept as "%..." % (...), not rewritten as f-strings
+    "consider-using-f-string",
+    # C function sizes, argument lists and structs are kept
+    "too-few-public-methods",
+    "too-many-arguments",
+    "too-many-boolean-expressions",
+    "too-many-branches",
+    "too-many-instance-attributes",
+    "too-many-lines",
+    "too-many-locals",
+    "too-many-nested-blocks",
+    "too-many-positional-arguments",
+    "too-many-return-statements",
+    "too-many-statements",
+    # decoders and command line tools repeat code where the C files do
+    "duplicate-code",
+    # late imports avoid circular imports and keep start-up fast
+    "import-outside-toplevel",
+]

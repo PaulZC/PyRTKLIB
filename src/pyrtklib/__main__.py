@@ -1,5 +1,5 @@
 """
-PyRTKLIB entry point.
+PyRTKLIB entry point::
 
     python -m pyrtklib                          # launcher (RTKLAUNCH)
     python -m pyrtklib --tool RTKPOST           # open one tool window directly
@@ -9,7 +9,7 @@ PyRTKLIB entry point.
         convert   RTCM 3 to RINEX (RTKCONV defaults)   = pyrtklib.rtkconv_cli
         rnx2rtkp  post-processing positioning          = pyrtklib.rnx2rtkp_cli
 
-    Run a command with -h (rnx2rtkp: -?) for its options.
+Run a command with -h (rnx2rtkp: -?) for its options.
 """
 
 import argparse
@@ -52,7 +52,8 @@ def setup_logging(level=logging.INFO, logfile=None):
     try:
         os.makedirs(os.path.dirname(os.path.abspath(logfile)), exist_ok=True)
         fh = logging.handlers.RotatingFileHandler(
-            logfile, maxBytes=1 << 20, backupCount=3, encoding="utf-8")
+            logfile, maxBytes=1 << 20, backupCount=3, encoding="utf-8"
+        )
         fh.setFormatter(fmt)
         root.addHandler(fh)
     except OSError as err:
@@ -62,70 +63,86 @@ def setup_logging(level=logging.INFO, logfile=None):
 
 
 def main():
-    """main entry point"""
+    """Main entry point."""
     if len(sys.argv) > 1 and sys.argv[1] in COMMANDS:
         mod = importlib.import_module(COMMANDS[sys.argv[1]])
         sys.exit(mod.main(sys.argv[2:]))
     ap = argparse.ArgumentParser(
-        prog="pyrtklib", description="PyRTKLIB launcher",
-        epilog="command line tools: python -m pyrtklib {%s} ..." % ",".join(COMMANDS))
+        prog="pyrtklib",
+        description="PyRTKLIB launcher",
+        epilog="command line tools: python -m pyrtklib {%s} ..." % ",".join(COMMANDS),
+    )
     ap.add_argument("--tool", help="tool window to open on start, e.g. RTKPOST")
-    ap.add_argument("files", nargs="*", help="files for the tool (RTKPLOT: solution files)")
+    ap.add_argument(
+        "files", nargs="*", help="files for the tool (RTKPLOT: solution files)"
+    )
     ap.add_argument("--debug", action="store_true", help="log debug messages too")
-    ap.add_argument("--log", metavar="FILE", default=None,
-                    help="log file (default ~/.pyrtklib/pyrtklib.log)")
+    ap.add_argument(
+        "--log",
+        metavar="FILE",
+        default=None,
+        help="log file (default ~/.pyrtklib/pyrtklib.log)",
+    )
     args = ap.parse_args()
     setup_logging(logging.DEBUG if args.debug else logging.INFO, args.log)
-    from pyrtklib.ui.rtklaunch import App  # pylint: disable=import-outside-toplevel
+    from pyrtklib.ui.rtklaunch import App
+
     App(tool=args.tool, files=args.files).mainloop()
 
 
 def rtkconv():
-    """entry point opening RTKCONV directly"""
+    """Entry point that opens RTKCONV."""
     setup_logging()
-    from pyrtklib.ui.rtklaunch import App  # pylint: disable=import-outside-toplevel
+    from pyrtklib.ui.rtklaunch import App
+
     App(tool="RTKCONV").mainloop()
 
 
 def rtkpost():
-    """entry point opening RTKPOST directly"""
+    """Entry point that opens RTKPOST."""
     setup_logging()
-    from pyrtklib.ui.rtklaunch import App  # pylint: disable=import-outside-toplevel
+    from pyrtklib.ui.rtklaunch import App
+
     App(tool="RTKPOST").mainloop()
 
 
 def rtknavi():
-    """entry point opening RTKNAVI directly"""
+    """Entry point that opens RTKNAVI."""
     setup_logging()
-    from pyrtklib.ui.rtklaunch import App  # pylint: disable=import-outside-toplevel
+    from pyrtklib.ui.rtklaunch import App
+
     App(tool="RTKNAVI").mainloop()
 
 
 def strsvr():
-    """entry point opening STRSVR directly"""
+    """Entry point that opens STRSVR."""
     setup_logging()
-    from pyrtklib.ui.rtklaunch import App  # pylint: disable=import-outside-toplevel
+    from pyrtklib.ui.rtklaunch import App
+
     App(tool="STRSVR").mainloop()
 
 
 def rtkget():
-    """entry point opening RTKGET directly"""
+    """Entry point that opens RTKGET."""
     setup_logging()
-    from pyrtklib.ui.rtklaunch import App  # pylint: disable=import-outside-toplevel
+    from pyrtklib.ui.rtklaunch import App
+
     App(tool="RTKGET").mainloop()
 
 
 def ntripbrows():
-    """entry point opening the NTRIP browser directly (arg: caster host:port)"""
+    """Entry point that opens the NTRIP browser (argument: caster host:port)."""
     setup_logging()
-    from pyrtklib.ui.rtklaunch import App  # pylint: disable=import-outside-toplevel
+    from pyrtklib.ui.rtklaunch import App
+
     App(tool="NTRIP BROWSER", files=sys.argv[1:]).mainloop()
 
 
 def rtkplot():
-    """entry point opening RTKPLOT directly (args: solution files)"""
+    """Entry point that opens RTKPLOT (arguments: solution files)."""
     setup_logging()
-    from pyrtklib.ui.rtklaunch import App  # pylint: disable=import-outside-toplevel
+    from pyrtklib.ui.rtklaunch import App
+
     App(tool="RTKPLOT", files=sys.argv[1:]).mainloop()
 
 

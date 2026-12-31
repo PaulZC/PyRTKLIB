@@ -5,18 +5,38 @@ Python port of RTKLIB app/consapp/rnx2rtkp/rnx2rtkp.c (rtklibexplorer 2.5.1).
 Copyright (C) 2007-2016 by T.TAKASU, All rights reserved. (BSD-2-Clause)
 See LICENSE.md.
 
-usage: python -m pyrtklib.rnx2rtkp_cli [option]... file file [...]
-       (same options as the C rnx2rtkp; run with -? for help)
-"""
+Usage::
+
+    python -m pyrtklib.rnx2rtkp_cli [option]... file file [...]
+
+Same options as the C rnx2rtkp; run with -? for help."""
 
 import re
 import sys
 
 from pyrtklib.rtklib.rtklib_h import (
-    D2R, GLO_ARMODE_ON, PATCH_LEVEL, PMODE_KINEMA, POSOPT_POS_LLH,
-    POSOPT_POS_XYZ, POSOPT_SINGLE, SOLF_ENU, SOLF_NMEA, SOLF_XYZ, SYS_CMP,
-    SYS_GAL, SYS_GLO, SYS_GPS, SYS_IRN, SYS_QZS, TIMES_UTC, VER_RTKLIB,
-    filopt_t, gtime_t, prcopt_default, solopt_default,
+    D2R,
+    GLO_ARMODE_ON,
+    PATCH_LEVEL,
+    PMODE_KINEMA,
+    POSOPT_POS_LLH,
+    POSOPT_POS_XYZ,
+    POSOPT_SINGLE,
+    SOLF_ENU,
+    SOLF_NMEA,
+    SOLF_XYZ,
+    SYS_CMP,
+    SYS_GAL,
+    SYS_GLO,
+    SYS_GPS,
+    SYS_IRN,
+    SYS_QZS,
+    TIMES_UTC,
+    VER_RTKLIB,
+    filopt_t,
+    gtime_t,
+    prcopt_default,
+    solopt_default,
 )
 from pyrtklib.rtklib import rtkcmn
 from pyrtklib.rtklib.rtkcmn import epoch2time, pos2ecef, traceopen, tracelevel
@@ -38,7 +58,7 @@ HELP = [
     " file shall be included in input files. To use SP3 precise ephemeris, specify",
     " the path in the files. The extension of the SP3 file shall be .sp3 or .eph.",
     " All of the input file paths can include wild-cards (*). To avoid command",
-    " line deployment of wild-cards, use \"...\" for paths with wild-cards.",
+    ' line deployment of wild-cards, use "..." for paths with wild-cards.',
     " Command line options are as follows ([]:default). A maximum number of",
     " input files is currently set to 16. With -k option, the",
     " processing options are input from the configuration file. In this case,",
@@ -114,6 +134,14 @@ def _scan3(s, sep, dst, off):
 
 
 def main(argv=None):
+    """
+    Main entry point of the command line tool.
+
+    :param argv: command line arguments (None: sys.argv)
+    :type argv: list or None
+    :return: exit status (0: ok)
+    :rtype: int
+    """
     argv = list(sys.argv if argv is None else [PROGNAME] + list(argv))
     argc = len(argv)
     rtkcmn.set_showmsg(_showmsg)
@@ -177,8 +205,14 @@ def main(argv=None):
         elif a == "-sys" and i + 1 < argc:
             i += 1
             prcopt.navsys = 0
-            sysmap = {"G": SYS_GPS, "R": SYS_GLO, "E": SYS_GAL, "J": SYS_QZS,
-                      "C": SYS_CMP, "I": SYS_IRN}
+            sysmap = {
+                "G": SYS_GPS,
+                "R": SYS_GLO,
+                "E": SYS_GAL,
+                "J": SYS_QZS,
+                "C": SYS_CMP,
+                "I": SYS_IRN,
+            }
             # C checks the first char, then the char at each ',' (switch on ',')
             s = argv[i]
             p = 0
@@ -272,8 +306,20 @@ def main(argv=None):
             filopt.trace = "%s.trace" % PROGNAME
         traceopen(filopt.trace)
         tracelevel(solopt.trace)
-    ret = postpos(ts, te, tint, 0.0, prcopt, solopt, filopt, infile, len(infile),
-                  outfile, rover, base)
+    ret = postpos(
+        ts,
+        te,
+        tint,
+        0.0,
+        prcopt,
+        solopt,
+        filopt,
+        infile,
+        len(infile),
+        outfile,
+        rover,
+        base,
+    )
     if not ret:
         sys.stderr.write("%40s\r" % "")
     return 1 if ret else 0

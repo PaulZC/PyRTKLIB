@@ -18,16 +18,23 @@ here it is treated as an unused code.
 Copyright (C) 2017 (BSD-2-Clause, RTKLIB). Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-locals,too-many-statements
-# pylint: disable=too-many-branches,too-many-return-statements
-
 import math
 
 from pyrtklib.rtklib.rcv import fgetc, fread
 from pyrtklib.rtklib.rcv._common import I2, I4, R4, R8, U1, U2, U4, i16, i32, u32
 from pyrtklib.rtklib.rtkcmn import (
-    _cint, adjgpsweek, f32, gpst2time, satno, satsys, time2gpst, timeadd, timediff,
-    timeget, trace, utc2gpst,
+    _cint,
+    adjgpsweek,
+    f32,
+    gpst2time,
+    satno,
+    satsys,
+    time2gpst,
+    timeadd,
+    timediff,
+    timeget,
+    trace,
+    utc2gpst,
 )
 from pyrtklib.rtklib.rtklib_h import *  # pylint: disable=wildcard-import,unused-wildcard-import
 
@@ -63,17 +70,39 @@ CODE_COUNT = 64
 
 # rtklib_bandcode_map[]: (code, sys, freq), indexed exactly as the C table
 _MAP = [
-    (CODE_L1C, SYS_GPS, 0), (CODE_L2S, SYS_GPS, 1), (CODE_L1C, SYS_SBS, 0),
-    (CODE_L1C, SYS_GLO, 0), (CODE_L2C, SYS_GLO, 1), (CODE_L1P, SYS_GPS, 0),
-    (CODE_L2P, SYS_GPS, 1), (CODE_L2L, SYS_GPS, 1), (CODE_L2X, SYS_GPS, 1),
-    (CODE_L5I, SYS_GPS, 3), (CODE_L5Q, SYS_GPS, 3), (CODE_L5X, SYS_GPS, 3),
-    (CODE_L2I, SYS_CMP, 0), (CODE_L7I, SYS_CMP, 1), (CODE_L1B, SYS_GAL, 0),
-    (CODE_L1C, SYS_GAL, 0), (CODE_L1X, SYS_GAL, 0), (CODE_L6B, SYS_GAL, 4),
-    (CODE_L6C, SYS_GAL, 4), (CODE_L6X, SYS_GAL, 4), (CODE_L7I, SYS_GAL, 2),
-    (CODE_L7Q, SYS_GAL, 2), (CODE_L7X, SYS_GAL, 2), (CODE_L8X, SYS_GAL, 3),
-    (CODE_L5I, SYS_GAL, 3), (CODE_L5Q, SYS_GAL, 3), (CODE_L5X, SYS_GAL, 3),
-    (CODE_L1C, SYS_QZS, 0), (CODE_L2S, SYS_QZS, 1), (CODE_L2L, SYS_QZS, 1),
-    (CODE_L2X, SYS_QZS, 1), (CODE_L5I, SYS_QZS, 3), (CODE_L5Q, SYS_QZS, 3),
+    (CODE_L1C, SYS_GPS, 0),
+    (CODE_L2S, SYS_GPS, 1),
+    (CODE_L1C, SYS_SBS, 0),
+    (CODE_L1C, SYS_GLO, 0),
+    (CODE_L2C, SYS_GLO, 1),
+    (CODE_L1P, SYS_GPS, 0),
+    (CODE_L2P, SYS_GPS, 1),
+    (CODE_L2L, SYS_GPS, 1),
+    (CODE_L2X, SYS_GPS, 1),
+    (CODE_L5I, SYS_GPS, 3),
+    (CODE_L5Q, SYS_GPS, 3),
+    (CODE_L5X, SYS_GPS, 3),
+    (CODE_L2I, SYS_CMP, 0),
+    (CODE_L7I, SYS_CMP, 1),
+    (CODE_L1B, SYS_GAL, 0),
+    (CODE_L1C, SYS_GAL, 0),
+    (CODE_L1X, SYS_GAL, 0),
+    (CODE_L6B, SYS_GAL, 4),
+    (CODE_L6C, SYS_GAL, 4),
+    (CODE_L6X, SYS_GAL, 4),
+    (CODE_L7I, SYS_GAL, 2),
+    (CODE_L7Q, SYS_GAL, 2),
+    (CODE_L7X, SYS_GAL, 2),
+    (CODE_L8X, SYS_GAL, 3),
+    (CODE_L5I, SYS_GAL, 3),
+    (CODE_L5Q, SYS_GAL, 3),
+    (CODE_L5X, SYS_GAL, 3),
+    (CODE_L1C, SYS_QZS, 0),
+    (CODE_L2S, SYS_QZS, 1),
+    (CODE_L2L, SYS_QZS, 1),
+    (CODE_L2X, SYS_QZS, 1),
+    (CODE_L5I, SYS_QZS, 3),
+    (CODE_L5Q, SYS_QZS, 3),
     (CODE_L5X, SYS_QZS, 3),
 ]
 _MAP += [(0, 0, 0)] * (CODE_COUNT - len(_MAP))
@@ -83,12 +112,70 @@ def _sys_of(c: int) -> int:
     return _MAP[c][1] if 0 <= c < CODE_COUNT else 0
 
 
-def IS_GPS(c): return _sys_of(c) == SYS_GPS      # noqa: E704
-def IS_QZSS(c): return _sys_of(c) == SYS_QZS     # noqa: E704
-def IS_BDS(c): return _sys_of(c) == SYS_CMP      # noqa: E704
-def IS_GLO(c): return _sys_of(c) == SYS_GLO      # noqa: E704
-def IS_GAL(c): return _sys_of(c) == SYS_GAL      # noqa: E704
-def IS_SBAS(c): return _sys_of(c) == SYS_SBS     # noqa: E704
+def IS_GPS(c):
+    """
+    Test for a GPS signal code.
+
+    :param int c: SBP signal code
+    :return: True if the code belongs to the system
+    :rtype: bool
+    """
+    return _sys_of(c) == SYS_GPS  # noqa: E704
+
+
+def IS_QZSS(c):
+    """
+    Test for a QZSS signal code.
+
+    :param int c: SBP signal code
+    :return: True if the code belongs to the system
+    :rtype: bool
+    """
+    return _sys_of(c) == SYS_QZS  # noqa: E704
+
+
+def IS_BDS(c):
+    """
+    Test for a BeiDou signal code.
+
+    :param int c: SBP signal code
+    :return: True if the code belongs to the system
+    :rtype: bool
+    """
+    return _sys_of(c) == SYS_CMP  # noqa: E704
+
+
+def IS_GLO(c):
+    """
+    Test for a GLONASS signal code.
+
+    :param int c: SBP signal code
+    :return: True if the code belongs to the system
+    :rtype: bool
+    """
+    return _sys_of(c) == SYS_GLO  # noqa: E704
+
+
+def IS_GAL(c):
+    """
+    Test for a Galileo signal code.
+
+    :param int c: SBP signal code
+    :return: True if the code belongs to the system
+    :rtype: bool
+    """
+    return _sys_of(c) == SYS_GAL  # noqa: E704
+
+
+def IS_SBAS(c):
+    """
+    Test for an SBAS signal code.
+
+    :param int c: SBP signal code
+    :return: True if the code belongs to the system
+    :rtype: bool
+    """
+    return _sys_of(c) == SYS_SBS  # noqa: E704
 
 
 def _crc_table():
@@ -103,8 +190,24 @@ def _crc_table():
 
 CRC_16CCIT_LookUp = _crc_table()
 
-rtcm_phase_lock_table = [0, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192,
-                         16384, 32768, 65536, 131072, 262144, 524288]
+rtcm_phase_lock_table = [
+    0,
+    32,
+    64,
+    128,
+    256,
+    512,
+    1024,
+    2048,
+    4096,
+    8192,
+    16384,
+    32768,
+    65536,
+    131072,
+    262144,
+    524288,
+]
 
 _B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 decoding_table = [0] * 256
@@ -119,7 +222,17 @@ def _floor(x: float) -> float:
 
 
 def Base64_Decode(buf, beg: int, n: int, out, outlen: int):
-    """decode n base64 chars of buf[beg:] into out: (ret, outlen)"""
+    """
+    Decode base64 characters into a buffer.
+
+    :param bytes buf: text buffer
+    :param int beg: offset of the first character
+    :param int n: number of characters
+    :param out: output buffer
+    :param int outlen: maximum number of output bytes
+    :return: (status (0: ok, -1: error), number of output bytes)
+    :rtype: tuple
+    """
     if n % 4 != 0:
         return -1, outlen
     # (C: an empty payload indexes _pcData[0xFFFFFFFF] and crashes; here the
@@ -147,11 +260,34 @@ def Base64_Decode(buf, beg: int, n: int, out, outlen: int):
     return 0, output_length
 
 
-_URA_EPH = [2.4, 3.4, 4.85, 6.85, 9.65, 13.65, 24.0, 48.0, 96.0, 192.0, 384.0,
-            768.0, 1536.0, 3072.0, 6144.0, 0.0]
+_URA_EPH = [
+    2.4,
+    3.4,
+    4.85,
+    6.85,
+    9.65,
+    13.65,
+    24.0,
+    48.0,
+    96.0,
+    192.0,
+    384.0,
+    768.0,
+    1536.0,
+    3072.0,
+    6144.0,
+    0.0,
+]
 
 
 def uraindex(value: float) -> int:
+    """
+    URA value (m) to URA index.
+
+    :param float value: value
+    :return: URA index
+    :rtype: int
+    """
     i = 0
     while i < 15:
         if _URA_EPH[i] >= value:
@@ -161,6 +297,13 @@ def uraindex(value: float) -> int:
 
 
 def sisa_index(value: float) -> int:
+    """
+    Galileo SISA value (m) to SISA index.
+
+    :param float value: value
+    :return: SISA index
+    :rtype: int
+    """
     if value < 0.0 or value > 6.0:
         return 255
     if value <= 0.5:
@@ -173,18 +316,47 @@ def sisa_index(value: float) -> int:
 
 
 def sbp_checksum(buff, p: int, n: int) -> int:
+    """
+    SBP checksum calculation.
+
+    :param bytearray buff: data buffer
+    :param int p: offset of the field in the buffer
+    :param int n: number of bytes
+    :return: checksum
+    :rtype: int
+    """
     crc = 0
     for i in range(n):
-        crc = ((crc << 8) ^ CRC_16CCIT_LookUp[((crc >> 8) ^ buff[p + i]) & 0xFF]) & 0xFFFF
+        crc = (
+            (crc << 8) ^ CRC_16CCIT_LookUp[((crc >> 8) ^ buff[p + i]) & 0xFF]
+        ) & 0xFFFF
     return crc
 
 
 def aux_antenna(code: int) -> int:
-    return 1 if code in (CODE_AUX_GPS, CODE_AUX_GAL, CODE_AUX_SBAS,
-                         CODE_AUX_BDS, CODE_AUX_QZS) else 0
+    """
+    Test for a signal code of the auxiliary antenna.
+
+    :param int code: SBP signal code
+    :return: 1 for the auxiliary antenna, otherwise 0
+    :rtype: int
+    """
+    return (
+        1
+        if code
+        in (CODE_AUX_GPS, CODE_AUX_GAL, CODE_AUX_SBAS, CODE_AUX_BDS, CODE_AUX_QZS)
+        else 0
+    )
 
 
 def flushobuf(raw) -> int:
+    """
+    Flush observation data buffer.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: 1 if observation data is ready, otherwise 0
+    :rtype: int
+    """
     trace(3, "flushobuf: n=%d\n" % raw.obuf.n)
     n = 0
     i = 0
@@ -211,20 +383,34 @@ def flushobuf(raw) -> int:
 
 
 def clearbuff(raw):
+    """
+    Clear buffer.
+
+    :param raw_t raw: receiver raw data control struct
+    """
     raw.buff[0] = 0
     raw.len = raw.nbyte = 0
 
 
 def calculate_loss_of_lock(dt: float, prev: int, curr: int) -> int:
+    """
+    Loss of lock indicator from the lock times.
+
+    :param float dt: time difference (ms)
+    :param int prev: previous lock time (ms)
+    :param int curr: current lock time (ms)
+    :return: loss of lock indicator (0 or 1)
+    :rtype: int
+    """
     if prev > curr:
         return 1
-    if prev == curr and dt >= prev:
+    if prev == curr <= dt:
         return 1
     if prev == curr and dt < prev:
         return 0
     if prev < curr and dt >= u32(2 * curr - prev):
         return 1
-    if prev < curr and (curr < dt < u32(2 * curr - prev)):
+    if prev < curr < dt < u32(2 * curr - prev):
         return 1
     if prev < curr and dt <= curr:
         return 0
@@ -232,6 +418,14 @@ def calculate_loss_of_lock(dt: float, prev: int, curr: int) -> int:
 
 
 def decode_msgobs(raw) -> int:
+    """
+    Decode an SBP observation message.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     p = 6
     code = sys = freq = 0
@@ -243,7 +437,7 @@ def decode_msgobs(raw) -> int:
     num_obs = int((raw.len - 19) / 17) & 0xFF
     time = gpst2time(week, tow * 0.001 + dResTow * 1e-9)
     delta_time = abs(timediff(time, raw.time))
-    if delta_time > 1E-6:
+    if delta_time > 1e-6:
         n = 0
         iDidFlush = flushobuf(raw)
     else:
@@ -296,8 +490,10 @@ def decode_msgobs(raw) -> int:
             if flags & 0x2:
                 prev_lockt = rtcm_phase_lock_table[raw.halfc[sat - 1][freq]]
                 curr_lockt = rtcm_phase_lock_table[lock_info]
-                slip = calculate_loss_of_lock(delta_time * 1000.0, prev_lockt, curr_lockt)
-                if not (flags & 0x4):
+                slip = calculate_loss_of_lock(
+                    delta_time * 1000.0, prev_lockt, curr_lockt
+                )
+                if not flags & 0x4:
                     slip |= 0x2
                 d.LLI[freq] = (d.LLI[freq] | slip) & 0xFF
                 raw.halfc[sat - 1][freq] = lock_info
@@ -313,6 +509,13 @@ def _ttr(raw):
 
 
 def decode_gpsnav_common_dep1(b, q: int, eph):
+    """
+    Common part of GPS eph decoding (navigation data).
+
+    :param bytearray b: data buffer
+    :param int q: offset
+    :param eph_t eph: broadcast ephemeris
+    """
     eph.toes = float(U4(b, q + 4))
     uWeekE = U2(b, q + 8)
     eph.sva = uraindex(R8(b, q + 10))
@@ -348,6 +551,13 @@ def decode_gpsnav_common_dep1(b, q: int, eph):
 
 
 def decode_gpsnav_common(b, q: int, eph):
+    """
+    Common part of GPS eph decoding (navigation data).
+
+    :param bytearray b: data buffer
+    :param int q: offset
+    :param eph_t eph: broadcast ephemeris
+    """
     eph.toes = float(U4(b, q + 4))
     uWeekE = U2(b, q + 8)
     eph.sva = uraindex(R4(b, q + 10))
@@ -433,10 +643,24 @@ def _bdsgal_common(b, q: int, eph, gal: bool):
 
 
 def decode_bdsnav_common(b, q, eph):
+    """
+    Common part of BDS eph decoding (navigation data).
+
+    :param bytearray b: data buffer
+    :param int q: offset
+    :param eph_t eph: broadcast ephemeris
+    """
     _bdsgal_common(b, q, eph, False)
 
 
 def decode_galnav_common(b, q, eph):
+    """
+    Common part of GAL eph decoding (navigation data).
+
+    :param bytearray b: data buffer
+    :param int q: offset
+    :param eph_t eph: broadcast ephemeris
+    """
     _bdsgal_common(b, q, eph, True)
 
 
@@ -457,6 +681,14 @@ def _store(raw, eph, sat, ephset=False) -> int:
 
 
 def decode_gpsnav_dep_e(raw) -> int:
+    """
+    Decode deprecated SBP nav message for GPS (navigation data).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     q = 6
     eph = eph_t()
@@ -476,16 +708,32 @@ def decode_gpsnav_dep_e(raw) -> int:
     eph.ttr = _ttr(raw)
     if _unchanged(raw, eph, sat):
         old = raw.nav.eph[sat - 1]
-        trace(3, "decode_gpsnav_dep_e: eph.iode %d raw->nav.eph[sat - 1].iode %d\n" % (
-            eph.iode, old.iode))
-        trace(3, "%decode_gpsnav_dep_e: eph.iodc %d raw->nav.eph[sat - 1].iodc %d\n" % (
-            eph.iode, old.iode, 0))
+        trace(
+            3,
+            "decode_gpsnav_dep_e: eph.iode %d raw->nav.eph[sat - 1].iode %d\n"
+            % (eph.iode, old.iode),
+        )
+        trace(
+            3,
+            "%decode_gpsnav_dep_e: eph.iodc %d raw->nav.eph[sat - 1].iodc %d\n"
+            % (eph.iode, old.iode, 0),
+        )
         return 0
     return _store(raw, eph, sat, True)
 
 
-def _nav_head(raw, name: str, minlen: int, exact: bool, sys: int, lo: int, hi: int,
-              is_sys, letter: str, cant: str):
+def _nav_head(
+    raw,
+    name: str,
+    minlen: int,
+    exact: bool,
+    sys: int,
+    lo: int,
+    hi: int,
+    is_sys,
+    letter: str,
+    cant: str,
+):
     """common header checks of the SBP nav decoders: (sat, eph) or (rc, None)"""
     b = raw.buff
     trace(4, "%s: len=%d\n" % (name, raw.len))
@@ -504,14 +752,34 @@ def _nav_head(raw, name: str, minlen: int, exact: bool, sys: int, lo: int, hi: i
     eph = eph_t()
     eph.code = b[7]
     if not is_sys(eph.code):
-        trace(2, "%s: unrecognised code %d for %s%02d\n" % (name, eph.code, letter, prn))
+        trace(
+            2, "%s: unrecognised code %d for %s%02d\n" % (name, eph.code, letter, prn)
+        )
         return -1, None
     return sat, eph
 
 
 def decode_gpsnav_dep_f(raw) -> int:
-    sat, eph = _nav_head(raw, "decode_gpsnav_dep_f", 191, False, SYS_GPS, MINPRNGPS,
-                         MAXPRNGPS, IS_GPS, "G", "")
+    """
+    Decode SBP nav message for GPS (navigation data).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
+    sat, eph = _nav_head(
+        raw,
+        "decode_gpsnav_dep_f",
+        191,
+        False,
+        SYS_GPS,
+        MINPRNGPS,
+        MAXPRNGPS,
+        IS_GPS,
+        "G",
+        "",
+    )
     if eph is None:
         return sat
     decode_gpsnav_common_dep1(raw.buff, 4, eph)
@@ -538,18 +806,54 @@ def _gpsqzs(raw, name, sys, lo, hi, is_sys, letter, cant, ok_letter) -> int:
 
 
 def decode_gpsnav(raw) -> int:
-    return _gpsqzs(raw, "decode_gpsnav", SYS_GPS, MINPRNGPS, MAXPRNGPS, IS_GPS, "G",
-                   "GPS", "G")
+    """
+    Decode SBP nav message for GPS (navigation data).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
+    return _gpsqzs(
+        raw, "decode_gpsnav", SYS_GPS, MINPRNGPS, MAXPRNGPS, IS_GPS, "G", "GPS", "G"
+    )
 
 
 def decode_qzssnav(raw) -> int:
-    return _gpsqzs(raw, "decode_qzssnav", SYS_QZS, MINPRNQZS, MAXPRNQZS, IS_QZSS, "G",
-                   "QZSS", "J")
+    """
+    Decode SBP nav message for QZSS (navigation data).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
+    return _gpsqzs(
+        raw, "decode_qzssnav", SYS_QZS, MINPRNQZS, MAXPRNQZS, IS_QZSS, "G", "QZSS", "J"
+    )
 
 
 def decode_bdsnav(raw) -> int:
-    sat, eph = _nav_head(raw, "decode_bdsnav", 155, False, SYS_CMP, MINPRNCMP, MAXPRNCMP,
-                         IS_BDS, "C", "Beidou")
+    """
+    Decode SBP nav message for BDS (navigation data).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
+    sat, eph = _nav_head(
+        raw,
+        "decode_bdsnav",
+        155,
+        False,
+        SYS_CMP,
+        MINPRNCMP,
+        MAXPRNCMP,
+        IS_BDS,
+        "C",
+        "Beidou",
+    )
     if eph is None:
         return sat
     decode_bdsnav_common(raw.buff, 4, eph)
@@ -561,8 +865,26 @@ def decode_bdsnav(raw) -> int:
 
 
 def decode_galnav_dep_a(raw) -> int:
-    sat, eph = _nav_head(raw, "decode_galnav_dep_a", 160, True, SYS_GAL, MINPRNGAL,
-                         MAXPRNGAL, IS_GAL, "E", "Galileo")
+    """
+    Decode SBP nav message for GAL (navigation data).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
+    sat, eph = _nav_head(
+        raw,
+        "decode_galnav_dep_a",
+        160,
+        True,
+        SYS_GAL,
+        MINPRNGAL,
+        MAXPRNGAL,
+        IS_GAL,
+        "E",
+        "Galileo",
+    )
     if eph is None:
         return sat
     decode_galnav_common(raw.buff, 4, eph)
@@ -574,8 +896,26 @@ def decode_galnav_dep_a(raw) -> int:
 
 
 def decode_galnav(raw) -> int:
-    sat, eph = _nav_head(raw, "decode_galnav", 161, True, SYS_GAL, MINPRNGAL, MAXPRNGAL,
-                         IS_GAL, "E", "Galileo")
+    """
+    Decode SBP nav message for GAL (navigation data).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
+    sat, eph = _nav_head(
+        raw,
+        "decode_galnav",
+        161,
+        True,
+        SYS_GAL,
+        MINPRNGAL,
+        MAXPRNGAL,
+        IS_GAL,
+        "E",
+        "Galileo",
+    )
     if eph is None:
         return sat
     decode_galnav_common(raw.buff, 4, eph)
@@ -649,14 +989,38 @@ def _glonav(raw, name: str, minlen: int, dep: bool) -> int:
 
 
 def decode_glonav_dep_d(raw) -> int:
+    """
+    Decode SBP nav message for Glonass (navigation data).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     return _glonav(raw, "decode_glonav_dep_d", 128, True)
 
 
 def decode_glonav(raw) -> int:
+    """
+    Decode SBP nav message for Glonass (navigation data).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     return _glonav(raw, "decode_glonav", 100, False)
 
 
 def decode_gpsion(raw) -> int:
+    """
+    Decode an SBP GPS ionosphere message.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     q = 6
     trace(4, "decode_gpsion: len=%d\n" % raw.len)
@@ -669,6 +1033,14 @@ def decode_gpsion(raw) -> int:
 
 
 def decode_snav(raw) -> int:
+    """
+    Decode SBAS navigation data.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     q = 6
     uSbasPream = (0x53, 0x9A, 0xC6)
@@ -716,6 +1088,14 @@ _DECODERS = {
 
 
 def decode_sbp(raw) -> int:
+    """
+    Decode an SBP message.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     type_ = U2(b, 1)
     sender = U2(b, 3)
@@ -739,12 +1119,28 @@ def decode_sbp(raw) -> int:
 
 
 def sync_sbp(buff, data: int) -> bool:
+    """
+    Sync to the beginning of a block.
+
+    :param bytearray buff: data buffer
+    :param int data: data byte (0-255)
+    :return: True if the start of a message was found
+    :rtype: bool
+    """
     buff[0] = data
     return buff[0] == SBP_SYNC1
 
 
 def input_sbp(raw, data: int) -> int:
-    """input SBP raw message from stream (one byte)"""
+    """
+    Input SBP raw message from stream (one byte).
+
+    :param raw_t raw: receiver raw data control struct
+    :param int data: stream data (1byte)
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     trace(5, "input_sbp: data=%02x\n" % data)
     if raw.nbyte == 0:
         if sync_sbp(raw.buff, data):
@@ -766,12 +1162,24 @@ def input_sbp(raw, data: int) -> int:
 
 
 def startfile(raw):
+    """
+    Start input file.
+
+    :param raw_t raw: receiver raw data control struct
+    """
     raw.tod = -1
     raw.obuf.n = 0
     raw.buff[0] = 0
 
 
 def endfile(raw) -> int:
+    """
+    End input file.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: 1 if observation data is ready, -2 at the end of the file
+    :rtype: int
+    """
     if not flushobuf(raw):
         return -2
     raw.obuf.n = 0
@@ -780,12 +1188,21 @@ def endfile(raw) -> int:
 
 def _fread_into(raw, fp, off: int, n: int) -> bool:
     b = fread(fp, n)
-    raw.buff[off:off + len(b)] = b
+    raw.buff[off : off + len(b)] = b
     return len(b) == n
 
 
 def input_sbpf(raw, fp) -> int:
-    """input SBP raw message from file (fp: rtcm.CFile)"""
+    """
+    Input SBP raw message from file (fp: rtcm.CFile).
+
+    :param raw_t raw: receiver raw data control struct
+    :param CFile fp: file pointer
+    :return: status (-2: end of file, -1: error message, 0: no message, 1: observation
+        data, 2: ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC
+        parameters)
+    :rtype: int
+    """
     trace(4, "input_sbpf:\n")
     if raw.flag:
         startfile(raw)
@@ -843,15 +1260,23 @@ def _scan_u(b, p: int):
     if p == d:
         return 0, 0
     v = int(bytes(b[d:p]))
-    if v > 0xFFFFFFFFFFFFFFFF:
-        v = 0xFFFFFFFFFFFFFFFF
+    v = min(v, 0xFFFFFFFFFFFFFFFF)
     if neg:
         v = -v
     return 1, v & 0xFFFFFFFF
 
 
 def input_sbpjsonf(raw, fp) -> int:
-    """input SBP JSON log line from file (fp: rtcm.CFile)"""
+    """
+    Input an SBP JSON log line from a file.
+
+    :param raw_t raw: receiver raw data control struct
+    :param file fp: file pointer
+    :return: status (-2: end of file, -1: error message, 0: no message, 1: observation
+        data, 2: ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC
+        parameters)
+    :rtype: int
+    """
     trace(4, "input_sbpjsonf:\n")
     if raw.flag:
         startfile(raw)
@@ -863,9 +1288,9 @@ def input_sbpjsonf(raw, fp) -> int:
         return endfile(raw)
     e = fp.data.find(b"\n", fp.pos, fp.pos + MAXRAWLEN - 1)
     end = e + 1 if e >= 0 else min(len(fp.data), fp.pos + MAXRAWLEN - 1)
-    line = fp.data[fp.pos:end]
+    line = fp.data[fp.pos : end]
     fp.pos = end
-    b[0:len(line)] = line
+    b[0 : len(line)] = line
     vals = []
     for key in (b'"msg_type":', b'"sender":', b'"crc":'):
         k = _strstr(b, key)
@@ -875,7 +1300,7 @@ def input_sbpjsonf(raw, fp) -> int:
         if r == 0:
             return 0
         vals.append(v)
-    uMsgType, uSender, uMsgCrc = vals
+    uMsgType, uSender, uMsgCrc = vals  # pylint: disable=unbalanced-tuple-unpacking
     k = _strstr(b, b'"payload":')
     if k < 0:
         return 0
@@ -900,7 +1325,7 @@ def input_sbpjsonf(raw, fp) -> int:
     b[3] = uSender & 0xFF
     b[4] = (uSender >> 8) & 0xFF
     b[5] = uLength & 0xFF
-    b[6:6 + uLength] = _puPayloadTmp[:uLength]
+    b[6 : 6 + uLength] = _puPayloadTmp[:uLength]
     b[6 + uLength] = uMsgCrc & 0xFF
     b[7 + uLength] = (uMsgCrc >> 8) & 0xFF
     raw.len = 8 + uLength

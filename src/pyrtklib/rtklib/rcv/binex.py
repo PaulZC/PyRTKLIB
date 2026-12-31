@@ -12,18 +12,32 @@ Options (raw.opt): -EPHALL -GLss -RLss -ELss -JLss -CLss -GALINAV -GALFNAV
 Copyright (C) 2013-2020 T.Takasu (BSD-2-Clause). Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-locals,too-many-statements
-# pylint: disable=too-many-branches,too-many-return-statements
-
 import math
 import struct
 
 from pyrtklib.rtklib.rcv import fgetc, fread
 from pyrtklib.rtklib.rcv._common import i32
 from pyrtklib.rtklib.rtkcmn import (
-    _cint, code2freq, code2idx, epoch2time, f32, getbits, getbitu, getcodepri,
-    gpst2time, pos2ecef, rtk_crc16, satno, satsys, time2epoch, time2gpst,
-    time2str, timeadd, timediff, trace, utc2gpst,
+    _cint,
+    code2freq,
+    code2idx,
+    epoch2time,
+    f32,
+    getbits,
+    getbitu,
+    getcodepri,
+    gpst2time,
+    pos2ecef,
+    rtk_crc16,
+    satno,
+    satsys,
+    time2epoch,
+    time2gpst,
+    time2str,
+    timeadd,
+    timediff,
+    trace,
+    utc2gpst,
 )
 from pyrtklib.rtklib.rtklib_h import *  # pylint: disable=wildcard-import,unused-wildcard-import
 
@@ -32,42 +46,121 @@ BNXSYNC2 = 0xE2
 BNXSYNC3 = 0xC8
 BNXSYNC4 = 0xE8
 
-_URA_EPH = (2.4, 3.4, 4.85, 6.85, 9.65, 13.65, 24.0, 48.0, 96.0, 192.0, 384.0, 768.0,
-            1536.0, 3072.0, 6144.0, 0.0)
+_URA_EPH = (
+    2.4,
+    3.4,
+    4.85,
+    6.85,
+    9.65,
+    13.65,
+    24.0,
+    48.0,
+    96.0,
+    192.0,
+    384.0,
+    768.0,
+    1536.0,
+    3072.0,
+    6144.0,
+    0.0,
+)
 _GPST0 = [1980, 1, 6, 0, 0, 0]
 
 
 def U1(b, p):
+    """
+    Get an unsigned 8-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
     return b[p]
 
 
 def I1(b, p):
+    """
+    Get a signed 8-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
     v = b[p]
     return v - 256 if v & 0x80 else v
 
 
 def U2(b, p):
+    """
+    Get an unsigned 16-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
     return struct.unpack_from(">H", b, p)[0]
 
 
 def U4(b, p):
+    """
+    Get an unsigned 32-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
     return struct.unpack_from(">I", b, p)[0]
 
 
 def I4(b, p):
+    """
+    Get a signed 32-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
     return struct.unpack_from(">i", b, p)[0]
 
 
 def R4(b, p):
+    """
+    Get a single precision number from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: float
+    """
     return struct.unpack_from(">f", b, p)[0]
 
 
 def R8(b, p):
+    """
+    Get a double precision number from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: float
+    """
     return struct.unpack_from(">d", b, p)[0]
 
 
 def getbnxi(b, p):
-    """return (nbytes, value)"""
+    """
+    Get a BINEX variable length integer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: (number of bytes, value)
+    :rtype: tuple
+    """
     val = 0
     for i in range(3):
         val = ((val << 7) + (b[p + i] & 0x7F)) & 0xFFFFFFFF
@@ -78,6 +171,15 @@ def getbnxi(b, p):
 
 
 def csum8(b, p, len_):
+    """
+    Checksum 8 parity.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :param int len_: length
+    :return: checksum
+    :rtype: int
+    """
     cs = 0
     for i in range(len_):
         cs ^= b[p + i]
@@ -85,6 +187,14 @@ def csum8(b, p, len_):
 
 
 def adjweek(time, tow: float):
+    """
+    Adjust weekly rollover of GPS time.
+
+    :param gtime_t time: time
+    :param float tow: time of week (s)
+    :return: time with the week adjusted
+    :rtype: gtime_t
+    """
     tow_p, week = time2gpst(time)
     if tow < tow_p - 302400.0:
         tow += 604800.0
@@ -94,6 +204,14 @@ def adjweek(time, tow: float):
 
 
 def adjday(time, tod: float):
+    """
+    Adjust daily rollover of time.
+
+    :param gtime_t time: time
+    :param float tod: time of day (s)
+    :return: time with the day adjusted
+    :rtype: gtime_t
+    """
     ep = time2epoch(time)
     tod_p = ep[3] * 3600.0 + ep[4] * 60.0 + ep[5]
     if tod < tod_p - 43200.0:
@@ -105,6 +223,13 @@ def adjday(time, tod: float):
 
 
 def uraindex(value: float) -> int:
+    """
+    URA value (m) to URA index.
+
+    :param float value: value
+    :return: URA index
+    :rtype: int
+    """
     for i in range(15):
         if _URA_EPH[i] >= value:
             return i
@@ -112,6 +237,13 @@ def uraindex(value: float) -> int:
 
 
 def sisaindex(value: float) -> int:
+    """
+    Galileo SISA value (m) to SISA index.
+
+    :param float value: value
+    :return: SISA index
+    :rtype: int
+    """
     if value < 0.5:
         return _cint(value / 0.01)
     if value < 1.0:
@@ -128,7 +260,7 @@ def _sva_gal(ura: float) -> int:
 
 
 def _cstr(b, p, n):
-    s = bytes(b[p:p + n])
+    s = bytes(b[p : p + n])
     k = s.find(b"\0")
     if k >= 0:
         s = s[:k]
@@ -141,6 +273,17 @@ def _add(raw, s):
 
 
 def decode_bnx_00(raw, b, p0, len_) -> int:
+    """
+    Decode BINEX message 0x00: site metadata.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p0: offset of the message body
+    :param int len_: length
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     p = p0
     ret = 0
     minute = U4(b, p)
@@ -240,6 +383,17 @@ def _gpsqzs_body(b, p, eph, plus1):
 
 
 def decode_bnx_01_01(raw, b, p, len_) -> int:
+    """
+    Decode BINEX message 0x01-01: decoded GPS ephemeris.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :param int len_: length
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     eph = eph_t()
     trace(4, "BINEX 0x01-01: len=%d\n" % len_)
     if len_ < 127:
@@ -270,6 +424,17 @@ def decode_bnx_01_01(raw, b, p, len_) -> int:
 
 
 def decode_bnx_01_02(raw, b, p, len_) -> int:
+    """
+    Decode BINEX message 0x01-02: decoded GLONASS ephemeris.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :param int len_: length
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     geph = geph_t()
     trace(4, "BINEX 0x01-02: len=%d\n" % len_)
     if len_ < 119:
@@ -280,7 +445,7 @@ def decode_bnx_01_02(raw, b, p, len_) -> int:
     geph.taun = -R8(b, p + 7)
     geph.gamn = R8(b, p + 15)
     tof = float(U4(b, p + 23))
-    v = [R8(b, p + 27 + 8 * k) * 1E3 for k in range(9)]
+    v = [R8(b, p + 27 + 8 * k) * 1e3 for k in range(9)]
     geph.pos[0], geph.vel[0], geph.acc[0] = v[0], v[1], v[2]
     geph.pos[1], geph.vel[1], geph.acc[1] = v[3], v[4], v[5]
     geph.pos[2], geph.vel[2], geph.acc[2] = v[6], v[7], v[8]
@@ -310,6 +475,17 @@ def decode_bnx_01_02(raw, b, p, len_) -> int:
 
 
 def decode_bnx_01_03(raw, b, p, len_) -> int:
+    """
+    Decode BINEX message 0x01-03: decoded SBAS ephemeris.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :param int len_: length
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     seph = seph_t()
     trace(4, "BINEX 0x01-03: len=%d\n" % len_)
     if len_ < 98:
@@ -320,7 +496,7 @@ def decode_bnx_01_03(raw, b, p, len_) -> int:
     tow = float(U4(b, p + 3))
     seph.af0 = R8(b, p + 7)
     tof = float(U4(b, p + 19))
-    v = [R8(b, p + 23 + 8 * k) * 1E3 for k in range(9)]
+    v = [R8(b, p + 23 + 8 * k) * 1e3 for k in range(9)]
     seph.pos[0], seph.vel[0], seph.acc[0] = v[0], v[1], v[2]
     seph.pos[1], seph.vel[1], seph.acc[1] = v[3], v[4], v[5]
     seph.pos[2], seph.vel[2], seph.acc[2] = v[6], v[7], v[8]
@@ -370,8 +546,11 @@ def _gal_common(raw, eph, prn, tow, sqrtA, ura, toc_s, name) -> int:
     eph.sva = _sva_gal(ura)
     if "-EPHALL" not in raw.opt:
         o = raw.nav.eph[sat - 1 + MAXSAT * set_]
-        if (o.iode == eph.iode and abs(timediff(o.toe, eph.toe)) < 1.0 and
-                abs(timediff(o.toc, eph.toc)) < 1.0):
+        if (
+            o.iode == eph.iode
+            and abs(timediff(o.toe, eph.toe)) < 1.0
+            and abs(timediff(o.toc, eph.toc)) < 1.0
+        ):
             return 0
     raw.nav.eph[sat - 1 + MAXSAT * set_] = eph
     raw.ephsat = sat
@@ -380,6 +559,17 @@ def _gal_common(raw, eph, prn, tow, sqrtA, ura, toc_s, name) -> int:
 
 
 def decode_bnx_01_04(raw, b, p, len_) -> int:
+    """
+    Decode BINEX message 0x01-04: decoded Galileo ephemeris.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :param int len_: length
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     eph = eph_t()
     trace(4, "BINEX 0x01-04: len=%d\n" % len_)
     if len_ < 127:
@@ -403,6 +593,17 @@ def decode_bnx_01_04(raw, b, p, len_) -> int:
 
 
 def decode_bnx_01_14(raw, b, p, len_) -> int:
+    """
+    Decode BINEX message 0x01-14: upgraded decoded Galileo ephemeris.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :param int len_: length
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     eph = eph_t()
     trace(4, "BINEX 0x01-14: len=%d\n" % len_)
     if len_ < 135:
@@ -427,11 +628,29 @@ def decode_bnx_01_14(raw, b, p, len_) -> int:
 
 
 def bds_tgd(tgd: int) -> float:
+    """
+    BDS signed 10 bit Tgd -> sec.
+
+    :param int tgd: group delay value
+    :return: group delay (s)
+    :rtype: float
+    """
     tgd &= 0x3FF
-    return -1E-10 * ((~tgd) & 0x1FF) if tgd & 0x200 else 1E-10 * (tgd & 0x1FF)
+    return -1e-10 * ((~tgd) & 0x1FF) if tgd & 0x200 else 1e-10 * (tgd & 0x1FF)
 
 
 def decode_bnx_01_05(raw, b, p, len_) -> int:
+    """
+    Decode BINEX message 0x01-05: decoded BeiDou-2/Compass ephemeris.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :param int len_: length
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     eph = eph_t()
     trace(4, "BINEX 0x01-05: len=%d\n" % len_)
     if len_ < 117:
@@ -474,6 +693,17 @@ def decode_bnx_01_05(raw, b, p, len_) -> int:
 
 
 def decode_bnx_01_06(raw, b, p, len_) -> int:
+    """
+    Decode BINEX message 0x01-06: decoded QZSS ephemeris.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :param int len_: length
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     eph = eph_t()
     trace(4, "BINEX 0x01-06: len=%d\n" % len_)
     if len_ < 127:
@@ -503,6 +733,17 @@ def decode_bnx_01_06(raw, b, p, len_) -> int:
 
 
 def decode_bnx_01_07(raw, b, p, len_) -> int:
+    """
+    Decode BINEX message 0x01-07: decoded IRNSS ephemeris.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :param int len_: length
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     eph = eph_t()
     trace(4, "BINEX 0x01-07: len=%d\n" % len_)
     if len_ < 114:
@@ -535,8 +776,11 @@ def decode_bnx_01_07(raw, b, p, len_) -> int:
     eph.tgd[0] = (t - 256 if t & 0x80 else t) * P2_31
     if "-EPHALL" not in raw.opt:
         o = raw.nav.eph[sat - 1]
-        if (o.iode == eph.iode and abs(timediff(o.toe, eph.toe)) < 1.0 and
-                abs(timediff(o.toc, eph.toc)) < 1.0):
+        if (
+            o.iode == eph.iode
+            and abs(timediff(o.toe, eph.toe)) < 1.0
+            and abs(timediff(o.toc, eph.toc)) < 1.0
+        ):
             return 0
     raw.nav.eph[sat - 1] = eph
     raw.ephsat = sat
@@ -545,14 +789,32 @@ def decode_bnx_01_07(raw, b, p, len_) -> int:
 
 
 def decode_bnx_01(raw, b, p, len_) -> int:
+    """
+    Decode BINEX message 0x01: GNSS navigation information.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :param int len_: length
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     srec = U1(b, p)
     prn = U1(b, p + 1)
     if raw.outtype:
         prn = prn + 1 if srec in (0x01, 0x02, 0x04) else (0 if srec == 0x00 else prn)
         raw.msgtype += " subrec=%02X prn=%d" % (srec, prn)
-    fn = {0x01: decode_bnx_01_01, 0x02: decode_bnx_01_02, 0x03: decode_bnx_01_03,
-          0x04: decode_bnx_01_04, 0x05: decode_bnx_01_05, 0x06: decode_bnx_01_06,
-          0x07: decode_bnx_01_07, 0x14: decode_bnx_01_14}.get(srec)
+    fn = {
+        0x01: decode_bnx_01_01,
+        0x02: decode_bnx_01_02,
+        0x03: decode_bnx_01_03,
+        0x04: decode_bnx_01_04,
+        0x05: decode_bnx_01_05,
+        0x06: decode_bnx_01_06,
+        0x07: decode_bnx_01_07,
+        0x14: decode_bnx_01_14,
+    }.get(srec)
     if srec == 0x00:
         trace(2, "BINEX 0x01-00: unsupported message\n")
         return 0
@@ -560,27 +822,163 @@ def decode_bnx_01(raw, b, p, len_) -> int:
 
 
 _CODES = {
-    SYS_GPS: (CODE_L1C, CODE_L1C, CODE_L1P, CODE_L1W, CODE_L1Y, CODE_L1M, CODE_L1X, CODE_L1N,
-              CODE_NONE, CODE_NONE, CODE_L2W, CODE_L2C, CODE_L2D, CODE_L2S, CODE_L2L, CODE_L2X,
-              CODE_L2P, CODE_L2W, CODE_L2Y, CODE_L2M, CODE_L2N, CODE_NONE, CODE_NONE, CODE_L5X,
-              CODE_L5I, CODE_L5Q, CODE_L5X),
-    SYS_GLO: (CODE_L1C, CODE_L1C, CODE_L1P, CODE_NONE, CODE_NONE, CODE_NONE, CODE_NONE,
-              CODE_NONE, CODE_NONE, CODE_NONE, CODE_L2C, CODE_L2C, CODE_L2P, CODE_L3X, CODE_L3I,
-              CODE_L3Q, CODE_L3X),
-    SYS_GAL: (CODE_L1C, CODE_L1A, CODE_L1B, CODE_L1C, CODE_L1X, CODE_L1Z, CODE_L5X, CODE_L5I,
-              CODE_L5Q, CODE_L5X, CODE_L7X, CODE_L7I, CODE_L7Q, CODE_L7X, CODE_L8X, CODE_L8I,
-              CODE_L8Q, CODE_L8X, CODE_L6X, CODE_L6A, CODE_L6B, CODE_L6C, CODE_L6X, CODE_L6Z),
-    SYS_SBS: (CODE_L1C, CODE_L1C, CODE_NONE, CODE_NONE, CODE_NONE, CODE_NONE, CODE_L5X,
-              CODE_L5I, CODE_L5Q, CODE_L5X),
-    SYS_CMP: (CODE_L2X, CODE_L2I, CODE_L2Q, CODE_L2X, CODE_L7X, CODE_L7I, CODE_L7Q, CODE_L7X,
-              CODE_L6X, CODE_L6I, CODE_L6Q, CODE_L6X, CODE_L1X, CODE_L1D, CODE_L1P, CODE_L1X,
-              CODE_L5X, CODE_L5D, CODE_L5P, CODE_L5X, CODE_L7Z, CODE_L7D, CODE_L7P, CODE_L7Z),
-    SYS_QZS: (CODE_L1C, CODE_L1C, CODE_L1S, CODE_L1L, CODE_L1X, CODE_NONE, CODE_NONE, CODE_L2X,
-              CODE_L2S, CODE_L2L, CODE_L2X, CODE_NONE, CODE_NONE, CODE_L5X, CODE_L5I, CODE_L5Q,
-              CODE_L5X, CODE_NONE, CODE_NONE, CODE_L6X, CODE_L6S, CODE_L6L, CODE_L6X, CODE_NONE,
-              CODE_NONE, CODE_NONE, CODE_NONE, CODE_NONE, CODE_NONE, CODE_NONE, CODE_L1Z),
-    SYS_IRN: (CODE_L5X, CODE_L5A, CODE_L5B, CODE_L5C, CODE_L5X, CODE_L9X, CODE_L9A, CODE_L9B,
-              CODE_L9C, CODE_L9X),
+    SYS_GPS: (
+        CODE_L1C,
+        CODE_L1C,
+        CODE_L1P,
+        CODE_L1W,
+        CODE_L1Y,
+        CODE_L1M,
+        CODE_L1X,
+        CODE_L1N,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_L2W,
+        CODE_L2C,
+        CODE_L2D,
+        CODE_L2S,
+        CODE_L2L,
+        CODE_L2X,
+        CODE_L2P,
+        CODE_L2W,
+        CODE_L2Y,
+        CODE_L2M,
+        CODE_L2N,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_L5X,
+        CODE_L5I,
+        CODE_L5Q,
+        CODE_L5X,
+    ),
+    SYS_GLO: (
+        CODE_L1C,
+        CODE_L1C,
+        CODE_L1P,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_L2C,
+        CODE_L2C,
+        CODE_L2P,
+        CODE_L3X,
+        CODE_L3I,
+        CODE_L3Q,
+        CODE_L3X,
+    ),
+    SYS_GAL: (
+        CODE_L1C,
+        CODE_L1A,
+        CODE_L1B,
+        CODE_L1C,
+        CODE_L1X,
+        CODE_L1Z,
+        CODE_L5X,
+        CODE_L5I,
+        CODE_L5Q,
+        CODE_L5X,
+        CODE_L7X,
+        CODE_L7I,
+        CODE_L7Q,
+        CODE_L7X,
+        CODE_L8X,
+        CODE_L8I,
+        CODE_L8Q,
+        CODE_L8X,
+        CODE_L6X,
+        CODE_L6A,
+        CODE_L6B,
+        CODE_L6C,
+        CODE_L6X,
+        CODE_L6Z,
+    ),
+    SYS_SBS: (
+        CODE_L1C,
+        CODE_L1C,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_L5X,
+        CODE_L5I,
+        CODE_L5Q,
+        CODE_L5X,
+    ),
+    SYS_CMP: (
+        CODE_L2X,
+        CODE_L2I,
+        CODE_L2Q,
+        CODE_L2X,
+        CODE_L7X,
+        CODE_L7I,
+        CODE_L7Q,
+        CODE_L7X,
+        CODE_L6X,
+        CODE_L6I,
+        CODE_L6Q,
+        CODE_L6X,
+        CODE_L1X,
+        CODE_L1D,
+        CODE_L1P,
+        CODE_L1X,
+        CODE_L5X,
+        CODE_L5D,
+        CODE_L5P,
+        CODE_L5X,
+        CODE_L7Z,
+        CODE_L7D,
+        CODE_L7P,
+        CODE_L7Z,
+    ),
+    SYS_QZS: (
+        CODE_L1C,
+        CODE_L1C,
+        CODE_L1S,
+        CODE_L1L,
+        CODE_L1X,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_L2X,
+        CODE_L2S,
+        CODE_L2L,
+        CODE_L2X,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_L5X,
+        CODE_L5I,
+        CODE_L5Q,
+        CODE_L5X,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_L6X,
+        CODE_L6S,
+        CODE_L6L,
+        CODE_L6X,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_NONE,
+        CODE_L1Z,
+    ),
+    SYS_IRN: (
+        CODE_L5X,
+        CODE_L5A,
+        CODE_L5B,
+        CODE_L5C,
+        CODE_L5X,
+        CODE_L9X,
+        CODE_L9A,
+        CODE_L9B,
+        CODE_L9C,
+        CODE_L9X,
+    ),
 }
 
 
@@ -589,7 +987,18 @@ def _code(codes, k):
 
 
 def decode_bnx_7f_05_obs(raw, b, p, sat, nobs, data):
-    """return new p or None (C: NULL)"""
+    """
+    Decode the observations of one satellite in BINEX record 0x7f-05.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :param int sat: satellite number
+    :param int nobs: number of observations
+    :param obsd_t data: observation record, output
+    :return: offset after the observations, or None on error
+    :rtype: int or None
+    """
     sys, prn = satsys(sat)
     codes = _CODES.get(sys)
     if codes is None:
@@ -607,9 +1016,9 @@ def decode_bnx_7f_05_obs(raw, b, p, sat, nobs, data):
     fcn = -10
     trace(5, "decode_bnx_7f_05_obs: sat=%2d nobs=%2d\n" % (sat, nobs))
     for i in range(nobs):
-        flag = getbitu(b[p:p + 1], 0, 1)
-        slip[i] = getbitu(b[p:p + 1], 2, 1)
-        code[i] = getbitu(b[p:p + 1], 3, 5)
+        flag = getbitu(b[p : p + 1], 0, 1)
+        slip[i] = getbitu(b[p : p + 1], 2, 1)
+        code[i] = getbitu(b[p : p + 1], 3, 5)
         p += 1
         flags = bytearray(4)
         j = 0
@@ -627,25 +1036,28 @@ def decode_bnx_7f_05_obs(raw, b, p, sat, nobs, data):
         cnr[i] = U1(b, p) * 0.4
         p += 1
         if i == 0:
-            cnr[i] += getbits(b[p:p + 1], 0, 2) * 0.1
-            rng[i] = getbitu(b[p:p + 5], 2, 32) * 0.064 + getbitu(b[p:p + 5], 34, 6) * 0.001
+            cnr[i] += getbits(b[p : p + 1], 0, 2) * 0.1
+            rng[i] = (
+                getbitu(b[p : p + 5], 2, 32) * 0.064
+                + getbitu(b[p : p + 5], 34, 6) * 0.001
+            )
             p += 5
         elif flags[0] & 0x40:
-            cnr[i] += getbits(b[p:p + 1], 0, 2) * 0.1
-            rng[i] = rng[0] + getbits(b[p:p + 3], 4, 20) * 0.001
+            cnr[i] += getbits(b[p : p + 1], 0, 2) * 0.1
+            rng[i] = rng[0] + getbits(b[p : p + 3], 4, 20) * 0.001
             p += 3
         else:
-            rng[i] = rng[0] + getbits(b[p:p + 2], 0, 16) * 0.001
+            rng[i] = rng[0] + getbits(b[p : p + 2], 0, 16) * 0.001
             p += 2
         if flags[0] & 0x40:
-            phase[i] = rng[i] + getbits(b[p:p + 3], 0, 24) * acc
+            phase[i] = rng[i] + getbits(b[p : p + 3], 0, 24) * acc
             p += 3
         else:
-            cnr[i] += getbits(b[p:p + 1], 0, 2) * 0.1
-            phase[i] = rng[i] + getbits(b[p:p + 3], 2, 22) * acc
+            cnr[i] += getbits(b[p : p + 1], 0, 2) * 0.1
+            phase[i] = rng[i] + getbits(b[p : p + 3], 2, 22) * acc
             p += 3
         if flags[0] & 0x04:
-            dopp[i] = getbits(b[p:p + 3], 0, 24) / 256.0
+            dopp[i] = getbits(b[p : p + 3], 0, 24) / 256.0
             p += 3
         if flags[0] & 0x08:
             if flags[0] & 0x10:
@@ -654,10 +1066,16 @@ def decode_bnx_7f_05_obs(raw, b, p, sat, nobs, data):
             else:
                 slipcnt[i] = U1(b, p)
                 p += 1
-        trace(5, "(%d) CODE=%2d S=%d F=%02X %02X %02X %02X\n" % (
-            i + 1, code[i], slip[i], flags[0], flags[1], flags[2], flags[3]))
-        trace(5, "(%d) P=%13.3f L=%13.3f D=%7.1f SNR=%4.1f SCNT=%2d\n" % (
-            i + 1, rng[i], phase[i], dopp[i], cnr[i], slipcnt[i]))
+        trace(
+            5,
+            "(%d) CODE=%2d S=%d F=%02X %02X %02X %02X\n"
+            % (i + 1, code[i], slip[i], flags[0], flags[1], flags[2], flags[3]),
+        )
+        trace(
+            5,
+            "(%d) P=%13.3f L=%13.3f D=%7.1f SNR=%4.1f SCNT=%2d\n"
+            % (i + 1, rng[i], phase[i], dopp[i], cnr[i], slipcnt[i]),
+        )
     data.time = raw.time
     data.sat = sat
     for i in range(nobs):
@@ -697,6 +1115,17 @@ def decode_bnx_7f_05_obs(raw, b, p, sat, nobs, data):
 
 
 def decode_bnx_7f_05(raw, b, p0, len_) -> int:
+    """
+    Decode BINEX message 0x7f-05: Trimble NetR8.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p0: offset of the message body
+    :param int len_: length
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     data = obsd_t()
     p = p0
     trace(4, "decode_bnx_7f_05\n")
@@ -707,18 +1136,25 @@ def decode_bnx_7f_05(raw, b, p0, len_) -> int:
     if flag & 0x80:
         p += 3
     if flag & 0x40:
-        nsys = getbitu(b[p:p + 1], 0, 4)
+        nsys = getbitu(b[p : p + 1], 0, 4)
         p += 1
         p += 4 * nsys
     for _ in range(nsat):
         prn = U1(b, p)
         p += 1
-        nobs = getbitu(b[p:p + 1], 1, 3)
-        sys = getbitu(b[p:p + 1], 4, 4)
+        nobs = getbitu(b[p : p + 1], 1, 3)
+        sys = getbitu(b[p : p + 1], 4, 4)
         p += 1
         trace(5, "BINEX 0x7F-05 PRN=%3d SYS=%d NOBS=%d\n" % (prn, sys, nobs))
-        ssys = {0: SYS_GPS, 1: SYS_GLO, 2: SYS_SBS, 3: SYS_GAL, 4: SYS_CMP, 5: SYS_QZS,
-                6: SYS_IRN}.get(sys)
+        ssys = {
+            0: SYS_GPS,
+            1: SYS_GLO,
+            2: SYS_SBS,
+            3: SYS_GAL,
+            4: SYS_CMP,
+            5: SYS_QZS,
+            6: SYS_IRN,
+        }.get(sys)
         sat = satno(ssys, prn) if ssys else 0
         p = decode_bnx_7f_05_obs(raw, b, p, sat, nobs, data)
         if p is None:
@@ -734,6 +1170,17 @@ def decode_bnx_7f_05(raw, b, p0, len_) -> int:
 
 
 def decode_bnx_7f(raw, b, p, len_) -> int:
+    """
+    Decode BINEX message 0x7f: GNSS data prototyping.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :param int len_: length
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     srec = U1(b, p)
     minute = U4(b, p + 1)
     msec = U2(b, p + 5)
@@ -747,6 +1194,14 @@ def decode_bnx_7f(raw, b, p, len_) -> int:
 
 
 def decode_bnx(raw) -> int:
+    """
+    Decode BINEX message.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.buff
     rec = b[1]
     len_h, len_ = getbnxi(b, 2)
@@ -775,13 +1230,29 @@ def decode_bnx(raw) -> int:
 
 
 def sync_bnx(buff, data: int) -> bool:
+    """
+    Synchronize BINEX message.
+
+    :param bytearray buff: data buffer
+    :param int data: data byte (0-255)
+    :return: True if the start of a message was found
+    :rtype: bool
+    """
     buff[0] = buff[1]
     buff[1] = data
     return buff[0] == BNXSYNC2 and buff[1] in (0x00, 0x01, 0x02, 0x03, 0x7D, 0x7E, 0x7F)
 
 
 def input_bnx(raw, data: int) -> int:
-    """input BINEX message from stream"""
+    """
+    Input BINEX message from stream.
+
+    :param raw_t raw: receiver raw data control struct
+    :param int data: stream data (1 byte)
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     trace(5, "input_bnx: data=%02x\n" % data)
     if raw.nbyte == 0:
         if not sync_bnx(raw.buff, data):
@@ -806,7 +1277,16 @@ def input_bnx(raw, data: int) -> int:
 
 
 def input_bnxf(raw, fp) -> int:
-    """input BINEX message from file (fp: rtcm.CFile)"""
+    """
+    Input BINEX message from file (fp: rtcm.CFile).
+
+    :param raw_t raw: receiver raw data control struct
+    :param CFile fp: file pointer
+    :return: status (-2: end of file, -1: error message, 0: no message, 1: observation
+        data, 2: ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC
+        parameters)
+    :rtype: int
+    """
     trace(4, "input_bnxf\n")
     if raw.nbyte == 0:
         i = 0
@@ -820,7 +1300,7 @@ def input_bnxf(raw, fp) -> int:
                 return 0
             i += 1
     b = fread(fp, 4)
-    raw.buff[2:2 + len(b)] = b
+    raw.buff[2 : 2 + len(b)] = b
     if len(b) < 4:
         return -2
     len_h, len_ = getbnxi(raw.buff, 2)
@@ -833,10 +1313,10 @@ def input_bnxf(raw, fp) -> int:
     n = raw.len + len_c - 6
     if n < 0:  # C: (size_t) of a negative count reads to end of file
         b = fread(fp, len(fp.data))
-        raw.buff[6:6 + len(b)] = b
+        raw.buff[6 : 6 + len(b)] = b
         return -2
     b = fread(fp, n)
-    raw.buff[6:6 + len(b)] = b
+    raw.buff[6 : 6 + len(b)] = b
     if len(b) < n:
         return -2
     raw.nbyte = 0

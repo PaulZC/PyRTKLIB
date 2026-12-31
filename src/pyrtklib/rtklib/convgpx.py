@@ -7,8 +7,6 @@ GPX file.
 Copyright (C) 2016 T.Takasu (BSD-2-Clause). Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-arguments,too-many-locals
-
 import sys
 
 from pyrtklib.rtklib.convkml import _ep_str, _outname, _read_offset, _time
@@ -24,11 +22,23 @@ XMLNS = "http://www.topografix.com/GPX/1/1"
 
 
 def outpoint(fp, time, pos, label, stat, outalt, outtime):
-    """output waypoint"""
+    """
+    Output waypoint.
+
+    :param file fp: file object
+    :param gtime_t time: time
+    :param list pos: geodetic position {lat,lon,h} (rad,m)
+    :param str label: label
+    :param int stat: status
+    :param int outalt: output altitude (0: off, 1: ellipsoidal, 2: geodetic)
+    :param int outtime: output time (0: off, 1: GPST, 2: UTC, 3: JST)
+    """
     fix_label = ["fix", "float", "sbas", "dgps", "3d", "ppp"]
     fp.write('<wpt lat="%.9f" lon="%.9f">\n' % (pos[0] * R2D, pos[1] * R2D))
     if outalt:
-        fp.write(" <ele>%.4f</ele>\n" % (pos[2] - (geoidh(pos) if outalt == 2 else 0.0)))
+        fp.write(
+            " <ele>%.4f</ele>\n" % (pos[2] - (geoidh(pos) if outalt == 2 else 0.0))
+        )
     if outtime:
         ep = time2epoch(_time(time, outtime))
         fp.write(" <time>%s</time>\n" % _ep_str(ep))
@@ -42,7 +52,16 @@ def outpoint(fp, time, pos, label, stat, outalt, outtime):
 
 
 def outtrack(fp, solbuf, name, outalt, outtime):
-    """output track"""
+    """
+    Output track.
+
+    :param file fp: file object
+    :param solbuf_t solbuf: solution buffer
+    :param name: name
+    :type name: str or None
+    :param int outalt: output altitude (0: off, 1: ellipsoidal, 2: geodetic)
+    :param int outtime: output time (0: off, 1: GPST, 2: UTC, 3: JST)
+    """
     fp.write("<trk>\n")
     if name:
         fp.write(" <name>%s</name>\n" % name)
@@ -51,7 +70,10 @@ def outtrack(fp, solbuf, name, outalt, outtime):
         pos = ecef2pos(solbuf.data[i].rr)
         fp.write('  <trkpt lat="%.9f" lon="%.9f">\n' % (pos[0] * R2D, pos[1] * R2D))
         if outalt:
-            fp.write("   <ele>%.4f</ele>\n" % (pos[2] - (geoidh(pos) if outalt == 2 else 0.0)))
+            fp.write(
+                "   <ele>%.4f</ele>\n"
+                % (pos[2] - (geoidh(pos) if outalt == 2 else 0.0))
+            )
         if outtime:
             ep = time2epoch(_time(solbuf.data[i].time, outtime))
             fp.write("   <time>%s</time>\n" % _ep_str(ep))
@@ -62,9 +84,22 @@ def outtrack(fp, solbuf, name, outalt, outtime):
 
 
 def savegpx(file, solbuf, name, outtrk, outpnt, outalt, outtime) -> int:
-    """save gpx file"""
+    """
+    Save GPX file.
+
+    :param str file: file path
+    :param solbuf_t solbuf: solution buffer
+    :param name: name
+    :type name: str or None
+    :param int outtrk: output the track (0: off, 1: on)
+    :param int outpnt: output waypoints (0: off, 1: on)
+    :param int outalt: output altitude (0: off, 1: ellipsoidal, 2: geodetic)
+    :param int outtime: output time (0: off, 1: GPST, 2: UTC, 3: JST)
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     try:
-        fp = open(file, "w", encoding="utf-8")  # pylint: disable=consider-using-with
+        fp = open(file, "w", encoding="utf-8")
     except OSError:
         sys.stderr.write("file open error : %s\n" % file)
         return 0
@@ -74,8 +109,15 @@ def savegpx(file, solbuf, name, outtrk, outpnt, outalt, outtime) -> int:
         if outpnt:
             for i in range(solbuf.n):
                 pos = ecef2pos(solbuf.data[i].rr)
-                outpoint(fp, solbuf.data[i].time, pos, name if solbuf.n == 1 else "",
-                         solbuf.data[i].stat, outalt, outtime)
+                outpoint(
+                    fp,
+                    solbuf.data[i].time,
+                    pos,
+                    name if solbuf.n == 1 else "",
+                    solbuf.data[i].stat,
+                    outalt,
+                    outtime,
+                )
         if norm(solbuf.rb, 3) > 0.0:
             pos = ecef2pos(solbuf.rb)
             outpoint(fp, solbuf.data[0].time, pos, "Reference Position", 0, outalt, 0)
@@ -85,10 +127,41 @@ def savegpx(file, solbuf, name, outtrk, outpnt, outalt, outtime) -> int:
     return 1
 
 
-def convgpx(infile, outfile, ts, te, tint, qflg, mean, name, offset, outtrk, outpnt,
-            outalt, outtime) -> int:
-    """convert solutions to GPX file
-    return : status (0:ok,-1:file read,-2:file format,-3:no data,-4:file write)"""
+def convgpx(
+    infile,
+    outfile,
+    ts,
+    te,
+    tint,
+    qflg,
+    mean,
+    name,
+    offset,
+    outtrk,
+    outpnt,
+    outalt,
+    outtime,
+) -> int:
+    """
+    Convert solutions to a GPX file.
+
+    :param str infile: input solutions file
+    :param str outfile: output GPX file path ("": <infile>.gpx)
+    :param gtime_t ts: start time (time.time == 0: no limit)
+    :param gtime_t te: end time (time.time == 0: no limit)
+    :param float tint: time interval (s) (0.0: all)
+    :param int qflg: quality flag (0: all)
+    :param int mean: calculate the mean when true
+    :param name: point name
+    :type name: str or None
+    :param list offset: add offset {east,north,up} (m)
+    :param int outtrk: output track (0: off, 1: on)
+    :param int outpnt: output waypoint (0: off, 1: on)
+    :param int outalt: output altitude (0: off, 1: ellipsoidal, 2: geodetic)
+    :param int outtime: output time (0: off, 1: GPST, 2: UTC, 3: JST)
+    :return: status (0: ok, -1: file read, -2: file format, -3: no data, -4: file write)
+    :rtype: int
+    """
     trace(3, "convgpx : infile=%s outfile=%s\n" % (infile, outfile))
     file = _outname(infile, outfile, ".gpx")
     solbuf = _read_offset([infile], ts, te, tint, qflg, mean, offset)

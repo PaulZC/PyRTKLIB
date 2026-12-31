@@ -13,8 +13,7 @@ Copyright (C) 2007-2020 T.Takasu, rtklibexplorer contributors (BSD-2-Clause).
 Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-arguments,too-many-locals,too-many-branches
-# pylint: disable=too-many-statements,too-many-nested-blocks,global-statement
+# pylint: disable=global-statement
 
 import math
 
@@ -22,10 +21,37 @@ import numpy as np
 
 from pyrtklib.rtklib.rtklib_h import *  # pylint: disable=wildcard-import,unused-wildcard-import
 from pyrtklib.rtklib.rtkcmn import (
-    antmodel, code2obs, covecef, ecef2enu, ecef2pos, eye, f32, filter as kfilter,
-    geodist, gpst2utc, ionmapf, mat, matinv, matmul, norm, reppath, sat2freq,
-    satazel, satexclude, satno2id, satsys_, seliflc, testsnr, time2gpst,
-    time2str, timediff, timeget, trace, tropmapf, tropmodel, utc2gpst,
+    antmodel,
+    code2obs,
+    covecef,
+    ecef2enu,
+    ecef2pos,
+    eye,
+    f32,
+    filter as kfilter,
+    geodist,
+    gpst2utc,
+    ionmapf,
+    mat,
+    matinv,
+    matmul,
+    norm,
+    reppath,
+    sat2freq,
+    satazel,
+    satexclude,
+    satno2id,
+    satsys_,
+    seliflc,
+    testsnr,
+    time2gpst,
+    time2str,
+    timediff,
+    timeget,
+    trace,
+    tropmapf,
+    tropmodel,
+    utc2gpst,
 )
 from pyrtklib.rtklib.ephemeris import satposs
 from pyrtklib.rtklib.pntpos import pntpos
@@ -35,14 +61,35 @@ STD_PREC_VAR_THRESH = 0
 
 
 def SQR(x):
+    """
+    Square of a value.
+
+    :param float x: input value
+    :return: ``x * x``
+    :rtype: float
+    """
     return x * x
 
 
 def SQRT(x):
-    return 0.0 if (x <= 0.0 or x != x) else math.sqrt(x)
+    """
+    Square root that accepts negative values.
+
+    :param float x: input value
+    :return: square root, 0.0 if x is not positive or is NaN
+    :rtype: float
+    """
+    return 0.0 if (x <= 0.0 or math.isnan(x)) else math.sqrt(x)
 
 
 def ROUND(x):
+    """
+    Round to the nearest integer (halves up).
+
+    :param x: input value
+    :return: rounded value
+    :rtype: int
+    """
     return int(math.floor(x + 0.5))
 
 
@@ -57,57 +104,146 @@ TTOL_MOVEB = 1.0 + 2 * DTTOL
 
 
 def NF(opt):
+    """
+    Number of frequencies used by the filter.
+
+    :param prcopt_t opt: processing options
+    :return: number of frequencies
+    :rtype: int
+    """
     return 1 if opt.ionoopt == IONOOPT_IFLC else opt.nf
 
 
 def NP(opt):
+    """
+    Number of position states.
+
+    :param prcopt_t opt: processing options
+    :return: number of states
+    :rtype: int
+    """
     return 3 if opt.dynamics == 0 else 9
 
 
 def NI(opt):
+    """
+    Number of ionospheric states.
+
+    :param prcopt_t opt: processing options
+    :return: number of states
+    :rtype: int
+    """
     return 0 if opt.ionoopt != IONOOPT_EST else MAXSAT
 
 
 def NT(opt):
+    """
+    Number of tropospheric states.
+
+    :param prcopt_t opt: processing options
+    :return: number of states
+    :rtype: int
+    """
     return 0 if opt.tropopt < TROPOPT_EST else (2 if opt.tropopt < TROPOPT_ESTG else 6)
 
 
 def NL(opt):
+    """
+    Number of GLONASS receiver hardware bias states.
+
+    :param prcopt_t opt: processing options
+    :return: number of states
+    :rtype: int
+    """
     return 0 if opt.glomodear != GLO_ARMODE_AUTOCAL else NFREQGLO
 
 
 def NB(opt):
+    """
+    Number of phase bias states.
+
+    :param prcopt_t opt: processing options
+    :return: number of states
+    :rtype: int
+    """
     return 0 if opt.mode <= PMODE_DGPS else MAXSAT * NF(opt)
 
 
 def NR(opt):
+    """
+    Number of states without the phase biases.
+
+    :param prcopt_t opt: processing options
+    :return: number of states
+    :rtype: int
+    """
     return NP(opt) + NI(opt) + NT(opt) + NL(opt)
 
 
 def NX(opt):
+    """
+    Number of all states.
+
+    :param prcopt_t opt: processing options
+    :return: number of states
+    :rtype: int
+    """
     return NR(opt) + NB(opt)
 
 
 def II(s, opt):
+    """
+    State index of the ionosphere state of a satellite.
+
+    :param s: satellite number
+    :param opt: processing options
+    :return: state index
+    :rtype: int
+    """
     return NP(opt) + s - 1
 
 
 def IT(r, opt):
+    """
+    State index of the tropospheric states.
+
+    :param list r: receiver index (0: rover, 1: base)
+    :param opt: processing options
+    :return: state index
+    :rtype: int
+    """
     return NP(opt) + NI(opt) + NT(opt) // 2 * r
 
 
 def IL(f, opt):
+    """
+    State index of the GLONASS receiver hardware bias.
+
+    :param int f: frequency index
+    :param opt: processing options
+    :return: state index
+    :rtype: int
+    """
     return NP(opt) + NI(opt) + NT(opt) + f
 
 
 def IB(s, f, opt):
+    """
+    State index of the phase bias of a satellite.
+
+    :param int s: satellite number
+    :param int f: frequency index
+    :param prcopt_t opt: processing options
+    :return: state index
+    :rtype: int
+    """
     return NR(opt) + MAXSAT * f + s - 1
 
 
 ar_poly_coeffs = (
-    (-1.94058448e-01, -7.79023476e+00, 1.24231120e+02, -4.03126050e+02, 3.50413202e+02),
-    (6.42237302e-01, -8.39813962e+00, 2.92107285e+01, -2.37577308e+01, -1.14307128e+00),
-    (-2.22600390e-02, 3.23169103e-01, -1.39837429e+00, 2.19282996e+00, -5.34583971e-02),
+    (-1.94058448e-01, -7.79023476e00, 1.24231120e02, -4.03126050e02, 3.50413202e02),
+    (6.42237302e-01, -8.39813962e00, 2.92107285e01, -2.37577308e01, -1.14307128e00),
+    (-2.22600390e-02, 3.23169103e-01, -1.39837429e00, 2.19282996e00, -5.34583971e-02),
 )
 
 # global variables -------------------------------------------------------------
@@ -118,7 +254,14 @@ time_stat = gtime_t()
 
 
 def rtkopenstat(file: str, level: int) -> int:
-    """open solution status file and set output level"""
+    """
+    Open the solution status file and set the output level.
+
+    :param str file: RTK status file
+    :param int level: solution status level (0: off)
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     global statlevel, fp_stat, file_stat, time_stat
     time = utc2gpst(timeget())
     trace(3, "rtkopenstat: file=%s level=%d\n" % (file, level))
@@ -126,7 +269,9 @@ def rtkopenstat(file: str, level: int) -> int:
         return 0
     _, path = reppath(file, time, "", "")
     try:
-        fp_stat = open(path, "w", encoding="latin-1")  # pylint: disable=consider-using-with
+        fp_stat = open(  # pylint: disable=consider-using-with
+            path, "w", encoding="latin-1"
+        )
     except OSError:
         trace(1, "rtkopenstat: file open error path=%s\n" % path)
         return 0
@@ -137,6 +282,7 @@ def rtkopenstat(file: str, level: int) -> int:
 
 
 def rtkclosestat():
+    """Close solution status file."""
     global statlevel, fp_stat, file_stat
     trace(3, "rtkclosestat:\n")
     if fp_stat:
@@ -147,7 +293,14 @@ def rtkclosestat():
 
 
 def rtkoutstat(rtk, level: int) -> str:
-    """write solution status to a string"""
+    """
+    Write the solution status to a string.
+
+    :param rtk_t rtk: RTK control struct
+    :param int level: solution status level (0: off)
+    :return: solution status records
+    :rtype: str
+    """
     if level <= 0 or rtk.sol.stat == SOLQ_NONE:
         return ""
     out = []
@@ -156,36 +309,100 @@ def rtkoutstat(rtk, level: int) -> str:
     nfreq = nf if est else 1
     tow, week = time2gpst(rtk.sol.time)
     if rtk.opt.mode >= PMODE_PPP_KINEMA:
-        from pyrtklib.rtklib.ppp import pppoutstat  # pylint: disable=import-outside-toplevel
+        from pyrtklib.rtklib.ppp import (
+            pppoutstat,
+        )
+
         return pppoutstat(rtk, level)
     st = rtk.sol.stat
     if est:
         xa = [rtk.xa[i] if i < rtk.na else 0.0 for i in range(3)]
-        out.append("$POS,%d,%.3f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n" % (
-            week, tow, st, rtk.x[0], rtk.x[1], rtk.x[2], xa[0], xa[1], xa[2]))
+        out.append(
+            "$POS,%d,%.3f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n"
+            % (week, tow, st, rtk.x[0], rtk.x[1], rtk.x[2], xa[0], xa[1], xa[2])
+        )
     else:
-        out.append("$POS,%d,%.3f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n" % (
-            week, tow, st, rtk.sol.rr[0], rtk.sol.rr[1], rtk.sol.rr[2], 0.0, 0.0, 0.0))
+        out.append(
+            "$POS,%d,%.3f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n"
+            % (
+                week,
+                tow,
+                st,
+                rtk.sol.rr[0],
+                rtk.sol.rr[1],
+                rtk.sol.rr[2],
+                0.0,
+                0.0,
+                0.0,
+            )
+        )
     if est and rtk.opt.dynamics:
         pos = ecef2pos(rtk.sol.rr)
         vel = ecef2enu(pos, rtk.x[3:6])
         acc = ecef2enu(pos, rtk.x[6:9])
         vela = ecef2enu(pos, rtk.xa[3:6]) if rtk.na >= 6 else [0.0] * 3
         acca = ecef2enu(pos, rtk.xa[6:9]) if rtk.na >= 9 else [0.0] * 3
-        out.append("$VELACC,%d,%.3f,%d,%.4f,%.4f,%.4f,%.5f,%.5f,%.5f,%.4f,%.4f,%.4f,"
-                   "%.5f,%.5f,%.5f\n" % (week, tow, st, vel[0], vel[1], vel[2], acc[0],
-                                         acc[1], acc[2], vela[0], vela[1], vela[2],
-                                         acca[0], acca[1], acca[2]))
+        out.append(
+            "$VELACC,%d,%.3f,%d,%.4f,%.4f,%.4f,%.5f,%.5f,%.5f,%.4f,%.4f,%.4f,"
+            "%.5f,%.5f,%.5f\n"
+            % (
+                week,
+                tow,
+                st,
+                vel[0],
+                vel[1],
+                vel[2],
+                acc[0],
+                acc[1],
+                acc[2],
+                vela[0],
+                vela[1],
+                vela[2],
+                acca[0],
+                acca[1],
+                acca[2],
+            )
+        )
     else:
         pos = ecef2pos(rtk.sol.rr)
         vel = ecef2enu(pos, rtk.sol.rr[3:6])
-        out.append("$VELACC,%d,%.3f,%d,%.4f,%.4f,%.4f,%.5f,%.5f,%.5f,%.4f,%.4f,%.4f,"
-                   "%.5f,%.5f,%.5f\n" % (week, tow, st, vel[0], vel[1], vel[2],
-                                         0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
+        out.append(
+            "$VELACC,%d,%.3f,%d,%.4f,%.4f,%.4f,%.5f,%.5f,%.5f,%.4f,%.4f,%.4f,"
+            "%.5f,%.5f,%.5f\n"
+            % (
+                week,
+                tow,
+                st,
+                vel[0],
+                vel[1],
+                vel[2],
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+            )
+        )
     d = rtk.sol.dtr
-    out.append("$CLK,%d,%.3f,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f\n" % (
-        week, tow, st, 1, d[0] * 1E9, d[1] * 1E9, d[2] * 1E9, d[3] * 1E9, d[4] * 1E9,
-        d[5] * 1E9))
+    out.append(
+        "$CLK,%d,%.3f,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f\n"
+        % (
+            week,
+            tow,
+            st,
+            1,
+            d[0] * 1e9,
+            d[1] * 1e9,
+            d[2] * 1e9,
+            d[3] * 1e9,
+            d[4] * 1e9,
+            d[5] * 1e9,
+        )
+    )
     if est and rtk.opt.ionoopt == IONOOPT_EST:
         for i in range(MAXSAT):
             ssat = rtk.ssat[i]
@@ -193,21 +410,35 @@ def rtkoutstat(rtk, level: int) -> str:
                 continue
             j = II(i + 1, rtk.opt)
             xa0 = rtk.xa[j] if j < rtk.na else 0.0
-            out.append("$ION,%d,%.3f,%d,%s,%.1f,%.1f,%.4f,%.4f\n" % (
-                week, tow, st, satno2id(i + 1), ssat.azel[0] * R2D, ssat.azel[1] * R2D,
-                rtk.x[j], xa0))
+            out.append(
+                "$ION,%d,%.3f,%d,%s,%.1f,%.1f,%.4f,%.4f\n"
+                % (
+                    week,
+                    tow,
+                    st,
+                    satno2id(i + 1),
+                    ssat.azel[0] * R2D,
+                    ssat.azel[1] * R2D,
+                    rtk.x[j],
+                    xa0,
+                )
+            )
     if est and rtk.opt.tropopt >= TROPOPT_EST:
         for i in range(2):
             j = IT(i, rtk.opt)
             xa0 = rtk.xa[j] if j < rtk.na else 0.0
-            out.append("$TROP,%d,%.3f,%d,%d,%.4f,%.4f\n" % (week, tow, st, i + 1,
-                                                          rtk.x[j], xa0))
+            out.append(
+                "$TROP,%d,%.3f,%d,%d,%.4f,%.4f\n"
+                % (week, tow, st, i + 1, rtk.x[j], xa0)
+            )
     if est and rtk.opt.glomodear == GLO_ARMODE_AUTOCAL:
         for i in range(nfreq):
             j = IL(i, rtk.opt)
             xa0 = rtk.xa[j] if j < rtk.na else 0.0
-            out.append("$HWBIAS,%d,%.3f,%d,%d,%.4f,%.4f\n" % (week, tow, st, i + 1,
-                                                            rtk.x[j], xa0))
+            out.append(
+                "$HWBIAS,%d,%.3f,%d,%d,%.4f,%.4f\n"
+                % (week, tow, st, i + 1, rtk.x[j], xa0)
+            )
     if level <= 1:
         return "".join(out)
     for i in range(MAXSAT):
@@ -217,21 +448,41 @@ def rtkoutstat(rtk, level: int) -> str:
         sid = satno2id(i + 1)
         for j in range(nfreq):
             k = IB(i + 1, j, rtk.opt)
-            out.append("$SAT,%d,%.3f,%s,%d,%.1f,%.1f,%.4f,%.4f,%d,%.0f,%d,%d,%d,%u,%u,%u,"
-                       "%.2f,%.6f,%.5f\n" % (
-                           week, tow, sid, j + 1, ssat.azel[0] * R2D, ssat.azel[1] * R2D,
-                           ssat.resp[j], ssat.resc[j], ssat.vsat[j], ssat.snr_rover[j],
-                           ssat.fix[j], ssat.slip[j] & (LLI_SLIP | LLI_HALFC),
-                           ssat.lock[j], ssat.outc[j], ssat.slipc[j], ssat.rejc[j],
-                           rtk.x[k] if k < rtk.nx else 0,
-                           rtk.P[k + k * rtk.nx] if k < rtk.nx else 0, ssat.icbias[j]))
+            out.append(
+                "$SAT,%d,%.3f,%s,%d,%.1f,%.1f,%.4f,%.4f,%d,%.0f,%d,%d,%d,%u,%u,%u,"
+                "%.2f,%.6f,%.5f\n"
+                % (
+                    week,
+                    tow,
+                    sid,
+                    j + 1,
+                    ssat.azel[0] * R2D,
+                    ssat.azel[1] * R2D,
+                    ssat.resp[j],
+                    ssat.resc[j],
+                    ssat.vsat[j],
+                    ssat.snr_rover[j],
+                    ssat.fix[j],
+                    ssat.slip[j] & (LLI_SLIP | LLI_HALFC),
+                    ssat.lock[j],
+                    ssat.outc[j],
+                    ssat.slipc[j],
+                    ssat.rejc[j],
+                    rtk.x[k] if k < rtk.nx else 0,
+                    rtk.P[k + k * rtk.nx] if k < rtk.nx else 0,
+                    ssat.icbias[j],
+                )
+            )
     return "".join(out)
 
 
 def swapsolstat():
+    """Swap solution status file."""
     global fp_stat, time_stat
     time = utc2gpst(timeget())
-    if int(time2gpst(time)[0] / INT_SWAP_STAT) == int(time2gpst(time_stat)[0] / INT_SWAP_STAT):
+    if int(time2gpst(time)[0] / INT_SWAP_STAT) == int(
+        time2gpst(time_stat)[0] / INT_SWAP_STAT
+    ):
         return
     time_stat = time
     stat, path = reppath(file_stat, time, "", "")
@@ -240,13 +491,21 @@ def swapsolstat():
     if fp_stat:
         fp_stat.close()
     try:
-        fp_stat = open(path, "w", encoding="latin-1")  # pylint: disable=consider-using-with
+        fp_stat = open(  # pylint: disable=consider-using-with
+            path, "w", encoding="latin-1"
+        )
     except OSError:
         fp_stat = None
         trace(2, "swapsolstat: file open error path=%s\n" % path)
 
 
 def outsolstat(rtk, nav):  # pylint: disable=unused-argument
+    """
+    Output solution status.
+
+    :param rtk_t rtk: RTK control struct
+    :param nav_t nav: navigation data
+    """
     if statlevel <= 0 or not fp_stat or not rtk.sol.stat:
         return
     swapsolstat()
@@ -255,6 +514,12 @@ def outsolstat(rtk, nav):  # pylint: disable=unused-argument
 
 
 def errmsg(rtk, msg: str):
+    """
+    Save an error message in the RTK control struct.
+
+    :param rtk_t rtk: RTK control struct
+    :param str msg: message text
+    """
     tstr = time2str(rtk.sol.time, 2)
     buff = "%s: " % tstr[11:] + msg
     n = min(len(buff), MAXERRMSG - rtk.neb)
@@ -264,12 +529,33 @@ def errmsg(rtk, msg: str):
 
 
 def sdobs(obs, i: int, j: int, k: int) -> float:
+    """
+    Single-differenced observable.
+
+    :param list obs: observation data records
+    :param int i: index of the rover observation
+    :param int j: index of the base station observation
+    :param int k: frequency index (+ NFREQ for pseudorange)
+    :return: single difference (0.0: no observation)
+    :rtype: float
+    """
     pi = obs[i].L[k] if k < NFREQ else obs[i].P[k - NFREQ]
     pj = obs[j].L[k] if k < NFREQ else obs[j].P[k - NFREQ]
     return 0.0 if pi == 0.0 or pj == 0.0 else pi - pj
 
 
 def gfobs(obs, i: int, j: int, k: int, nav) -> float:
+    """
+    Single-differenced geometry-free linear combination of phase.
+
+    :param list obs: observation data records
+    :param int i: index of the rover observation
+    :param int j: index of the base station observation
+    :param int k: index of the second frequency
+    :param nav_t nav: navigation data
+    :return: geometry-free combination (m) (0.0: no observation)
+    :rtype: float
+    """
     freq1 = sat2freq(obs[i].sat, obs[i].code[0], nav)
     freq2 = sat2freq(obs[i].sat, obs[i].code[k], nav)
     L1 = sdobs(obs, i, j, 0)
@@ -279,12 +565,36 @@ def gfobs(obs, i: int, j: int, k: int, nav) -> float:
     return L1 * CLIGHT / freq1 - L2 * CLIGHT / freq2
 
 
-_EFACT = {SYS_GPS: EFACT_GPS, SYS_GLO: EFACT_GLO, SYS_GAL: EFACT_GAL,
-          SYS_SBS: EFACT_SBS, SYS_QZS: EFACT_QZS, SYS_CMP: EFACT_CMP,
-          SYS_IRN: EFACT_IRN}
+_EFACT = {
+    SYS_GPS: EFACT_GPS,
+    SYS_GLO: EFACT_GLO,
+    SYS_GAL: EFACT_GAL,
+    SYS_SBS: EFACT_SBS,
+    SYS_QZS: EFACT_QZS,
+    SYS_CMP: EFACT_CMP,
+    SYS_IRN: EFACT_IRN,
+}
 
 
-def varerr(sat, sys, el, snr_rover, snr_base, bl, dt, f, opt, obs) -> float:  # pylint: disable=unused-argument
+def varerr(  # pylint: disable=unused-argument
+    sat, sys, el, snr_rover, snr_base, bl, dt, f, opt, obs
+) -> float:
+    """
+    Single-differenced measurement error variance.
+
+    :param int sat: satellite number
+    :param int sys: satellite system (``SYS_???``)
+    :param float el: elevation angle (rad)
+    :param float snr_rover: SNR of the rover (dBHz)
+    :param float snr_base: SNR of the base station (dBHz)
+    :param float bl: baseline length (m)
+    :param float dt: time difference (s)
+    :param int f: frequency index
+    :param prcopt_t opt: processing options
+    :param obsd_t obs: observation data record
+    :return: variance (m^2)
+    :rtype: float
+    """
     snr_max = opt.err[5]
     sinel = math.sin(el)
     nf = NF(opt)
@@ -297,13 +607,19 @@ def varerr(sat, sys, el, snr_rover, snr_base, bl, dt, f, opt, obs) -> float:  # 
     fact *= _EFACT.get(sys, EFACT_GPS)
     a = fact * opt.err[1]
     b = fact * opt.err[2]
-    c = opt.err[3] * bl / 1E4
+    c = opt.err[3] * bl / 1e4
     d = CLIGHT * opt.sclkstab * dt
     var = 2.0 * (a * a + b * b / sinel / sinel + c * c) + d * d
     if opt.err[6] > 0:
         e = fact * opt.err[6]
-        var += e * e * (math.pow(10, 0.1 * max(snr_max - snr_rover, 0)) +
-                        math.pow(10, 0.1 * max(snr_max - snr_base, 0)))
+        var += (
+            e
+            * e
+            * (
+                math.pow(10, 0.1 * max(snr_max - snr_rover, 0))
+                + math.pow(10, 0.1 * max(snr_max - snr_base, 0))
+            )
+        )
     if opt.err[7] > 0.0:
         if code:
             var += SQR(opt.err[7] * obs.Pstd[frq])
@@ -314,20 +630,51 @@ def varerr(sat, sys, el, snr_rover, snr_base, bl, dt, f, opt, obs) -> float:  # 
 
 
 def baseline(ru, rb, dr) -> float:
+    """
+    Baseline length.
+
+    :param numpy.ndarray ru: rover position (ECEF) (m)
+    :param list rb: base position (ECEF) (m)
+    :param list dr: baseline vector (m), output
+    :return: baseline length (m)
+    :rtype: float
+    """
     for i in range(3):
         dr[i] = ru[i] - rb[i]
     return norm(dr, 3)
 
 
 def initx(rtk, xi: float, var: float, i: int):
+    """
+    Initialize state and covariance.
+
+    :param rtk_t rtk: RTK control struct
+    :param float xi: initial value
+    :param float var: initial variance
+    :param int i: state index
+    """
     nx = rtk.nx
     rtk.x[i] = xi
     rtk.P[i::nx] = 0.0
-    rtk.P[i * nx:(i + 1) * nx] = 0.0
+    rtk.P[i * nx : (i + 1) * nx] = 0.0
     rtk.P[i + i * nx] = var
 
 
 def selsat(obs, azel, nu: int, nr: int, opt, sat, iu, ir) -> int:
+    """
+    Select common satellites between rover and reference station.
+
+    :param list obs: observation data records
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :param int nu: number of rover observations
+    :param int nr: number of base station observations
+    :param prcopt_t opt: processing options
+    :param list sat: common satellite numbers, output
+    :param list iu: indices of the rover observations
+    :param list ir: indices of the base station observations
+    :return: number of common satellites
+    :rtype: int
+    """
     trace(3, "selsat  : nu=%d nr=%d\n" % (nu, nr))
     k = 0
     i = 0
@@ -348,6 +695,12 @@ def selsat(obs, azel, nu: int, nr: int, opt, sat, iu, ir) -> int:
 
 
 def udpos(rtk, tt: float):
+    """
+    Temporal update of position/velocity/acceleration.
+
+    :param rtk_t rtk: RTK control struct
+    :param float tt: time difference between epochs (s)
+    """
     trace(3, "udpos   : tt=%.3f\n" % tt)
     nxx = rtk.nx
     if rtk.opt.mode == PMODE_FIXED:
@@ -361,7 +714,7 @@ def udpos(rtk, tt: float):
             for i in range(3, 6):
                 initx(rtk, rtk.sol.rr[i], VAR_VEL, i)
             for i in range(6, 9):
-                initx(rtk, 1E-6, VAR_ACC, i)
+                initx(rtk, 1e-6, VAR_ACC, i)
     if rtk.opt.mode in (PMODE_STATIC, PMODE_STATIC_START):
         return
     if not rtk.opt.dynamics:
@@ -378,7 +731,7 @@ def udpos(rtk, tt: float):
         for i in range(3, 6):
             initx(rtk, rtk.sol.rr[i], VAR_VEL, i)
         for i in range(6, 9):
-            initx(rtk, 1E-6, VAR_ACC, i)
+            initx(rtk, 1e-6, VAR_ACC, i)
         trace(2, "reset rtk position due to large variance: var=%.3f\n" % var)
         return
     diag = rtk.P[:: nxx + 1][:nxx]
@@ -415,23 +768,42 @@ def udpos(rtk, tt: float):
 
 
 def udion(rtk, tt: float, bl: float, sat, ns: int):
+    """
+    Temporal update of ionospheric parameters.
+
+    :param rtk_t rtk: RTK control struct
+    :param float tt: time difference between epochs (s)
+    :param float bl: baseline length (m)
+    :param int sat: satellite number
+    :param int ns: number of satellites
+    """
     trace(3, "udion   : tt=%.3f bl=%.0f ns=%d\n" % (tt, bl, ns))
     for i in range(1, MAXSAT + 1):
         j = II(i, rtk.opt)
-        if (rtk.x[j] != 0.0 and rtk.ssat[i - 1].outc[0] > GAP_RESION and
-                rtk.ssat[i - 1].outc[1] > GAP_RESION):
+        if (
+            rtk.x[j] != 0.0
+            and rtk.ssat[i - 1].outc[0] > GAP_RESION
+            and rtk.ssat[i - 1].outc[1] > GAP_RESION
+        ):
             rtk.x[j] = 0.0
     for i in range(ns):
         j = II(sat[i], rtk.opt)
         if rtk.x[j] == 0.0:
-            initx(rtk, 1E-6, SQR(rtk.opt.std[1] * bl / 1E4), j)
+            initx(rtk, 1e-6, SQR(rtk.opt.std[1] * bl / 1e4), j)
         else:
             el = rtk.ssat[sat[i] - 1].azel[1]
             fact = math.cos(el)
-            rtk.P[j + j * rtk.nx] += SQR(rtk.opt.prn[1] * bl / 1E4 * fact) * abs(tt)
+            rtk.P[j + j * rtk.nx] += SQR(rtk.opt.prn[1] * bl / 1e4 * fact) * abs(tt)
 
 
 def udtrop(rtk, tt: float, bl: float):  # pylint: disable=unused-argument
+    """
+    Temporal update of tropospheric parameters.
+
+    :param rtk_t rtk: RTK control struct
+    :param float tt: time difference between epochs (s)
+    :param float bl: baseline length (m)
+    """
     trace(3, "udtrop  : tt=%.3f\n" % tt)
     for i in range(2):
         j = IT(i, rtk.opt)
@@ -440,7 +812,7 @@ def udtrop(rtk, tt: float, bl: float):  # pylint: disable=unused-argument
             if rtk.opt.tropopt >= TROPOPT_ESTG:
                 for _ in range(2):
                     j += 1
-                    initx(rtk, 1E-6, VAR_GRA, j)
+                    initx(rtk, 1e-6, VAR_GRA, j)
         else:
             rtk.P[j + j * rtk.nx] += SQR(rtk.opt.prn[2]) * abs(tt)
             if rtk.opt.tropopt >= TROPOPT_ESTG:
@@ -450,6 +822,12 @@ def udtrop(rtk, tt: float, bl: float):  # pylint: disable=unused-argument
 
 
 def udrcvbias(rtk, tt: float):
+    """
+    Temporal update of receiver h/w biases.
+
+    :param rtk_t rtk: RTK control struct
+    :param float tt: time difference between epochs (s)
+    """
     trace(3, "udrcvbias: tt=%.3f\n" % tt)
     for i in range(NFREQGLO):
         j = IL(i, rtk.opt)
@@ -462,6 +840,14 @@ def udrcvbias(rtk, tt: float):
 
 
 def detslp_code(rtk, obs, i: int, rcv: int):
+    """
+    Detect a cycle slip by a change of the observation code.
+
+    :param rtk_t rtk: RTK control struct
+    :param list obs: observation data records
+    :param int i: index
+    :param int rcv: receiver number (1: rover, 2: base)
+    """
     sat = obs[i].sat
     nf = min(rtk.opt.nf, NFREQ)
     for f in range(nf):
@@ -473,8 +859,12 @@ def detslp_code(rtk, obs, i: int, rcv: int):
             rtk.ssat[sat - 1].code[f][rcv - 1] = code
             if ccode != CODE_NONE:
                 rtk.ssat[sat - 1].slip[f] |= LLI_SLIP
-                errmsg(rtk, "slip detected, code change (sat=%3d rcv=%d F=%d code=%2d %2s to "
-                       "%2d %2s)\n" % (sat, rcv, f, ccode, code2obs(ccode), code, code2obs(code)))
+                errmsg(
+                    rtk,
+                    "slip detected, code change (sat=%3d rcv=%d F=%d code=%2d %2s to "
+                    "%2d %2s)\n"
+                    % (sat, rcv, f, ccode, code2obs(ccode), code, code2obs(code)),
+                )
 
 
 def _getb2(b: int, pos: int) -> int:
@@ -487,27 +877,46 @@ def _setb2(b: int, pos: int, v: int) -> int:
 
 
 def detslp_ll(rtk, obs, i: int, rcv: int):
+    """
+    Detect cycle slip by LLI.
+
+    :param rtk_t rtk: RTK control struct
+    :param list obs: observation data records
+    :param int i: index of the observation
+    :param int rcv: receiver number (1: rover, 2: base)
+    """
     sat = obs[i].sat
     ss = rtk.ssat[sat - 1]
     for f in range(rtk.opt.nf):
-        if ((obs[i].L[f] == 0.0 and obs[i].LLI[f] == 0) or
-                abs(timediff(obs[i].time, ss.pt[rcv - 1][f])) < DTTOL):
+        if (obs[i].L[f] == 0.0 and obs[i].LLI[f] == 0) or abs(
+            timediff(obs[i].time, ss.pt[rcv - 1][f])
+        ) < DTTOL:
             continue
         LLI = _getb2(ss.slip[f], 0 if rcv == 1 else 2)
         if rtk.tt >= 0.0:
             if obs[i].LLI[f] & LLI_SLIP:
-                errmsg(rtk, "slip detected forward (sat=%2d rcv=%d F=%d LLI=%x)\n" % (
-                    sat, rcv, f + 1, obs[i].LLI[f]))
+                errmsg(
+                    rtk,
+                    "slip detected forward (sat=%2d rcv=%d F=%d LLI=%x)\n"
+                    % (sat, rcv, f + 1, obs[i].LLI[f]),
+                )
             slip = obs[i].LLI[f]
         else:
             if LLI & LLI_SLIP:
-                errmsg(rtk, "slip detected backward (sat=%2d rcv=%d F=%d LLI=%x)\n" % (
-                    sat, rcv, f + 1, LLI))
+                errmsg(
+                    rtk,
+                    "slip detected backward (sat=%2d rcv=%d F=%d LLI=%x)\n"
+                    % (sat, rcv, f + 1, LLI),
+                )
             slip = LLI
-        if (((LLI & LLI_HALFC) and not (obs[i].LLI[f] & LLI_HALFC)) or
-                (not (LLI & LLI_HALFC) and (obs[i].LLI[f] & LLI_HALFC))):
-            errmsg(rtk, "slip detected half-cyc (sat=%2d rcv=%d F=%d LLI=%x->%x)\n" % (
-                sat, rcv, f + 1, LLI, obs[i].LLI[f]))
+        if ((LLI & LLI_HALFC) and not obs[i].LLI[f] & LLI_HALFC) or (
+            not (LLI & LLI_HALFC) and (obs[i].LLI[f] & LLI_HALFC)
+        ):
+            errmsg(
+                rtk,
+                "slip detected half-cyc (sat=%2d rcv=%d F=%d LLI=%x->%x)\n"
+                % (sat, rcv, f + 1, LLI, obs[i].LLI[f]),
+            )
             slip |= LLI_SLIP
         ss.slip[f] = _setb2(ss.slip[f], 0 if rcv == 1 else 2, obs[i].LLI[f])
         ss.slip[f] = (ss.slip[f] | slip) & 0xFF
@@ -515,6 +924,15 @@ def detslp_ll(rtk, obs, i: int, rcv: int):
 
 
 def detslp_gf(rtk, obs, i: int, j: int, nav):
+    """
+    Detect cycle slip by geometry free phase jump.
+
+    :param rtk_t rtk: RTK control struct
+    :param list obs: observation data records
+    :param int i: index of the rover observation
+    :param int j: index of the base station observation
+    :param nav_t nav: navigation data
+    """
     sat = obs[i].sat
     ss = rtk.ssat[sat - 1]
     if rtk.opt.thresslip == 0:
@@ -531,10 +949,24 @@ def detslp_gf(rtk, obs, i: int, j: int, nav):
         if gf0 != 0.0 and abs(gf1 - gf0) > rtk.opt.thresslip:
             ss.slip[0] |= LLI_SLIP
             ss.slip[k] |= LLI_SLIP
-            errmsg(rtk, "slip detected GF jump (sat=%2d L1-L%d dGF=%.3f)\n" % (sat, k + 1, gf0 - gf1))
+            errmsg(
+                rtk,
+                "slip detected GF jump (sat=%2d L1-L%d dGF=%.3f)\n"
+                % (sat, k + 1, gf0 - gf1),
+            )
 
 
 def detslp_dop(rtk, obs, ix, ns: int, rcv: int, nav):  # pylint: disable=unused-argument
+    """
+    Detect cycle slip by doppler and phase difference.
+
+    :param rtk_t rtk: RTK control struct
+    :param list obs: observation data records
+    :param list ix: index pairs of single-differenced satellites
+    :param int ns: number of satellites
+    :param int rcv: receiver number (1: rover, 2: base)
+    :param nav_t nav: navigation data
+    """
     nf = rtk.opt.nf
     if rtk.opt.thresdop <= 0:
         return
@@ -568,11 +1000,26 @@ def detslp_dop(rtk, obs, ix, ns: int, rcv: int, nav):  # pylint: disable=unused-
                 continue
             if abs(dopdif[i][f] - mean_dop) > rtk.opt.thresdop:
                 rtk.ssat[sat - 1].slip[f] |= LLI_SLIP
-                errmsg(rtk, "slip detected doppler (sat=%2d rcv=%d dL%d=%.3f off=%.3f tt=%.2f)\n" % (
-                    sat, rcv, f + 1, dopdif[i][f] - mean_dop, mean_dop, tt[i][f]))
+                errmsg(
+                    rtk,
+                    "slip detected doppler (sat=%2d rcv=%d dL%d=%.3f off=%.3f tt=%.2f)\n"
+                    % (sat, rcv, f + 1, dopdif[i][f] - mean_dop, mean_dop, tt[i][f]),
+                )
 
 
 def udbias(rtk, tt: float, obs, sat, iu, ir, ns: int, nav):
+    """
+    Temporal update of phase biases.
+
+    :param rtk_t rtk: RTK control struct
+    :param float tt: time difference between epochs (s)
+    :param list obs: observation data records
+    :param list sat: satellite numbers
+    :param list iu: indices of the rover observations
+    :param list ir: indices of the base station observations
+    :param int ns: number of satellites
+    :param nav_t nav: navigation data
+    """
     trace(3, "udbias  : tt=%.3f ns=%d\n" % (tt, ns))
     opt = rtk.opt
     nf = NF(opt)
@@ -588,8 +1035,11 @@ def udbias(rtk, tt: float, obs, sat, iu, ir, ns: int, nav):
         detslp_ll(rtk, obs, ir[i], 2)
         detslp_gf(rtk, obs, iu[i], ir[i], nav)
         for k in range(nf):
-            rtk.ssat[sat[i] - 1].half[k] = 0 if (
-                (obs[iu[i]].LLI[k] & LLI_HALFC) or (obs[ir[i]].LLI[k] & LLI_HALFC)) else 1
+            rtk.ssat[sat[i] - 1].half[k] = (
+                0
+                if ((obs[iu[i]].LLI[k] & LLI_HALFC) or (obs[ir[i]].LLI[k] & LLI_HALFC))
+                else 1
+            )
     x = rtk.x
     for k in range(nf):
         for i in range(1, MAXSAT + 1):
@@ -601,8 +1051,11 @@ def udbias(rtk, tt: float, obs, sat, iu, ir, ns: int, nav):
                 initx(rtk, 0.0, 0.0, ib)
             elif reset and x[ib] != 0.0:
                 initx(rtk, 0.0, 0.0, ib)
-                trace(3, "udbias : obs outage counter overflow (sat=%3d L%d n=%d)\n" % (
-                    i, k + 1, ss.outc[k]))
+                trace(
+                    3,
+                    "udbias : obs outage counter overflow (sat=%3d L%d n=%d)\n"
+                    % (i, k + 1, ss.outc[k]),
+                )
                 ss.outc[k] = 0
             if opt.modear != ARMODE_INST and reset:
                 ss.lock[k] = -opt.minlock
@@ -641,13 +1094,20 @@ def udbias(rtk, tt: float, obs, sat, iu, ir, ns: int, nav):
                 pr2 = sdobs(obs, iu[i], ir[i], NFREQ + f2)
                 freq1 = sat2freq(sat[i], obs[iu[i]].code[0], nav)
                 freq2 = sat2freq(sat[i], obs[iu[i]].code[f2], nav)
-                if (cp1 == 0.0 or cp2 == 0.0 or pr1 == 0.0 or pr2 == 0.0 or freq1 <= 0.0 or
-                        freq2 <= 0.0):
+                if (
+                    cp1 == 0.0
+                    or cp2 == 0.0
+                    or pr1 == 0.0
+                    or pr2 == 0.0
+                    or freq1 <= 0.0
+                    or freq2 <= 0.0
+                ):
                     continue
                 C1 = SQR(freq1) / (SQR(freq1) - SQR(freq2))
                 C2 = -SQR(freq2) / (SQR(freq1) - SQR(freq2))
-                bias[i] = ((C1 * cp1 * CLIGHT / freq1 + C2 * cp2 * CLIGHT / freq2) -
-                           (C1 * pr1 + C2 * pr2))
+                bias[i] = (C1 * cp1 * CLIGHT / freq1 + C2 * cp2 * CLIGHT / freq2) - (
+                    C1 * pr1 + C2 * pr2
+                )
             ib = IB(sat[i], k, opt)
             if x[ib] != 0.0:
                 offset += bias[i] - x[ib]
@@ -668,6 +1128,17 @@ def udbias(rtk, tt: float, obs, sat, iu, ir, ns: int, nav):
 
 
 def udstate(rtk, obs, sat, iu, ir, ns: int, nav):
+    """
+    Temporal update of states.
+
+    :param rtk_t rtk: RTK control struct
+    :param list obs: observation data records
+    :param list sat: satellite numbers
+    :param list iu: indices of the rover observations
+    :param list ir: indices of the base station observations
+    :param int ns: number of satellites
+    :param nav_t nav: navigation data
+    """
     trace(3, "udstate : ns=%d\n" % ns)
     tt = rtk.tt
     udpos(rtk, tt)
@@ -685,7 +1156,21 @@ def udstate(rtk, obs, sat, iu, ir, ns: int, nav):
 
 
 def zdres_sat(base, r, obs, nav, azel, dant, opt, y, yo, freq, fo):
-    """y[yo:], freq[fo:] outputs"""
+    """
+    Undifferenced phase and code residuals of one satellite.
+
+    :param int base: receiver (0: rover, 1: base station)
+    :param float r: geometric distance with corrections (m)
+    :param obsd_t obs: observation data record
+    :param nav_t nav: navigation data
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :param list dant: antenna phase center corrections (m)
+    :param prcopt_t opt: processing options
+    :param list y: residuals (m), output from index yo
+    :param int yo: offset in y
+    :param list freq: carrier frequencies (Hz), output from index fo
+    :param int fo: offset in freq
+    """
     nf = NF(opt)
     if opt.ionoopt == IONOOPT_IFLC:
         freq1 = sat2freq(obs.sat, obs.code[0], nav)
@@ -693,15 +1178,20 @@ def zdres_sat(base, r, obs, nav, azel, dant, opt, y, yo, freq, fo):
         freq2 = sat2freq(obs.sat, obs.code[f2], nav)
         if freq1 == 0.0 or freq2 == 0.0:
             return
-        if (testsnr(base, 0, azel[1], obs.SNR[0], opt.snrmask) or
-                testsnr(base, f2, azel[1], obs.SNR[f2], opt.snrmask)):
+        if testsnr(base, 0, azel[1], obs.SNR[0], opt.snrmask) or testsnr(
+            base, f2, azel[1], obs.SNR[f2], opt.snrmask
+        ):
             return
         C1 = SQR(freq1) / (SQR(freq1) - SQR(freq2))
         C2 = -SQR(freq2) / (SQR(freq1) - SQR(freq2))
         dant_if = C1 * dant[0] + C2 * dant[f2]
         if obs.L[0] != 0.0 and obs.L[f2] != 0.0:
-            y[yo] = (C1 * obs.L[0] * CLIGHT / freq1 + C2 * obs.L[f2] * CLIGHT / freq2 - r -
-                     dant_if)
+            y[yo] = (
+                C1 * obs.L[0] * CLIGHT / freq1
+                + C2 * obs.L[f2] * CLIGHT / freq2
+                - r
+                - dant_if
+            )
         if obs.P[0] != 0.0 and obs.P[f2] != 0.0:
             y[yo + nf] = C1 * obs.P[0] + C2 * obs.P[f2] - r - dant_if
         freq[fo] = 1.0
@@ -718,10 +1208,62 @@ def zdres_sat(base, r, obs, nav, azel, dant, opt, y, yo, freq, fo):
                 y[yo + i + nf] = obs.P[i] - r - dant[i]
 
 
-def zdres(base, obs, n, rs, dts, var, svh, nav, rr, opt, y, e, azel, freq,
-          oo=0, ro=0, do=0, vo=0, yo=0, eo=0, ao=0, fo=0) -> int:
-    """undifferenced phase/code residuals. obs[oo:], rs[ro:], dts[do:],
-    var/svh[vo:], y[yo:], e[eo:], azel[ao:], freq[fo:]"""
+def zdres(
+    base,
+    obs,
+    n,
+    rs,
+    dts,
+    var,
+    svh,
+    nav,
+    rr,
+    opt,
+    y,
+    e,
+    azel,
+    freq,
+    oo=0,
+    ro=0,
+    do=0,
+    vo=0,
+    yo=0,
+    eo=0,
+    ao=0,
+    fo=0,
+) -> int:
+    """
+    Undifferenced phase and code residuals of one receiver.
+
+    The inputs start at obs[oo], rs[ro], dts[do], var[vo] and svh[vo]. The outputs start
+    at y[yo], e[eo], azel[ao] and freq[fo].
+
+    :param int base: receiver (0: rover, 1: base station)
+    :param list obs: observation data records
+    :param int n: number of items
+    :param list rs: satellite positions and velocities (ECEF) (m, m/s)
+    :param list dts: satellite clock bias and drift {bias,drift} (s, s/s)
+    :param list var: variances (m^2)
+    :param list svh: satellite health flags
+    :param nav_t nav: navigation data
+    :param rr: receiver position (ECEF) (m)
+    :type rr: list or numpy.ndarray
+    :param prcopt_t opt: processing options
+    :param list y: residuals (m), output
+    :param list e: line of sight vectors, output
+    :param list azel: azimuth/elevation angles (rad), output
+    :param list freq: carrier frequencies (Hz), output
+    :param int oo: offset in obs
+    :param int ro: offset in rs
+    :param int do: offset in dts
+    :param int vo: offset in var and svh
+    :param int yo: offset in y
+    :param int eo: offset in e
+    :param int ao: offset in azel
+    :param int fo: offset in freq
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     nf = NF(opt)
     trace(3, "zdres   : n=%d rr=%.2f %.2f %.2f\n" % (n, rr[0], rr[1], rr[2]))
     for i in range(n * nf * 2):
@@ -730,9 +1272,14 @@ def zdres(base, obs, n, rs, dts, var, svh, nav, rr, opt, y, e, azel, freq,
         return 0
     rr_ = [rr[0], rr[1], rr[2]]
     if opt.tidecorr:
-        from pyrtklib.rtklib.tides import tidedisp  # pylint: disable=import-outside-toplevel
+        from pyrtklib.rtklib.tides import (
+            tidedisp,
+        )
+
         disp = [0.0] * 3
-        tidedisp(gpst2utc(obs[oo].time), rr_, opt.tidecorr, nav.erp, opt.odisp[base], disp)
+        tidedisp(
+            gpst2utc(obs[oo].time), rr_, opt.tidecorr, nav.erp, opt.odisp[base], disp
+        )
         for i in range(3):
             rr_[i] += disp[i]
     pos = ecef2pos(rr_)
@@ -742,8 +1289,8 @@ def zdres(base, obs, n, rs, dts, var, svh, nav, rr, opt, y, e, azel, freq,
     ae = [0.0, 0.0]
     for i in range(n):
         o = obs[oo + i]
-        r = geodist(rs[ro + i * 6: ro + i * 6 + 3], rr_, ei)
-        e[eo + i * 3: eo + i * 3 + 3] = ei
+        r = geodist(rs[ro + i * 6 : ro + i * 6 + 3], rr_, ei)
+        e[eo + i * 3 : eo + i * 3 + 3] = ei
         if r <= 0.0:
             continue
         el = satazel(pos, ei, ae)
@@ -763,10 +1310,31 @@ def zdres(base, obs, n, rs, dts, var, svh, nav, rr, opt, y, e, azel, freq,
 
 
 def validobs(i: int, j: int, f: int, nf: int, y) -> bool:
+    """
+    Test valid observation data.
+
+    :param int i: index of the rover observation
+    :param int j: index of the base station observation
+    :param int f: frequency index (+ nf for pseudorange)
+    :param int nf: number of frequencies
+    :param list y: undifferenced residuals (m)
+    :return: True if the observation is valid
+    :rtype: bool
+    """
     return y[f + i * nf * 2] != 0.0 and y[f + j * nf * 2] != 0.0
 
 
 def ddcov(nb, n: int, Ri, Rj, nv: int, R):
+    """
+    Double-differenced measurement error covariance.
+
+    :param list nb: numbers of double differences per group
+    :param int n: number of groups
+    :param list Ri: variances of the reference satellites (m^2)
+    :param list Rj: variances of the other satellites (m^2)
+    :param int nv: number of measurements
+    :param numpy.ndarray R: measurement error covariance matrix
+    """
     R[: nv * nv] = 0.0
     k = 0
     for b in range(n):
@@ -777,6 +1345,20 @@ def ddcov(nb, n: int, Ri, Rj, nv: int, R):
 
 
 def constbl(rtk, x, P, v, H, Ri, Rj, index: int) -> int:
+    """
+    Baseline length constraint.
+
+    :param rtk_t rtk: RTK control struct
+    :param list x: states
+    :param list P: covariance matrix
+    :param list v: innovations, output
+    :param list H: design matrix (transposed, column-major)
+    :param list Ri: variances of the reference satellites (m^2)
+    :param list Rj: variances of the other satellites (m^2)
+    :param int index: index of the measurement
+    :return: always 1
+    :rtype: int
+    """
     thres = 0.1
     b = [x[i] - rtk.rb[i] for i in range(3)]
     bb = norm(b, 3)
@@ -797,6 +1379,20 @@ def constbl(rtk, x, P, v, H, Ri, Rj, index: int) -> int:
 
 
 def prectrop(time, pos, r: int, azel, opt, x, dtdx, do: int) -> float:
+    """
+    Precise tropospheric model.
+
+    :param gtime_t time: time
+    :param list pos: geodetic position {lat,lon,h} (rad,m)
+    :param int r: receiver index (0: rover, 1: base)
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :param prcopt_t opt: processing options
+    :param list x: states
+    :param list dtdx: partial derivatives output
+    :param int do: offset in dtdx
+    :return: delay (m)
+    :rtype: float
+    """
     i = IT(r, opt)
     m_w = tropmapf(time, pos, azel)[1]
     if opt.tropopt >= TROPOPT_ESTG and azel[1] > 0.0:
@@ -812,15 +1408,55 @@ def prectrop(time, pos, r: int, azel, opt, x, dtdx, do: int) -> float:
     return m_w * x[i]
 
 
-_TESTSYS = {SYS_GPS: 0, SYS_SBS: 0, SYS_GLO: 1, SYS_GAL: 2, SYS_CMP: 3, SYS_QZS: 4,
-            SYS_IRN: 5}
+_TESTSYS = {
+    SYS_GPS: 0,
+    SYS_SBS: 0,
+    SYS_GLO: 1,
+    SYS_GAL: 2,
+    SYS_CMP: 3,
+    SYS_QZS: 4,
+    SYS_IRN: 5,
+}
 
 
 def test_sys(sys: int, m: int) -> bool:
+    """
+    Test satellite system (m=0: GPS/SBS, 1: GLO, 2: GAL, 3: BDS, 4: QZS, 5: IRN).
+
+    :param int sys: satellite system (``SYS_???``)
+    :param int m: system index (0: GPS/SBAS, 1: GLONASS, 2: Galileo, 3: BeiDou, 4: QZSS,
+        5: NavIC)
+    :return: True if the system matches
+    :rtype: bool
+    """
     return _TESTSYS.get(sys, -1) == m
 
 
 def ddres(rtk, obs, dt, x, P, sat, y, e, azel, freq, iu, ir, ns, v, H, R, vflg) -> int:
+    """
+    Double-differenced residuals and partial derivatives.
+
+    :param rtk_t rtk: RTK control struct
+    :param list obs: observation data records
+    :param float dt: time difference (s)
+    :param numpy.ndarray x: states
+    :param numpy.ndarray P: covariance matrix
+    :param list sat: satellite numbers
+    :param list y: undifferenced residuals (m)
+    :param list e: line of sight vectors
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :param list freq: carrier frequency (Hz)
+    :param list iu: indices of the rover observations
+    :param list ir: indices of the base station observations
+    :param int ns: number of satellites
+    :param list v: double-differenced residuals (m), output
+    :param H: design matrix (transposed, column-major)
+    :type H: numpy.ndarray or None
+    :param numpy.ndarray R: measurement error covariance matrix
+    :param list vflg: flags of the valid double differences
+    :return: number of double-differenced residuals
+    :rtype: int
+    """
     opt = rtk.opt
     nf = NF(opt)
     nx = rtk.nx
@@ -845,13 +1481,31 @@ def ddres(rtk, obs, dt, x, P, sat, y, e, azel, freq, iu, ir, ns, v, H, R, vflg) 
             ss.resp[j] = ss.resc[j] = 0.0
     for i in range(ns):
         if opt.ionoopt == IONOOPT_EST:
-            im[i] = (ionmapf(posu, azel[iu[i] * 2: iu[i] * 2 + 2]) +
-                     ionmapf(posr, azel[ir[i] * 2: ir[i] * 2 + 2])) / 2.0
+            im[i] = (
+                ionmapf(posu, azel[iu[i] * 2 : iu[i] * 2 + 2])
+                + ionmapf(posr, azel[ir[i] * 2 : ir[i] * 2 + 2])
+            ) / 2.0
         if opt.tropopt >= TROPOPT_EST:
-            tropu[i] = prectrop(rtk.sol.time, posu, 0, azel[iu[i] * 2: iu[i] * 2 + 2], opt, x,
-                                dtdxu, i * 3)
-            tropr[i] = prectrop(rtk.sol.time, posr, 1, azel[ir[i] * 2: ir[i] * 2 + 2], opt, x,
-                                dtdxr, i * 3)
+            tropu[i] = prectrop(
+                rtk.sol.time,
+                posu,
+                0,
+                azel[iu[i] * 2 : iu[i] * 2 + 2],
+                opt,
+                x,
+                dtdxu,
+                i * 3,
+            )
+            tropr[i] = prectrop(
+                rtk.sol.time,
+                posr,
+                1,
+                azel[ir[i] * 2 : ir[i] * 2 + 2],
+                opt,
+                x,
+                dtdxr,
+                i * 3,
+            )
     std0sq = SQR(rtk.opt.std[0])
     for m in range(6):
         for f in range(0 if opt.mode > PMODE_DGPS else nf, nf * 2):
@@ -885,9 +1539,10 @@ def ddres(rtk, obs, dt, x, P, sat, y, e, azel, freq, iu, ir, ns, v, H, R, vflg) 
                     continue
                 hb = nv * nx
                 if H is not None:
-                    H[hb:hb + nx] = 0.0
-                v[nv] = ((y[f + iu[i] * nf * 2] - y[f + ir[i] * nf * 2]) -
-                         (y[f + iu[j] * nf * 2] - y[f + ir[j] * nf * 2]))
+                    H[hb : hb + nx] = 0.0
+                v[nv] = (y[f + iu[i] * nf * 2] - y[f + ir[i] * nf * 2]) - (
+                    y[f + iu[j] * nf * 2] - y[f + ir[j] * nf * 2]
+                )
                 if H is not None:
                     for k in range(3):
                         H[hb + k] = -e[k + iu[i] * 3] + e[k + iu[j] * 3]
@@ -903,7 +1558,7 @@ def ddres(rtk, obs, dt, x, P, sat, y, e, azel, freq, iu, ir, ns, v, H, R, vflg) 
                     for k in range(1 if opt.tropopt < TROPOPT_ESTG else 3):
                         if H is None:
                             continue
-                        H[hb + IT(0, opt) + k] = (dtdxu[k + i * 3] - dtdxu[k + j * 3])
+                        H[hb + IT(0, opt) + k] = dtdxu[k + i * 3] - dtdxu[k + j * 3]
                         H[hb + IT(1, opt) + k] = -(dtdxr[k + i * 3] - dtdxr[k + j * 3])
                 if opt.mode > PMODE_DGPS and not code:
                     ii = IB(sat[i], frq, opt)
@@ -925,13 +1580,17 @@ def ddres(rtk, obs, dt, x, P, sat, y, e, azel, freq, iu, ir, ns, v, H, R, vflg) 
                         if H is not None:
                             H[hb + IL(frq, opt)] = df
                     elif rtk.opt.glomodear == GLO_ARMODE_FIXHOLD and frq < NFREQGLO:
-                        icb = (rtk.ssat[sat[i] - 1].icbias[frq] * CLIGHT / freqi -
-                               rtk.ssat[sat[j] - 1].icbias[frq] * CLIGHT / freqj)
+                        icb = (
+                            rtk.ssat[sat[i] - 1].icbias[frq] * CLIGHT / freqi
+                            - rtk.ssat[sat[j] - 1].icbias[frq] * CLIGHT / freqj
+                        )
                         v[nv] -= icb
                 if sysj == SYS_SBS and sysi == SYS_GPS:
                     if rtk.opt.glomodear == GLO_ARMODE_FIXHOLD and frq < NFREQ:
-                        icb = (rtk.ssat[sat[i] - 1].icbias[frq] * CLIGHT / freqi -
-                               rtk.ssat[sat[j] - 1].icbias[frq] * CLIGHT / freqj)
+                        icb = (
+                            rtk.ssat[sat[i] - 1].icbias[frq] * CLIGHT / freqi
+                            - rtk.ssat[sat[j] - 1].icbias[frq] * CLIGHT / freqj
+                        )
                         v[nv] -= icb
                 if code:
                     rtk.ssat[sat[j] - 1].resp[frq] = v[nv]
@@ -941,20 +1600,43 @@ def ddres(rtk, obs, dt, x, P, sat, y, e, azel, freq, iu, ir, ns, v, H, R, vflg) 
                 if opt.mode > PMODE_DGPS:
                     ii = IB(sat[i], frq, opt)
                     jj = IB(sat[j], frq, opt)
-                    if P[ii + nx * ii] == std0sq or P[jj + nx * jj] == std0sq:
+                    if std0sq in (P[ii + nx * ii], P[jj + nx * jj]):
                         threshadj = 10
                 if abs(v[nv]) > opt.maxinno[code] * threshadj:
                     rtk.ssat[sat[j] - 1].vsat[frq] = 0
                     rtk.ssat[sat[j] - 1].rejc[frq] += 1
-                    errmsg(rtk, "outlier rejected (sat=%3d-%3d %s%d v=%.3f)\n" % (
-                        sat[i], sat[j], "P" if code else "L", frq + 1, v[nv]))
+                    errmsg(
+                        rtk,
+                        "outlier rejected (sat=%3d-%3d %s%d v=%.3f)\n"
+                        % (sat[i], sat[j], "P" if code else "L", frq + 1, v[nv]),
+                    )
                     continue
                 ssi = rtk.ssat[sat[i] - 1]
                 ssj = rtk.ssat[sat[j] - 1]
-                Ri[nv] = varerr(sat[i], sysi, azel[1 + iu[i] * 2], ssi.snr_rover[frq],
-                                ssi.snr_base[frq], bl, dt, f, opt, obs[iu[i]])
-                Rj[nv] = varerr(sat[j], sysj, azel[1 + iu[j] * 2], ssj.snr_rover[frq],
-                                ssj.snr_base[frq], bl, dt, f, opt, obs[iu[j]])
+                Ri[nv] = varerr(
+                    sat[i],
+                    sysi,
+                    azel[1 + iu[i] * 2],
+                    ssi.snr_rover[frq],
+                    ssi.snr_base[frq],
+                    bl,
+                    dt,
+                    f,
+                    opt,
+                    obs[iu[i]],
+                )
+                Rj[nv] = varerr(
+                    sat[j],
+                    sysj,
+                    azel[1 + iu[j] * 2],
+                    ssj.snr_rover[frq],
+                    ssj.snr_base[frq],
+                    bl,
+                    dt,
+                    f,
+                    opt,
+                    obs[iu[j]],
+                )
                 if not code and (obs[iu[i]].LLI[frq] & LLI_HALFC):
                     Ri[nv] += 0.01
                 if not code and (obs[iu[j]].LLI[frq] & LLI_HALFC):
@@ -964,7 +1646,9 @@ def ddres(rtk, obs, dt, x, P, sat, y, e, azel, freq, iu, ir, ns, v, H, R, vflg) 
                         ssi.vsat[frq] = ssj.vsat[frq] = 1
                 else:
                     ssi.vsat[frq] = ssj.vsat[frq] = 1
-                vflg[nv] = (sat[i] << 16) | (sat[j] << 8) | ((1 if code else 0) << 4) | frq
+                vflg[nv] = (
+                    (sat[i] << 16) | (sat[j] << 8) | ((1 if code else 0) << 4) | frq
+                )
                 nv += 1
                 nb[b] += 1
             b += 1
@@ -978,7 +1662,20 @@ def ddres(rtk, obs, dt, x, P, sat, y, e, azel, freq, iu, ir, ns, v, H, R, vflg) 
 
 
 def intpres(time, obs, oo: int, n: int, nav, rtk, y, yo: int) -> float:
-    """time-interpolation of residuals. obs[oo:oo+n] base obs, y[yo:]"""
+    """
+    Time-interpolation of the base station residuals.
+
+    :param gtime_t time: time
+    :param obs_t obs: observation data
+    :param int oo: offset in obs
+    :param int n: number of items
+    :param nav_t nav: navigation data
+    :param rtk_t rtk: RTK control struct
+    :param y: undifferenced residuals (m)
+    :param int yo: offset in y
+    :return: time difference to the base station data (s)
+    :rtype: float
+    """
     tt = timediff(time, obs[oo].time)
     if rtk.intpres_nb == 0 or rtk.epoch == 0 or abs(tt) < DTTOL:
         rtk.intpres_nb = n
@@ -1000,8 +1697,9 @@ def intpres(time, obs, oo: int, n: int, nav, rtk, y, yo: int) -> float:
     e = [0.0] * (MAXOBS * 3)
     azel = [0.0] * (MAXOBS * 2)
     freq = [0.0] * (MAXOBS * NFREQ)
-    if not zdres(1, rtk.intpres_obsb, nb_, rs, dts, var, svh, nav, rtk.rb, opt, yb, e, azel,
-                 freq):
+    if not zdres(
+        1, rtk.intpres_obsb, nb_, rs, dts, var, svh, nav, rtk.rb, opt, yb, e, azel, freq
+    ):
         return tt
     for i in range(n):
         j = 0
@@ -1014,8 +1712,12 @@ def intpres(time, obs, oo: int, n: int, nav, rtk, y, yo: int) -> float:
         for k in range(nf * 2):
             p = yo + i * nf * 2 + k
             q = j * nf * 2 + k
-            if (y[p] == 0.0 or yb[q] == 0.0 or (obs[oo + i].LLI[k % nf] & LLI_SLIP) or
-                    (rtk.intpres_obsb[j].LLI[k % nf] & LLI_SLIP)):
+            if (
+                y[p] == 0.0
+                or yb[q] == 0.0
+                or (obs[oo + i].LLI[k % nf] & LLI_SLIP)
+                or (rtk.intpres_obsb[j].LLI[k % nf] & LLI_SLIP)
+            ):
                 y[p] = 0.0
             else:
                 y[p] = (ttb * y[p] - tt * yb[q]) / (ttb - tt)
@@ -1023,17 +1725,35 @@ def intpres(time, obs, oo: int, n: int, nav, rtk, y, yo: int) -> float:
 
 
 def ddidx(rtk, ix, gps: int, glo: int, sbs: int) -> int:
+    """
+    Index for single to double-difference transformation matrix (D').
+
+    :param rtk_t rtk: RTK control struct
+    :param list ix: index pairs of single-differenced satellites
+    :param int gps: use GPS ambiguities (0: off, 1: on)
+    :param int glo: use GLONASS ambiguities (0: off, 1: on)
+    :param int sbs: use SBAS ambiguities (0: off, 1: on)
+    :return: number of ambiguities
+    :rtype: int
+    """
     na = rtk.na
     nf = NF(rtk.opt)
     nb = 0
-    trace(3, "ddidx: gps=%d/%d glo=%d/%d sbs=%d\n" % (gps, rtk.opt.gpsmodear, glo,
-                                                      rtk.opt.glomodear, sbs))
+    trace(
+        3,
+        "ddidx: gps=%d/%d glo=%d/%d sbs=%d\n"
+        % (gps, rtk.opt.gpsmodear, glo, rtk.opt.glomodear, sbs),
+    )
     for i in range(MAXSAT):
         for j in range(NFREQ):
             rtk.ssat[i].fix[j] = 0
     x = rtk.x
     for m in range(6):
-        nofix = (m == 0 and gps == 0) or (m == 1 and glo == 0) or (m == 3 and rtk.opt.bdsmodear == 0)
+        nofix = (
+            (m == 0 and gps == 0)
+            or (m == 1 and glo == 0)
+            or (m == 3 and rtk.opt.bdsmodear == 0)
+        )
         k = na
         for f in range(nf):
             i = k
@@ -1042,8 +1762,12 @@ def ddidx(rtk, ix, gps: int, glo: int, sbs: int) -> int:
                 if x[i] == 0.0 or not test_sys(ss.sys, m) or not ss.vsat[f]:
                     i += 1
                     continue
-                if (ss.lock[f] >= 0 and not (ss.slip[f] & LLI_HALFC) and
-                        ss.azel[1] >= rtk.opt.elmaskar and not nofix):
+                if (
+                    ss.lock[f] >= 0
+                    and not (ss.slip[f] & LLI_HALFC)
+                    and ss.azel[1] >= rtk.opt.elmaskar
+                    and not nofix
+                ):
                     ss.fix[f] = 2
                     break
                 ss.fix[f] = 1
@@ -1058,8 +1782,13 @@ def ddidx(rtk, ix, gps: int, glo: int, sbs: int) -> int:
                     continue
                 if sbs == 0 and satsys_(j - k + 1) == SYS_SBS:
                     continue
-                if (ss.lock[f] >= 0 and not (ss.slip[f] & LLI_HALFC) and ss.vsat[f] and
-                        ss.azel[1] >= rtk.opt.elmaskar and not nofix):
+                if (
+                    ss.lock[f] >= 0
+                    and not (ss.slip[f] & LLI_HALFC)
+                    and ss.vsat[f]
+                    and ss.azel[1] >= rtk.opt.elmaskar
+                    and not nofix
+                ):
                     ix[nb * 2] = i
                     ix[nb * 2 + 1] = j
                     nb += 1
@@ -1074,6 +1803,14 @@ def ddidx(rtk, ix, gps: int, glo: int, sbs: int) -> int:
 
 
 def restamb(rtk, bias, nb: int, xa):  # pylint: disable=unused-argument
+    """
+    Translate double diff fixed phase-bias values to single diff fix phase-bias values.
+
+    :param rtk_t rtk: RTK control struct
+    :param list bias: fixed ambiguities
+    :param int nb: number of ambiguities
+    :param numpy.ndarray xa: fixed states
+    """
     nf = NF(rtk.opt)
     xa[: rtk.nx] = rtk.x[: rtk.nx]
     xa[: rtk.na] = rtk.xa[: rtk.na]
@@ -1094,6 +1831,12 @@ def restamb(rtk, bias, nb: int, xa):  # pylint: disable=unused-argument
 
 
 def holdamb(rtk, xa):
+    """
+    Hold integer ambiguity.
+
+    :param rtk_t rtk: RTK control struct
+    :param numpy.ndarray xa: fixed states
+    """
     trace(3, "holdamb :\n")
     nf = NF(rtk.opt)
     nb = rtk.nx - rtk.na
@@ -1106,13 +1849,18 @@ def holdamb(rtk, xa):
             index = []
             for i in range(MAXSAT):
                 ss = rtk.ssat[i]
-                if (not test_sys(ss.sys, m) or ss.fix[f] != 2 or
-                        ss.azel[1] < rtk.opt.elmaskhold):
+                if (
+                    not test_sys(ss.sys, m)
+                    or ss.fix[f] != 2
+                    or ss.azel[1] < rtk.opt.elmaskhold
+                ):
                     continue
                 index.append(IB(i + 1, f, rtk.opt))
                 ss.fix[f] = 3
             for i in range(1, len(index)):
-                v[nv] = (xa[index[0]] - xa[index[i]]) - (rtk.x[index[0]] - rtk.x[index[i]])
+                v[nv] = (xa[index[0]] - xa[index[i]]) - (
+                    rtk.x[index[0]] - rtk.x[index[i]]
+                )
                 H[index[0] + nv * nx] = 1.0
                 H[index[i] + nv * nx] = -1.0
                 nv += 1
@@ -1157,6 +1905,18 @@ def holdamb(rtk, xa):
 
 
 def resamb_LAMBDA(rtk, bias, xa, gps: int, glo: int, sbs: int) -> int:
+    """
+    Resolve integer ambiguity by LAMBDA.
+
+    :param rtk_t rtk: RTK control struct
+    :param list bias: fixed ambiguities
+    :param numpy.ndarray xa: fixed states
+    :param int gps: use GPS ambiguities (0: off, 1: on)
+    :param int glo: use GLONASS ambiguities (0: off, 1: on)
+    :param int sbs: output SBAS messages (0: off, 1: on)
+    :return: number of fixed ambiguities (<=0: not fixed)
+    :rtype: int
+    """
     opt = rtk.opt
     nx = rtk.nx
     na = rtk.na
@@ -1169,8 +1929,8 @@ def resamb_LAMBDA(rtk, bias, xa, gps: int, glo: int, sbs: int) -> int:
         errmsg(rtk, "not enough valid double-differences\n")
         return -1
     rtk.nb_ar = nb
-    ia = np.array(ix[0:nb * 2:2])
-    ib = np.array(ix[1:nb * 2:2])
+    ia = np.array(ix[0 : nb * 2 : 2])
+    ib = np.array(ix[1 : nb * 2 : 2])
     Pm = rtk.P.reshape(nx, nx)  # Pm[col][row]
     y = [rtk.x[ix[i * 2]] - rtk.x[ix[i * 2 + 1]] for i in range(nb)]
     # DP[i+j*nb] = P[ia[i],na+j] - P[ib[i],na+j]  (rows of P)
@@ -1215,14 +1975,26 @@ def resamb_LAMBDA(rtk, bias, xa, gps: int, glo: int, sbs: int) -> int:
                 matmul("NN", na, 1, nb, Qab, db, rtk.xa, -1)
                 matmul("NN", na, nb, nb, Qab, Qb, QQ)
                 matmul("NT", na, na, nb, QQ, Qab, rtk.Pa, -1)
-                trace(3, "resamb : validation ok (nb=%d ratio=%.2f thresh=%.2f s=%.2f/%.2f)\n" % (
-                    nb, 0.0 if s[0] == 0.0 else s[1] / s[0], rtk.sol.thres, s[0], s[1]))
+                trace(
+                    3,
+                    "resamb : validation ok (nb=%d ratio=%.2f thresh=%.2f s=%.2f/%.2f)\n"
+                    % (
+                        nb,
+                        0.0 if s[0] == 0.0 else s[1] / s[0],
+                        rtk.sol.thres,
+                        s[0],
+                        s[1],
+                    ),
+                )
                 restamb(rtk, bias, nb, xa)
             else:
                 nb = 0
         else:
-            errmsg(rtk, "ambiguity validation failed (nb=%d ratio=%.2f thresh=%.2f s=%.2f/%.2f)\n" % (
-                nb, s[1] / s[0], rtk.sol.thres, s[0], s[1]))
+            errmsg(
+                rtk,
+                "ambiguity validation failed (nb=%d ratio=%.2f thresh=%.2f s=%.2f/%.2f)\n"
+                % (nb, s[1] / s[0], rtk.sol.thres, s[0], s[1]),
+            )
             nb = 0
     else:
         errmsg(rtk, "lambda error (info=%d)\n" % info)
@@ -1231,13 +2003,29 @@ def resamb_LAMBDA(rtk, bias, xa, gps: int, glo: int, sbs: int) -> int:
 
 
 def manage_amb_LAMBDA(rtk, bias, xa, sat, nf: int, ns: int) -> int:
+    """
+    Resolve integer ambiguities by LAMBDA with partial fixing and several attempts.
+
+    :param rtk_t rtk: RTK control struct
+    :param list bias: fixed ambiguities
+    :param numpy.ndarray xa: fixed states
+    :param list sat: satellite numbers
+    :param int nf: number of frequencies
+    :param int ns: number of satellites
+    :return: number of fixed ambiguities (0: not fixed)
+    :rtype: int
+    """
     posvar = 0.0
     for i in range(3):
         posvar = f32(posvar + rtk.P[i + i * rtk.nx])
     posvar = f32(posvar / 3.0)
     trace(3, "posvar=%.6f\n" % posvar)
-    if (rtk.opt.mode <= PMODE_DGPS or rtk.opt.modear == ARMODE_OFF or
-            rtk.opt.thresar[0] < 1.0 or posvar > rtk.opt.thresar[1]):
+    if (
+        rtk.opt.mode <= PMODE_DGPS
+        or rtk.opt.modear == ARMODE_OFF
+        or rtk.opt.thresar[0] < 1.0
+        or posvar > rtk.opt.thresar[1]
+    ):
         trace(3, "Skip AR\n")
         rtk.sol.ratio = 0.0
         rtk.sol.prev_ratio1 = rtk.sol.prev_ratio2 = 0.0
@@ -1271,17 +2059,33 @@ def manage_amb_LAMBDA(rtk, bias, xa, sat, nf: int, ns: int) -> int:
             trace(3, "AR: exclude sat %d\n" % excsat)
         rtk.excsat = excsat
     gps1 = 1
-    glo1 = 1 if ((rtk.opt.navsys & SYS_GLO) and rtk.opt.glomodear != GLO_ARMODE_OFF and
-                 (rtk.opt.glomodear != GLO_ARMODE_FIXHOLD or rtk.holdamb)) else 0
-    sbas1 = glo1 if (rtk.opt.navsys & SYS_GLO) else (1 if (rtk.opt.navsys & SYS_SBS) else 0)
+    glo1 = (
+        1
+        if (
+            (rtk.opt.navsys & SYS_GLO)
+            and rtk.opt.glomodear != GLO_ARMODE_OFF
+            and (rtk.opt.glomodear != GLO_ARMODE_FIXHOLD or rtk.holdamb)
+        )
+        else 0
+    )
+    sbas1 = (
+        glo1 if (rtk.opt.navsys & SYS_GLO) else (1 if (rtk.opt.navsys & SYS_SBS) else 0)
+    )
     nb = resamb_LAMBDA(rtk, bias, xa, gps1, glo1, sbas1)
     ratio1 = rtk.sol.ratio
     if rtk.opt.arfilter:
         rerun = 0
-        if (nb >= 0 and rtk.sol.prev_ratio2 >= rtk.sol.thres and
-                ((rtk.sol.ratio < rtk.sol.thres) or
-                 (rtk.sol.ratio < rtk.opt.thresar[0] * 1.1 and
-                  rtk.sol.ratio < rtk.sol.prev_ratio1 / 2.0))):
+        if (
+            nb >= 0
+            and rtk.sol.prev_ratio2 >= rtk.sol.thres
+            and (
+                (rtk.sol.ratio < rtk.sol.thres)
+                or (
+                    rtk.sol.ratio < rtk.opt.thresar[0] * 1.1
+                    and rtk.sol.ratio < rtk.sol.prev_ratio1 / 2.0
+                )
+            )
+        ):
             trace(3, "low ratio: check for new sat\n")
             dly = 2
             for i in range(ns):
@@ -1297,13 +2101,20 @@ def manage_amb_LAMBDA(rtk, bias, xa, sat, nf: int, ns: int) -> int:
             trace(3, "rerun AR with new sats removed\n")
             nb = resamb_LAMBDA(rtk, bias, xa, gps1, glo1, sbas1)
     rtk.sol.prev_ratio1 = ratio1
-    if ((rtk.opt.navsys & SYS_GLO) and rtk.opt.glomodear == GLO_ARMODE_FIXHOLD and
-            rtk.sol.ratio < rtk.sol.thres):
+    if (
+        (rtk.opt.navsys & SYS_GLO)
+        and rtk.opt.glomodear == GLO_ARMODE_FIXHOLD
+        and rtk.sol.ratio < rtk.sol.thres
+    ):
         glo2 = sbas2 = 0
         gps2 = 0 if (rtk.opt.gpsmodear == 0 and rtk.sol.ratio >= rtk.sol.thres) else 1
         if glo1 != glo2 or gps1 != gps2:
             nb = resamb_LAMBDA(rtk, bias, xa, gps2, glo2, sbas2)
-    if excsat and rtk.sol.ratio < rtk.sol.thres and rtk.sol.ratio < (1.5 * rtk.sol.prev_ratio2):
+    if (
+        excsat
+        and rtk.sol.ratio < rtk.sol.thres
+        and rtk.sol.ratio < (1.5 * rtk.sol.prev_ratio2)
+    ):
         for f in range(nf):
             rtk.ssat[excsat - 1].lock[f] = lockc[f]
         trace(3, "AR: restore sat %d\n" % excsat)
@@ -1313,6 +2124,18 @@ def manage_amb_LAMBDA(rtk, bias, xa, sat, nf: int, ns: int) -> int:
 
 
 def valpos(rtk, v, R, vflg, nv: int, thres: float) -> int:
+    """
+    Validate the solution.
+
+    :param rtk_t rtk: RTK control struct
+    :param list v: residuals (m)
+    :param numpy.ndarray R: measurement error covariance matrix
+    :param list vflg: flags of the valid double differences
+    :param int nv: number of measurements
+    :param float thres: threshold
+    :return: always 1
+    :rtype: int
+    """
     fact = thres * thres
     for i in range(nv):
         if v[i] * v[i] <= fact * R[i + i * nv]:
@@ -1322,12 +2145,26 @@ def valpos(rtk, v, R, vflg, nv: int, thres: float) -> int:
         typ = (vflg[i] >> 4) & 0xF
         freq = vflg[i] & 0xF
         stype = "L" if typ == 0 else ("P" if typ == 1 else "C")
-        errmsg(rtk, "large residual (sat=%2d-%2d %s%d v=%6.3f sig=%.3f)\n" % (
-            sat1, sat2, stype, freq + 1, v[i], SQRT(R[i + i * nv])))
+        errmsg(
+            rtk,
+            "large residual (sat=%2d-%2d %s%d v=%6.3f sig=%.3f)\n"
+            % (sat1, sat2, stype, freq + 1, v[i], SQRT(R[i + i * nv])),
+        )
     return 1
 
 
 def relpos(rtk, obs, nu: int, nr: int, nav) -> int:
+    """
+    Relative positioning.
+
+    :param rtk_t rtk: RTK control struct
+    :param list obs: observation data records
+    :param int nu: number of rover observations
+    :param int nr: number of base station observations
+    :param nav_t nav: navigation data
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     opt = rtk.opt
     time = obs[0].time
     n = nu + nr
@@ -1354,9 +2191,30 @@ def relpos(rtk, obs, nu: int, nr: int, nav) -> int:
             ss.snr_rover[j] = 0
             ss.snr_base[j] = 0
     satposs(time, obs, n, nav, opt.sateph, rs, dts, var, svh)
-    if not zdres(1, obs, nr, rs, dts, var, svh, nav, rtk.rb, opt, y, e, azel, freq,
-                 oo=nu, ro=nu * 6, do=nu * 2, vo=nu, yo=nu * nf * 2, eo=nu * 3, ao=nu * 2,
-                 fo=nu * nf):
+    if not zdres(
+        1,
+        obs,
+        nr,
+        rs,
+        dts,
+        var,
+        svh,
+        nav,
+        rtk.rb,
+        opt,
+        y,
+        e,
+        azel,
+        freq,
+        oo=nu,
+        ro=nu * 6,
+        do=nu * 2,
+        vo=nu,
+        yo=nu * nf * 2,
+        eo=nu * 3,
+        ao=nu * 2,
+        fo=nu * nf,
+    ):
         errmsg(rtk, "initial base station position error\n")
         return 0
     if opt.intpref:
@@ -1392,7 +2250,9 @@ def relpos(rtk, obs, nu: int, nr: int, nav) -> int:
             errmsg(rtk, "rover initial position error\n")
             stat = SOLQ_NONE
             break
-        nv = ddres(rtk, obs, dt, xp, Pp, sat, y, e, azel, freq, iu, ir, ns, v, H, R, vflg)
+        nv = ddres(
+            rtk, obs, dt, xp, Pp, sat, y, e, azel, freq, iu, ir, ns, v, H, R, vflg
+        )
         if nv < 4:
             errmsg(rtk, "not enough double-differenced residual, n=%d\n" % nv)
             stat = SOLQ_NONE
@@ -1403,8 +2263,12 @@ def relpos(rtk, obs, nu: int, nr: int, nav) -> int:
             errmsg(rtk, "filter error (info=%d)\n" % info)
             stat = SOLQ_NONE
             break
-    if stat != SOLQ_NONE and zdres(0, obs, nu, rs, dts, var, svh, nav, xp, opt, y, e, azel, freq):
-        nv = ddres(rtk, obs, dt, xp, Pp, sat, y, e, azel, freq, iu, ir, ns, v, None, R, vflg)
+    if stat != SOLQ_NONE and zdres(
+        0, obs, nu, rs, dts, var, svh, nav, xp, opt, y, e, azel, freq
+    ):
+        nv = ddres(
+            rtk, obs, dt, xp, Pp, sat, y, e, azel, freq, iu, ir, ns, v, None, R, vflg
+        )
         if valpos(rtk, v, R, vflg, nv, 4.0):
             rtk.x[:] = xp
             rtk.P[:] = Pp
@@ -1429,8 +2293,25 @@ def relpos(rtk, obs, nu: int, nr: int, nav) -> int:
     if stat == SOLQ_FLOAT:
         if manage_amb_LAMBDA(rtk, bias, xa, sat, nf, ns) > 1:
             if zdres(0, obs, nu, rs, dts, var, svh, nav, xa, opt, y, e, azel, freq):
-                nv = ddres(rtk, obs, dt, xa, Pp, sat, y, e, azel, freq, iu, ir, ns, v, None, R,
-                           vflg)
+                nv = ddres(
+                    rtk,
+                    obs,
+                    dt,
+                    xa,
+                    Pp,
+                    sat,
+                    y,
+                    e,
+                    azel,
+                    freq,
+                    iu,
+                    ir,
+                    ns,
+                    v,
+                    None,
+                    R,
+                    vflg,
+                )
                 if valpos(rtk, v, R, vflg, nv, 4.0):
                     rtk.nfix += 1
                     if rtk.nfix >= rtk.opt.minfix:
@@ -1438,7 +2319,9 @@ def relpos(rtk, obs, nu: int, nr: int, nav) -> int:
                             holdamb(rtk, xa)
                         if rtk.opt.mode == PMODE_STATIC_START:
                             rtk.opt.mode = PMODE_KINEMA
-                            trace(3, "Fix and hold complete: switch to kinematic mode\n")
+                            trace(
+                                3, "Fix and hold complete: switch to kinematic mode\n"
+                            )
                     stat = SOLQ_FIX
     if stat == SOLQ_FIX:
         na = rtk.na
@@ -1493,8 +2376,14 @@ def relpos(rtk, obs, nu: int, nr: int, nav) -> int:
 
 
 def rtkinit(rtk, opt):
-    """initialize RTK control struct"""
-    from pyrtklib.rtklib.ppp import pppnx  # pylint: disable=import-outside-toplevel
+    """
+    Initialize the RTK control struct.
+
+    :param rtk_t rtk: RTK control/result struct
+    :param prcopt_t opt: positioning options (see rtklib.h)
+    """
+    from pyrtklib.rtklib.ppp import pppnx
+
     trace(3, "rtkinit :\n")
     rtk.sol = sol_t()
     rtk.rb = [0.0] * 6
@@ -1521,15 +2410,34 @@ def rtkinit(rtk, opt):
 
 
 def rtkfree(rtk):
+    """
+    Free RTK control.
+
+    :param rtk_t rtk: RTK control/result struct
+    """
     rtk.nx = rtk.na = 0
     rtk.x = rtk.P = rtk.xa = rtk.Pa = None
 
 
 def rtkpos(rtk, obs, n: int, nav) -> int:
-    """precise positioning for one epoch of observation data"""
+    """
+    Precise positioning for one epoch of observation data.
+
+    :param rtk_t rtk: RTK control/result struct, updated
+    :param list obs: observation data records of an epoch, sorted by receiver (rcv=1:
+        rover, 2: base) and satellite
+    :param int n: number of observation data
+    :param nav_t nav: navigation messages
+    :return: status (0: no solution, 1: valid solution)
+    :rtype: int
+    """
     opt = rtk.opt
     trace(3, "rtkpos  : time=%s n=%d\n" % (time2str(obs[0].time, 3), n))
-    if opt.refpos <= POSOPT_RINEX and opt.mode != PMODE_SINGLE and opt.mode != PMODE_MOVEB:
+    if (
+        opt.refpos <= POSOPT_RINEX
+        and opt.mode != PMODE_SINGLE
+        and opt.mode != PMODE_MOVEB
+    ):
         for i in range(6):
             rtk.rb[i] = opt.rb[i] if i < 3 else 0.0
     nu = 0
@@ -1556,16 +2464,17 @@ def rtkpos(rtk, obs, n: int, nav) -> int:
             initx(rtk, rtk.sol.rr[i], VAR_POS, i)
         if rtk.opt.dynamics:
             for i in range(3, 6):
-                initx(rtk, 1E-6, VAR_VEL, i)
+                initx(rtk, 1e-6, VAR_VEL, i)
             for i in range(6, 9):
-                initx(rtk, 1E-6, VAR_ACC, i)
+                initx(rtk, 1e-6, VAR_ACC, i)
     if opt.mode == PMODE_SINGLE:
         outsolstat(rtk, nav)
         return 1
     if not opt.outsingle:
         rtk.sol.stat = SOLQ_NONE
     if opt.mode >= PMODE_PPP_KINEMA:
-        from pyrtklib.rtklib.ppp import pppos  # pylint: disable=import-outside-toplevel
+        from pyrtklib.rtklib.ppp import pppos
+
         pppos(rtk, obs, nu, nav)
         outsolstat(rtk, nav)
         return 1

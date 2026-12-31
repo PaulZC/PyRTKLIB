@@ -16,17 +16,43 @@ dgps_t.
 Copyright (C) 2009-2014 T.Takasu (BSD-2-Clause). Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-locals,too-many-statements,too-many-branches
-
 import math
 
 from pyrtklib.rtklib.rtkcmn import (
-    adjgpsweek, decode_word, getbits, getbitu, gpst2time, satno, time2gpst, timeadd,
-    timediff, timeget, trace, utc2gpst,
+    adjgpsweek,
+    decode_word,
+    getbits,
+    getbitu,
+    gpst2time,
+    satno,
+    time2gpst,
+    timeadd,
+    timediff,
+    timeget,
+    trace,
+    utc2gpst,
 )
 from pyrtklib.rtklib.rtklib_h import (
-    CLIGHT, CODE_L1C, CODE_L1P, CODE_L2C, CODE_L2P, FREQL1, FREQL2, LLI_SLIP, MAXOBS,
-    NFREQ, P2_5, P2_19, P2_29, P2_31, P2_33, P2_43, P2_55, SC2RAD, SYS_GLO, SYS_GPS,
+    CLIGHT,
+    CODE_L1C,
+    CODE_L1P,
+    CODE_L2C,
+    CODE_L2P,
+    FREQL1,
+    FREQL2,
+    LLI_SLIP,
+    MAXOBS,
+    NFREQ,
+    P2_5,
+    P2_19,
+    P2_29,
+    P2_31,
+    P2_33,
+    P2_43,
+    P2_55,
+    SC2RAD,
+    SYS_GLO,
+    SYS_GPS,
     eph_t,
 )
 
@@ -38,7 +64,12 @@ def _floor(x: float) -> float:
 
 
 def adjhour(rtcm, zcnt: float):
-    """adjust hourly rollover of rtcm 2 time"""
+    """
+    Adjust hourly rollover of RTCM 2 time.
+
+    :param rtcm_t rtcm: RTCM control struct
+    :param float zcnt: modified Z-count (x0.6 s)
+    """
     if rtcm.time.time == 0:
         rtcm.time = utc2gpst(timeget())
     tow, week = time2gpst(rtcm.time)
@@ -52,7 +83,15 @@ def adjhour(rtcm, zcnt: float):
 
 
 def obsindex(obs, time, sat: int) -> int:
-    """get observation data index (clears NFREQ fields of a new entry)"""
+    """
+    Get the observation data index of a satellite, adding a record if it is new.
+
+    :param obs_t obs: observation data
+    :param gtime_t time: time
+    :param int sat: satellite number
+    :return: index (-1: buffer full)
+    :rtype: int
+    """
     for i in range(obs.n):
         if obs.data[i].sat == sat:
             return i
@@ -71,7 +110,13 @@ def obsindex(obs, time, sat: int) -> int:
 
 
 def decode_type1(rtcm) -> int:
-    """decode type 1/9: differential gps correction/partial correction set"""
+    """
+    Decode type 1/9: differential GPS correction/partial correction set.
+
+    :param rtcm_t rtcm: RTCM control struct
+    :return: status (7: DGPS corrections)
+    :rtype: int
+    """
     b = rtcm.buff
     i = 48
     trace(4, "decode_type1: len=%d\n" % rtcm.len)
@@ -100,7 +145,13 @@ def decode_type1(rtcm) -> int:
 
 
 def decode_type3(rtcm) -> int:
-    """decode type 3: reference station parameter"""
+    """
+    Decode type 3: reference station parameter.
+
+    :param rtcm_t rtcm: RTCM control struct
+    :return: status (-1: error message, 5: station parameters)
+    :rtype: int
+    """
     b = rtcm.buff
     i = 48
     trace(4, "decode_type3: len=%d\n" % rtcm.len)
@@ -115,7 +166,13 @@ def decode_type3(rtcm) -> int:
 
 
 def decode_type14(rtcm) -> int:
-    """decode type 14: gps time of week"""
+    """
+    Decode type 14: GPS time of week.
+
+    :param rtcm_t rtcm: RTCM control struct
+    :return: status (-1: error message, 6: time parameter)
+    :rtype: int
+    """
     b = rtcm.buff
     i = 48
     trace(4, "decode_type14: len=%d\n" % rtcm.len)
@@ -134,7 +191,13 @@ def decode_type14(rtcm) -> int:
 
 
 def decode_type16(rtcm) -> int:
-    """decode type 16: gps special message"""
+    """
+    Decode type 16: GPS special message.
+
+    :param rtcm_t rtcm: RTCM control struct
+    :return: status (9: special message)
+    :rtype: int
+    """
     b = rtcm.buff
     i = 48
     n = 0
@@ -145,19 +208,26 @@ def decode_type16(rtcm) -> int:
         n += 1
         i += 8
     if 0 in chars:
-        chars = chars[:chars.index(0)]
+        chars = chars[: chars.index(0)]
     rtcm.msg = bytes(chars).decode("latin-1")
     trace(3, "rtcm2 16 message: %s\n" % rtcm.msg)
     return 9
 
 
 def decode_type17(rtcm) -> int:
-    """decode type 17: gps ephemerides"""
+    """
+    Decode type 17: GPS ephemeris.
+
+    :param rtcm_t rtcm: RTCM control struct
+    :return: status (-1: error message, 2: ephemeris)
+    :rtype: int
+    """
     b = rtcm.buff
     eph = eph_t()
     i = 48
     trace(4, "decode_type17: len=%d\n" % rtcm.len)
     if i + 480 <= rtcm.len * 8:
+
         def u(n):
             nonlocal i
             v = getbitu(b, i, n)
@@ -169,6 +239,7 @@ def decode_type17(rtcm) -> int:
             v = getbits(b, i, n)
             i += n
             return v
+
         week = u(10)
         eph.idot = s(14) * P2_43 * SC2RAD
         eph.iode = u(8)
@@ -233,7 +304,14 @@ def _head1819(rtcm, name: str):
 
 
 def decode_type18(rtcm) -> int:
-    """decode type 18: rtk uncorrected carrier-phase"""
+    """
+    Decode type 18: RTK uncorrected carrier-phase.
+
+    :param rtcm_t rtcm: RTCM control struct
+    :return: status (-1: error message, 0: more messages follow for the epoch, 1:
+        observation data)
+    :rtype: int
+    """
     b = rtcm.buff
     sync = 1
     if rtcm.obsflag:
@@ -244,7 +322,7 @@ def decode_type18(rtcm) -> int:
         return -1
     freq, usec = h
     i = 72
-    rtime = timeadd(rtcm.time, usec * 1E-6)
+    rtime = timeadd(rtcm.time, usec * 1e-6)
     while i + 48 <= rtcm.len * 8:
         sync = getbitu(b, i, 1)
         code = getbitu(b, i + 1, 1)
@@ -261,22 +339,32 @@ def decode_type18(rtcm) -> int:
             continue
         time = utc2gpst(rtime) if sys else rtime
         tt = timediff(time, rtcm.obs.data[0].time)
-        if abs(tt) > 1E-9:
+        if abs(tt) > 1e-9:
             rtcm.obs.n = rtcm.obsflag = 0
         index = obsindex(rtcm.obs, time, sat)
         if index >= 0:
             d = rtcm.obs.data[index]
             d.L[freq] = -cp / 256.0
             d.LLI[freq] = LLI_SLIP if rtcm.loss[sat - 1][freq] != loss else 0
-            d.code[freq] = (CODE_L1P if code else CODE_L1C) if not freq else \
-                (CODE_L2P if code else CODE_L2C)
+            d.code[freq] = (
+                (CODE_L1P if code else CODE_L1C)
+                if not freq
+                else (CODE_L2P if code else CODE_L2C)
+            )
             rtcm.loss[sat - 1][freq] = loss
     rtcm.obsflag = 0 if sync else 1
     return 0 if sync else 1
 
 
 def decode_type19(rtcm) -> int:
-    """decode type 19: rtk uncorrected pseudorange"""
+    """
+    Decode type 19: RTK uncorrected pseudorange.
+
+    :param rtcm_t rtcm: RTCM control struct
+    :return: status (-1: error message, 0: more messages follow for the epoch, 1:
+        observation data)
+    :rtype: int
+    """
     b = rtcm.buff
     sync = 1
     trace(4, "decode_type19: len=%d\n" % rtcm.len)
@@ -300,11 +388,11 @@ def decode_type19(rtcm) -> int:
         if not sat:
             trace(2, "rtcm2 19 satellite number error: sys=%d prn=%d\n" % (sys, prn))
             continue
-        time = timeadd(rtcm.time, usec * 1E-6)
+        time = timeadd(rtcm.time, usec * 1e-6)
         if sys:
             time = utc2gpst(time)
         tt = timediff(time, rtcm.obs.data[0].time)
-        if abs(tt) > 1E-9:
+        if abs(tt) > 1e-9:
             rtcm.obs.n = rtcm.obsflag = 0
         index = obsindex(rtcm.obs, time, sat)
         if index >= 0:
@@ -312,12 +400,17 @@ def decode_type19(rtcm) -> int:
             P = pr * 0.02
             d.P[freq] = P
             lcode = d.code[freq]
-            pcode = (CODE_L1P if code else CODE_L1C) if not freq else \
-                (CODE_L2P if code else CODE_L2C)
+            pcode = (
+                (CODE_L1P if code else CODE_L1C)
+                if not freq
+                else (CODE_L2P if code else CODE_L2C)
+            )
             d.code[freq] = pcode
             if lcode > 0:
                 if pcode != lcode:
-                    trace(2, "rtcm2 19 code mismatch Lcode=%d Pcode=%d\n" % (lcode, pcode))
+                    trace(
+                        2, "rtcm2 19 code mismatch Lcode=%d Pcode=%d\n" % (lcode, pcode)
+                    )
                 L = d.L[freq]
                 lam = CLIGHT / FREQL2 if freq else CLIGHT / FREQL1
                 n = _floor((P / lam - L) / 8388608.0 + 0.5)
@@ -327,7 +420,13 @@ def decode_type19(rtcm) -> int:
 
 
 def decode_type22(rtcm) -> int:
-    """decode type 22: extended reference station parameter"""
+    """
+    Decode type 22: extended reference station parameter.
+
+    :param rtcm_t rtcm: RTCM control struct
+    :return: status (-1: error message, 5: station parameters)
+    :rtype: int
+    """
     b = rtcm.buff
     dl = [[0.0] * 3 for _ in range(2)]
     hgt = 0.0
@@ -361,15 +460,37 @@ def _not_supported(rtcm) -> int:  # pylint: disable=unused-argument
     return 0
 
 
-_DECODE = {1: decode_type1, 3: decode_type3, 9: decode_type1, 14: decode_type14,
-           16: decode_type16, 17: decode_type17, 18: decode_type18, 19: decode_type19,
-           22: decode_type22, 23: _not_supported, 24: _not_supported,
-           31: _not_supported, 32: _not_supported, 34: _not_supported,
-           36: _not_supported, 37: _not_supported, 59: _not_supported}
+_DECODE = {
+    1: decode_type1,
+    3: decode_type3,
+    9: decode_type1,
+    14: decode_type14,
+    16: decode_type16,
+    17: decode_type17,
+    18: decode_type18,
+    19: decode_type19,
+    22: decode_type22,
+    23: _not_supported,
+    24: _not_supported,
+    31: _not_supported,
+    32: _not_supported,
+    34: _not_supported,
+    36: _not_supported,
+    37: _not_supported,
+    59: _not_supported,
+}
 
 
 def decode_rtcm2(rtcm) -> int:
-    """decode rtcm ver.2 message"""
+    """
+    Decode RTCM ver.2 message.
+
+    :param rtcm_t rtcm: RTCM control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 5: station parameters, 7: DGPS corrections, 9: special message, 10:
+        SSR message)
+    :rtype: int
+    """
     b = rtcm.buff
     type_ = getbitu(b, 8, 6)
     trace(3, "decode_rtcm2: type=%2d len=%3d\n" % (type_, rtcm.len))
@@ -387,12 +508,17 @@ def decode_rtcm2(rtcm) -> int:
     rtcm.stah = stah
     if rtcm.outtype:
         rtcm.msgtype = "RTCM %2d (%4d) zcnt=%7.1f staid=%3d seqno=%d" % (
-            type_, rtcm.len, zcnt, staid, seqno)
+            type_,
+            rtcm.len,
+            zcnt,
+            staid,
+            seqno,
+        )
     if type_ in (3, 22, 23, 24):
-        if rtcm.staid != 0 and staid != rtcm.staid:
+        if rtcm.staid not in (0, staid):
             trace(2, "rtcm2 station id changed: %d->%d\n" % (rtcm.staid, staid))
         rtcm.staid = staid
-    if rtcm.staid != 0 and staid != rtcm.staid:
+    if rtcm.staid not in (0, staid):
         trace(2, "rtcm2 station id invalid: %d %d\n" % (staid, rtcm.staid))
         return -1
     f = _DECODE.get(type_)
@@ -406,7 +532,16 @@ def decode_rtcm2(rtcm) -> int:
 
 
 def input_rtcm2(rtcm, data: int) -> int:
-    """input RTCM 2 message from stream (one byte)"""
+    """
+    Input RTCM 2 message from stream (one byte).
+
+    :param rtcm_t rtcm: RTCM control struct
+    :param int data: data byte (0-255)
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 5: station position/antenna parameters, 6: time parameter, 7: DGPS
+        corrections, 9: special message)
+    :rtype: int
+    """
     trace(5, "input_rtcm2: data=%02x\n" % data)
     if (data & 0xC0) != 0x40:
         return 0
@@ -445,7 +580,14 @@ def input_rtcm2(rtcm, data: int) -> int:
 
 
 def input_rtcm2f(rtcm, fp) -> int:
-    """input RTCM 2 message from file (fp: rtcm.CFile)"""
+    """
+    Input RTCM 2 message from file (fp: rtcm.CFile).
+
+    :param rtcm_t rtcm: RTCM control struct
+    :param CFile fp: file object
+    :return: status (-2: end of file, -1 and above: same as input_rtcm2())
+    :rtype: int
+    """
     trace(4, "input_rtcm2f: data=%02x\n" % 0)
     data = fp.data
     for _ in range(4096):
@@ -460,7 +602,15 @@ def input_rtcm2f(rtcm, fp) -> int:
 
 
 def gen_rtcm2(rtcm, type_: int, sync: int) -> int:
-    """generate RTCM 2 message (not yet implemented in RTKLIB: returns 0)"""
+    """
+    Generate an RTCM 2 message (not implemented in RTKLIB).
+
+    :param rtcm_t rtcm: RTCM control struct
+    :param int type_: type
+    :param int sync: synchronous GNSS flag (1: more messages follow for the same epoch)
+    :return: always 0
+    :rtype: int
+    """
     trace(4, "gen_rtcm2: type=%d sync=%d\n" % (type_, sync))
     rtcm.nbit = rtcm.len = rtcm.nbyte = 0
     return 0

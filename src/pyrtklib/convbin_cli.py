@@ -5,13 +5,16 @@ Python port of RTKLIB app/consapp/convbin/convbin.c (rtklibexplorer 2.5.1).
 Copyright (C) 2007-2020 by T.TAKASU, All rights reserved. (BSD-2-Clause)
 See LICENSE.md.
 
-usage: python -m pyrtklib convbin [option ...] file      (same options as C convbin)
+Usage::
 
-Python port additions:
-  --keepfcn   keep the GLONASS frequency channel numbers found in the scan pass,
-              so that GLONASS carrier phase is written before the first 1020
-              message (the RTKCONV-EX 2.5.0 behaviour). Off by default, as in
-              the C convbin 2.5.1.
+    python -m pyrtklib convbin [option ...] file
+
+Same options as C convbin.
+
+The Python port adds the option ``--keepfcn``. It keeps the GLONASS frequency
+channel numbers found in the scan pass, so that GLONASS carrier phase is written
+before the first 1020 message (the RTKCONV-EX 2.5.0 behaviour). It is off by
+default, as in the C convbin 2.5.1.
 """
 
 import math
@@ -22,17 +25,64 @@ import time as _time
 from pyrtklib.rtklib.convrnx import convrnx
 from pyrtklib.rtklib.rinex import rnxcomment
 from pyrtklib.rtklib.rtkcmn import (
-    epoch2time, expath, obs2code, satid2no, set_showmsg, timeadd, traceclose, traceopen, tracelevel,
-    utc2gpst, formatstrs,
+    epoch2time,
+    expath,
+    obs2code,
+    satid2no,
+    set_showmsg,
+    timeadd,
+    traceclose,
+    traceopen,
+    tracelevel,
+    utc2gpst,
+    formatstrs,
 )
 from pyrtklib.rtklib.rtklib_h import (
-    CODE_NONE, FREQTYPE_ALL, FREQTYPE_L1, FREQTYPE_L2, FREQTYPE_L3, FREQTYPE_L4,
-    FREQTYPE_L5, MAXCODE, OBSTYPE_CP, OBSTYPE_DOP, OBSTYPE_PR, OBSTYPE_SNR,
-    PATCH_LEVEL, RNX_NUMSYS, RNX_SYS_CMP, RNX_SYS_GAL, RNX_SYS_GLO, RNX_SYS_GPS,
-    RNX_SYS_IRN, RNX_SYS_QZS, RNX_SYS_SBS, STRFMT_BINEX, STRFMT_CRES, STRFMT_JAVAD,
-    STRFMT_NVS, STRFMT_OEM4, STRFMT_RINEX, STRFMT_RT17, STRFMT_RTCM2, STRFMT_RTCM3,
-    STRFMT_SBP, STRFMT_SEPT, STRFMT_STQ, STRFMT_UBX, STRFMT_UNICORE, SYS_CMP, SYS_GAL,
-    SYS_GLO, SYS_GPS, SYS_IRN, SYS_QZS, SYS_SBS, VER_RTKLIB, gtime_t, rnxopt_t,
+    CODE_NONE,
+    FREQTYPE_ALL,
+    FREQTYPE_L1,
+    FREQTYPE_L2,
+    FREQTYPE_L3,
+    FREQTYPE_L4,
+    FREQTYPE_L5,
+    MAXCODE,
+    OBSTYPE_CP,
+    OBSTYPE_DOP,
+    OBSTYPE_PR,
+    OBSTYPE_SNR,
+    PATCH_LEVEL,
+    RNX_NUMSYS,
+    RNX_SYS_CMP,
+    RNX_SYS_GAL,
+    RNX_SYS_GLO,
+    RNX_SYS_GPS,
+    RNX_SYS_IRN,
+    RNX_SYS_QZS,
+    RNX_SYS_SBS,
+    STRFMT_BINEX,
+    STRFMT_CRES,
+    STRFMT_JAVAD,
+    STRFMT_NVS,
+    STRFMT_OEM4,
+    STRFMT_RINEX,
+    STRFMT_RT17,
+    STRFMT_RTCM2,
+    STRFMT_RTCM3,
+    STRFMT_SBP,
+    STRFMT_SEPT,
+    STRFMT_STQ,
+    STRFMT_UBX,
+    STRFMT_UNICORE,
+    SYS_CMP,
+    SYS_GAL,
+    SYS_GLO,
+    SYS_GPS,
+    SYS_IRN,
+    SYS_QZS,
+    SYS_SBS,
+    VER_RTKLIB,
+    gtime_t,
+    rnxopt_t,
 )
 
 try:
@@ -164,18 +214,25 @@ HELP = [
 
 
 def printhelp():
+    """Print the help text and exit."""
     for s in HELP:
         sys.stderr.write("%s\n" % s)
     sys.exit(0)
 
 
 def _atof(s):
-    from pyrtklib.rtklib.options import _atof as f  # pylint: disable=import-outside-toplevel
+    from pyrtklib.rtklib.options import (
+        _atof as f,
+    )
+
     return f(s)
 
 
 def _atoi(s):
-    from pyrtklib.rtklib.options import _atoi as f  # pylint: disable=import-outside-toplevel
+    from pyrtklib.rtklib.options import (
+        _atoi as f,
+    )
+
     return f(s)
 
 
@@ -199,6 +256,17 @@ def _sscanf_floats(s, sep, ep, n):
 
 
 def convbin(format_, opt, ifile, file, dir_):
+    """
+    Convert the input file as set by the command line options.
+
+    :param int format_: format (``STRFMT_???``)
+    :param rnxopt_t opt: RINEX options
+    :param str ifile: input file path
+    :param list file: output file paths ("": default names)
+    :param str dir_: directory
+    :return: exit status (0: ok, 1: error)
+    :rtype: int
+    """
     extnav = "N" if (opt.rnxver <= 299 or opt.navsys == SYS_GPS) else "P"
     extlog = "sbs"
     ifile_ = ifile.replace("*", "0")
@@ -221,8 +289,17 @@ def convbin(format_, opt, ifile, file, dir_):
         ofile[1] = "%r%n0.%y" + extnav
     elif deflt:
         ofile[1] = repl_ext(".nav")
-    for k, (letter, ext) in enumerate((("G", ".gnav"), ("H", ".hnav"), ("Q", ".qnav"),
-                                       ("L", ".lnav"), ("C", ".cnav"), ("I", ".inav")), 2):
+    for k, (letter, ext) in enumerate(
+        (
+            ("G", ".gnav"),
+            ("H", ".hnav"),
+            ("Q", ".qnav"),
+            ("L", ".lnav"),
+            ("C", ".cnav"),
+            ("I", ".inav"),
+        ),
+        2,
+    ):
         if file[k]:
             ofile[k] = file[k]
         elif opt.rnxver <= 299 and opt.staid:
@@ -240,12 +317,20 @@ def convbin(format_, opt, ifile, file, dir_):
         if not dir_ or not ofile[i]:
             continue
         p = ofile[i].rfind(FILEPATHSEP)
-        work = ofile[i][p + 1:] if p >= 0 else ofile[i]
+        work = ofile[i][p + 1 :] if p >= 0 else ofile[i]
         ofile[i] = "%s%s%s" % (dir_, FILEPATHSEP, work)
     sys.stderr.write("input file  : %s (%s)\n" % (ifile, formatstrs[format_]))
-    labels = ("->rinex obs : ", "->rinex nav : ", "->rinex gnav: ", "->rinex hnav: ",
-              "->rinex qnav: ", "->rinex lnav: ", "->rinex cnav: ", "->rinex inav: ",
-              "->sbas log  : ")
+    labels = (
+        "->rinex obs : ",
+        "->rinex nav : ",
+        "->rinex gnav: ",
+        "->rinex hnav: ",
+        "->rinex qnav: ",
+        "->rinex lnav: ",
+        "->rinex cnav: ",
+        "->rinex inav: ",
+        "->sbas log  : ",
+    )
     for i in range(NOUTFILE):
         if ofile[i]:
             sys.stderr.write("%s%s\n" % (labels[i], ofile[i]))
@@ -256,13 +341,27 @@ def convbin(format_, opt, ifile, file, dir_):
     return 1
 
 
-_SYSIDX = {'G': RNX_SYS_GPS, 'R': RNX_SYS_GLO, 'E': RNX_SYS_GAL, 'J': RNX_SYS_QZS,
-           'S': RNX_SYS_SBS, 'C': RNX_SYS_CMP, 'I': RNX_SYS_IRN}
+_SYSIDX = {
+    "G": RNX_SYS_GPS,
+    "R": RNX_SYS_GLO,
+    "E": RNX_SYS_GAL,
+    "J": RNX_SYS_QZS,
+    "S": RNX_SYS_SBS,
+    "C": RNX_SYS_CMP,
+    "I": RNX_SYS_IRN,
+}
 
 
 def setmask(arg, opt, mask):
+    """
+    Set signal mask.
+
+    :param str arg: argument text
+    :param rnxopt_t opt: RINEX options
+    :param list mask: signal mask
+    """
     for p in arg.split(","):
-        if len(p) < 4 or p[1] != 'L':
+        if len(p) < 4 or p[1] != "L":
             continue
         i = _SYSIDX.get(p[0])
         if i is None:
@@ -270,11 +369,17 @@ def setmask(arg, opt, mask):
         code = obs2code(p[2:])
         if code != CODE_NONE:
             m = list(opt.mask[i])
-            m[code - 1] = '1' if mask else '0'
+            m[code - 1] = "1" if mask else "0"
             opt.mask[i] = "".join(m)
 
 
 def setglofcn(arg, opt):
+    """
+    Set GLONASS frequency channel numbers from the option text.
+
+    :param str arg: argument text
+    :param opt: processing options
+    """
     parts = arg.split(",")
     for i in range(min(32, len(parts))):
         fcnstr = parts[i]
@@ -290,13 +395,21 @@ def setglofcn(arg, opt):
             continue
         fcn = int(t[:k])
         if fcn < -7 or fcn > 6:
-            sys.stderr.write("GLONASS R%02d fcn %d out of range [-7 to 6]\n" % (i + 1, fcn))
+            sys.stderr.write(
+                "GLONASS R%02d fcn %d out of range [-7 to 6]\n" % (i + 1, fcn)
+            )
             continue
         opt.glofcn[i] = fcn + 8
 
 
 def get_filetime(file):
-    """start time of input file (time-tag or modified time) -> gtime_t or None"""
+    """
+    Get the start time of an input file (time tag or modified time).
+
+    :param str file: file path
+    :return: start time, or None if the file cannot be read
+    :rtype: gtime_t or None
+    """
     paths = expath(file, 1)
     if not paths:
         return None
@@ -321,20 +434,52 @@ def get_filetime(file):
     return utc2gpst(epoch2time(ep))
 
 
-EXT_FMT = {".rtcm2": STRFMT_RTCM2, ".rtcm3": STRFMT_RTCM3, ".gps": STRFMT_OEM4,
-           ".ubx": STRFMT_UBX, ".sbp": STRFMT_SBP, ".bin": STRFMT_CRES, ".stq": STRFMT_STQ,
-           ".jps": STRFMT_JAVAD, ".bnx": STRFMT_BINEX, ".binex": STRFMT_BINEX,
-           ".rt17": STRFMT_RT17, ".sbf": STRFMT_SEPT, ".unc": STRFMT_UNICORE,
-           ".obs": STRFMT_RINEX, ".rnx": STRFMT_RINEX, ".nav": STRFMT_RINEX}
-NAME_FMT = {"rtcm2": STRFMT_RTCM2, "rtcm3": STRFMT_RTCM3, "nov": STRFMT_OEM4,
-            "ubx": STRFMT_UBX, "sbp": STRFMT_SBP, "hemis": STRFMT_CRES, "stq": STRFMT_STQ,
-            "javad": STRFMT_JAVAD, "nvs": STRFMT_NVS, "binex": STRFMT_BINEX,
-            "rt17": STRFMT_RT17, "sbf": STRFMT_SEPT, "unicore": STRFMT_UNICORE,
-            "rinex": STRFMT_RINEX}
+EXT_FMT = {
+    ".rtcm2": STRFMT_RTCM2,
+    ".rtcm3": STRFMT_RTCM3,
+    ".gps": STRFMT_OEM4,
+    ".ubx": STRFMT_UBX,
+    ".sbp": STRFMT_SBP,
+    ".bin": STRFMT_CRES,
+    ".stq": STRFMT_STQ,
+    ".jps": STRFMT_JAVAD,
+    ".bnx": STRFMT_BINEX,
+    ".binex": STRFMT_BINEX,
+    ".rt17": STRFMT_RT17,
+    ".sbf": STRFMT_SEPT,
+    ".unc": STRFMT_UNICORE,
+    ".obs": STRFMT_RINEX,
+    ".rnx": STRFMT_RINEX,
+    ".nav": STRFMT_RINEX,
+}
+NAME_FMT = {
+    "rtcm2": STRFMT_RTCM2,
+    "rtcm3": STRFMT_RTCM3,
+    "nov": STRFMT_OEM4,
+    "ubx": STRFMT_UBX,
+    "sbp": STRFMT_SBP,
+    "hemis": STRFMT_CRES,
+    "stq": STRFMT_STQ,
+    "javad": STRFMT_JAVAD,
+    "nvs": STRFMT_NVS,
+    "binex": STRFMT_BINEX,
+    "rt17": STRFMT_RT17,
+    "sbf": STRFMT_SEPT,
+    "unicore": STRFMT_UNICORE,
+    "rinex": STRFMT_RINEX,
+}
 
 
 def cmdopts(argv, opt, st):
-    """parse options -> format (-1: unknown); st: dict with ifile, ofile, dir, trace"""
+    """
+    Parse the command line options.
+
+    :param list argv: command line arguments (None: sys.argv)
+    :param rnxopt_t opt: RINEX options
+    :param dict st: dict that receives ifile, ofile, dir and trace
+    :return: input format (``STRFMT_???``, -1: unknown)
+    :rtype: int
+    """
     eps = [1980, 1, 1, 0, 0, 0]
     epe = [2037, 12, 31, 0, 0, 0]
     epr = [2010, 1, 1, 0, 0, 0]
@@ -458,8 +603,15 @@ def cmdopts(argv, opt, st):
         elif a == "-y" and has1:
             i += 1
             s = argv[i]
-            m = {"G": SYS_GPS, "R": SYS_GLO, "E": SYS_GAL, "J": SYS_QZS, "S": SYS_SBS,
-                 "C": SYS_CMP, "I": SYS_IRN}.get(s, 0)
+            m = {
+                "G": SYS_GPS,
+                "R": SYS_GLO,
+                "E": SYS_GAL,
+                "J": SYS_QZS,
+                "S": SYS_SBS,
+                "C": SYS_CMP,
+                "I": SYS_IRN,
+            }.get(s, 0)
             opt.navsys &= ~m
         elif a == "--glofcn" and has1:
             i += 1
@@ -488,8 +640,18 @@ def cmdopts(argv, opt, st):
         i += 1
     if span > 0.0 and opt.ts.time:
         opt.te = timeadd(opt.ts, span * 3600.0 - 1e-3)
-    for k, f in enumerate((FREQTYPE_L1, FREQTYPE_L2, FREQTYPE_L3, FREQTYPE_L4, FREQTYPE_L5,
-                           FREQTYPE_L6, FREQTYPE_ALL), 1):
+    for k, f in enumerate(
+        (
+            FREQTYPE_L1,
+            FREQTYPE_L2,
+            FREQTYPE_L3,
+            FREQTYPE_L4,
+            FREQTYPE_L5,
+            FREQTYPE_L6,
+            FREQTYPE_ALL,
+        ),
+        1,
+    ):
         if nf >= k:
             opt.freqtype |= f
     if opt.trtcm.time == 0:
@@ -525,6 +687,14 @@ def _showmsg(msg):
 
 
 def main(argv=None):
+    """
+    Main entry point of the command line tool.
+
+    :param argv: command line arguments (None: sys.argv)
+    :type argv: list or None
+    :return: exit status (0: ok)
+    :rtype: int
+    """
     set_showmsg(_showmsg)
     if argv is None:
         argv = sys.argv[1:]

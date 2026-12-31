@@ -7,8 +7,6 @@ transformation with a GSI TKY2JGD.par parameter file.
 Copyright (C) 2007 T.Takasu (BSD-2-Clause). Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name
-
 import re
 import sys
 
@@ -19,8 +17,10 @@ MAXPRM = 400000
 
 _prm = []  # (code, db, dl) sorted by code
 
-_RE = re.compile(r"\s*([+-]?\d+)\s+([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)"
-                 r"\s+([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)")
+_RE = re.compile(
+    r"\s*([+-]?\d+)\s+([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)"
+    r"\s+([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)"
+)
 
 
 def _cint(x: float) -> int:
@@ -28,7 +28,14 @@ def _cint(x: float) -> int:
 
 
 def searchprm(lat: float, lon: float) -> int:
-    """search datum trans parameter (binary search as in C)"""
+    """
+    Search datum trans parameter (binary search as in C).
+
+    :param float lat: latitude (rad)
+    :param float lon: longitude (rad)
+    :return: index of the parameter, -1 if not found
+    :rtype: int
+    """
     lon -= 6000.0
     n1 = _cint(lat / 40.0)
     lat -= n1 * 40.0
@@ -38,8 +45,14 @@ def searchprm(lat: float, lon: float) -> int:
     lat -= n2 * 5.0
     m2 = _cint(lon / 7.5)
     lon -= m2 * 7.5
-    code = n1 * 1000000 + m1 * 10000 + n2 * 1000 + m2 * 100 + _cint(lat / 0.5) * 10 + \
-        _cint(lon / 0.75)
+    code = (
+        n1 * 1000000
+        + m1 * 10000
+        + n2 * 1000
+        + m2 * 100
+        + _cint(lat / 0.5) * 10
+        + _cint(lon / 0.75)
+    )
     i, j = 0, len(_prm) - 1
     while i < j:
         k = (i + j) // 2
@@ -53,7 +66,14 @@ def searchprm(lat: float, lon: float) -> int:
 
 
 def dlatdlon(post, dpos) -> int:
-    """tokyo datum to jgd2000 lat/lon corrections"""
+    """
+    Tokyo datum to JGD2000 lat/lon corrections.
+
+    :param list post: position in Tokyo datum {lat,lon} (rad)
+    :param list dpos: position corrections {dlat,dlon} (rad), output
+    :return: status (0: ok, -1: no data in the area)
+    :rtype: int
+    """
     lat = post[0] * R2D * 60.0
     lon = post[1] * R2D * 60.0
     dlat, dlon = 0.5, 0.75
@@ -72,19 +92,31 @@ def dlatdlon(post, dpos) -> int:
     c = 1.0 - a
     b = lon / dlon - _cint(lon / dlon)
     d = 1.0 - b
-    dpos[0] = (db[0][0] * c * d + db[1][0] * a * d + db[0][1] * c * b + db[1][1] * a * b) * \
-        D2R / 3600.0
-    dpos[1] = (dl[0][0] * c * d + dl[1][0] * a * d + dl[0][1] * c * b + dl[1][1] * a * b) * \
-        D2R / 3600.0
+    dpos[0] = (
+        (db[0][0] * c * d + db[1][0] * a * d + db[0][1] * c * b + db[1][1] * a * b)
+        * D2R
+        / 3600.0
+    )
+    dpos[1] = (
+        (dl[0][0] * c * d + dl[1][0] * a * d + dl[0][1] * c * b + dl[1][1] * a * b)
+        * D2R
+        / 3600.0
+    )
     return 0
 
 
 def loaddatump(file: str) -> int:
-    """load datum transformation parameter (TKY2JGD.par). 0: ok, -1: error"""
+    """
+    Load the datum transformation parameters (TKY2JGD.par).
+
+    :param str file: datum trans parameter file path
+    :return: status (0: ok,0>:error)
+    :rtype: int
+    """
     if _prm:
         return 0
     try:
-        fp = open(file, "r", encoding="latin-1")  # pylint: disable=consider-using-with
+        fp = open(file, "r", encoding="latin-1")
     except OSError:
         sys.stderr.write("%s : datum prm file open error : %s\n" % ("datum.c", file))
         return -1
@@ -94,13 +126,21 @@ def loaddatump(file: str) -> int:
                 break
             m = _RE.match(line)
             if m:
-                _prm.append((int(m.group(1)), f32(float(m.group(2))), f32(float(m.group(3)))))
+                _prm.append(
+                    (int(m.group(1)), f32(float(m.group(2))), f32(float(m.group(3))))
+                )
     _prm.sort(key=lambda x: x[0])
     return 0
 
 
 def tokyo2jgd(pos) -> int:
-    """transform position (lat,lon in rad) in Tokyo datum to JGD2000 in place"""
+    """
+    Transform position (lat,lon in rad) in Tokyo datum to JGD2000 in place.
+
+    :param list pos: position {lat,lon,h} (rad,m), replaced by the JGD2000 position
+    :return: status (0: ok,0>:error,out of range)
+    :rtype: int
+    """
     post = [pos[0], pos[1]]
     dpos = [0.0, 0.0]
     if dlatdlon(post, dpos):
@@ -111,7 +151,13 @@ def tokyo2jgd(pos) -> int:
 
 
 def jgd2tokyo(pos) -> int:
-    """transform position (lat,lon in rad) in JGD2000 to Tokyo datum in place"""
+    """
+    Transform position (lat,lon in rad) in JGD2000 to Tokyo datum in place.
+
+    :param list pos: position {lat,lon,h} (rad,m), replaced by the Tokyo datum position
+    :return: status (0: ok,0>:error,out of range)
+    :rtype: int
+    """
     posj = [pos[0], pos[1]]
     dpos = [0.0, 0.0]
     for _ in range(2):

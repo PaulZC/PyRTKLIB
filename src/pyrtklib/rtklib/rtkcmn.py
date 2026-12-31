@@ -13,21 +13,24 @@ Copyright (C) 2007-2020 T.Takasu, rtklibexplorer contributors (BSD-2-Clause).
 Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-lines,too-many-branches,too-many-return-statements
-
+import functools
 import glob
+import gzip
 import math
 import os
 import re
+import shutil
 import struct
+import subprocess  # nosec B404
+import tarfile
 import time as _time
+import zipfile
+from datetime import datetime, timezone
 
 import numpy as np
-from datetime import datetime, timezone
 
 from pyrtklib.rtklib.rtklib_h import *  # pylint: disable=wildcard-import,unused-wildcard-import
 
-SQR = lambda x: x * x  # noqa: E731
 MAX_VAR_EPH = 300.0 * 300.0
 POLYCRC24Q = 0x1864CFB
 
@@ -57,33 +60,202 @@ leaps = [
 ]
 
 chisqr = [
-    10.8, 13.8, 16.3, 18.5, 20.5, 22.5, 24.3, 26.1, 27.9, 29.6,
-    31.3, 32.9, 34.5, 36.1, 37.7, 39.3, 40.8, 42.3, 43.8, 45.3,
-    46.8, 48.3, 49.7, 51.2, 52.6, 54.1, 55.5, 56.9, 58.3, 59.7,
-    61.1, 62.5, 63.9, 65.2, 66.6, 68.0, 69.3, 70.7, 72.1, 73.4,
-    74.7, 76.0, 77.3, 78.6, 80.0, 81.3, 82.6, 84.0, 85.4, 86.7,
-    88.0, 89.3, 90.6, 91.9, 93.3, 94.7, 96.0, 97.4, 98.7, 100,
-    101, 102, 103, 104, 105, 107, 108, 109, 110, 112,
-    113, 114, 115, 116, 118, 119, 120, 122, 123, 125,
-    126, 127, 128, 129, 131, 132, 133, 134, 135, 137,
-    138, 139, 140, 142, 143, 144, 145, 147, 148, 149,
+    10.8,
+    13.8,
+    16.3,
+    18.5,
+    20.5,
+    22.5,
+    24.3,
+    26.1,
+    27.9,
+    29.6,
+    31.3,
+    32.9,
+    34.5,
+    36.1,
+    37.7,
+    39.3,
+    40.8,
+    42.3,
+    43.8,
+    45.3,
+    46.8,
+    48.3,
+    49.7,
+    51.2,
+    52.6,
+    54.1,
+    55.5,
+    56.9,
+    58.3,
+    59.7,
+    61.1,
+    62.5,
+    63.9,
+    65.2,
+    66.6,
+    68.0,
+    69.3,
+    70.7,
+    72.1,
+    73.4,
+    74.7,
+    76.0,
+    77.3,
+    78.6,
+    80.0,
+    81.3,
+    82.6,
+    84.0,
+    85.4,
+    86.7,
+    88.0,
+    89.3,
+    90.6,
+    91.9,
+    93.3,
+    94.7,
+    96.0,
+    97.4,
+    98.7,
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    107,
+    108,
+    109,
+    110,
+    112,
+    113,
+    114,
+    115,
+    116,
+    118,
+    119,
+    120,
+    122,
+    123,
+    125,
+    126,
+    127,
+    128,
+    129,
+    131,
+    132,
+    133,
+    134,
+    135,
+    137,
+    138,
+    139,
+    140,
+    142,
+    143,
+    144,
+    145,
+    147,
+    148,
+    149,
 ]
 
 formatstrs = [
-    "RTCM 2", "RTCM 3", "NovAtel OEM7", "------", "u-blox UBX",
-    "Swift Navigation SBP", "Hemisphere", "SkyTraq", "Javad GREIS",
-    "NVS BINR", "BINEX", "Trimble RT17", "Septentrio SBF", "------",
-    "Unicore", "RINEX", "SP3", "RINEX CLK", "SBAS", "NMEA 0183",
+    "RTCM 2",
+    "RTCM 3",
+    "NovAtel OEM7",
+    "------",
+    "u-blox UBX",
+    "Swift Navigation SBP",
+    "Hemisphere",
+    "SkyTraq",
+    "Javad GREIS",
+    "NVS BINR",
+    "BINEX",
+    "Trimble RT17",
+    "Septentrio SBF",
+    "------",
+    "Unicore",
+    "RINEX",
+    "SP3",
+    "RINEX CLK",
+    "SBAS",
+    "NMEA 0183",
 ]
 
 obscodes = [
-    "", "1C", "1P", "1W", "1Y", "1M", "1N", "1S", "1L", "1E",
-    "1A", "1B", "1X", "1Z", "2C", "2D", "2S", "2L", "2X", "2P",
-    "2W", "2Y", "2M", "2N", "5I", "5Q", "5X", "7I", "7Q", "7X",
-    "6A", "6B", "6C", "6X", "6Z", "6S", "6L", "8I", "8Q", "8X",
-    "2I", "2Q", "6I", "6Q", "3I", "3Q", "3X", "1I", "1Q", "5A",
-    "5B", "5C", "9A", "9B", "9C", "9X", "1D", "5D", "5P", "5Z",
-    "6E", "7D", "7P", "7Z", "8D", "8P", "4A", "4B", "4X", "6D",
+    "",
+    "1C",
+    "1P",
+    "1W",
+    "1Y",
+    "1M",
+    "1N",
+    "1S",
+    "1L",
+    "1E",
+    "1A",
+    "1B",
+    "1X",
+    "1Z",
+    "2C",
+    "2D",
+    "2S",
+    "2L",
+    "2X",
+    "2P",
+    "2W",
+    "2Y",
+    "2M",
+    "2N",
+    "5I",
+    "5Q",
+    "5X",
+    "7I",
+    "7Q",
+    "7X",
+    "6A",
+    "6B",
+    "6C",
+    "6X",
+    "6Z",
+    "6S",
+    "6L",
+    "8I",
+    "8Q",
+    "8X",
+    "2I",
+    "2Q",
+    "6I",
+    "6Q",
+    "3I",
+    "3Q",
+    "3X",
+    "1I",
+    "1Q",
+    "5A",
+    "5B",
+    "5C",
+    "9A",
+    "9B",
+    "9C",
+    "9X",
+    "1D",
+    "5D",
+    "5P",
+    "5Z",
+    "6E",
+    "7D",
+    "7P",
+    "7Z",
+    "8D",
+    "8P",
+    "4A",
+    "4B",
+    "4X",
+    "6D",
     "6P",
 ]
 _obs2code = {s: i for i, s in enumerate(obscodes) if i > 0}
@@ -101,26 +273,64 @@ codepris = [
 
 # C helpers ------------------------------------------------------------------
 def f32(x: float) -> float:
-    """round a double to single precision (emulates a C float; overflow -> inf)"""
+    """
+    Round a number to single precision, as a C float.
+
+    :param float x: input value
+    :return: rounded value (infinite on overflow)
+    :rtype: float
+    """
     try:
         return struct.unpack("f", struct.pack("f", x))[0]
     except OverflowError:
         return math.copysign(math.inf, x)
 
 
+def SQR(x: float) -> float:
+    """
+    Square of a value.
+
+    :param float x: input value
+    :return: ``x * x``
+    :rtype: float
+    """
+    return x * x
+
+
 def tdiv(a: int, b: int) -> int:
-    """C integer division (truncation toward zero)"""
+    """
+    Integer division as in C (truncated toward zero).
+
+    :param int a: dividend
+    :param int b: divisor
+    :return: quotient
+    :rtype: int
+    """
     q = abs(a) // abs(b)
     return q if (a >= 0) == (b >= 0) else -q
 
 
 def tmod(a: int, b: int) -> int:
-    """C integer remainder"""
+    """
+    Integer remainder as in C.
+
+    :param int a: dividend
+    :param int b: divisor
+    :return: remainder
+    :rtype: int
+    """
     return a - tdiv(a, b) * b
 
 
 def cfmt_f(fmt: str, value: float) -> str:
-    """printf-style float formatting (same as C for %f/%e)"""
+    """
+    Format a number as the C printf().
+
+    :param str fmt: format
+    :param float value: value
+    :return: formatted number
+    :rtype: str
+    """
     return fmt % value
 
 
@@ -131,28 +341,46 @@ _trace_fp = None
 
 
 def set_showmsg(cb):
-    """set showmsg callback: cb(msg) -> abort flag (int)"""
+    """
+    Set the callback that shows progress messages.
+
+    :param callable cb: callback cb(msg), returns the abort flag (None: no callback)
+    """
     global _showmsg_cb  # pylint: disable=global-statement
     _showmsg_cb = cb
 
 
 def showmsg(msg: str = "") -> int:
-    """show message (calls the registered callback)"""
+    """
+    Show a message with the registered callback.
+
+    :param str msg: message text
+    :return: abort status (1: abort, 0: continue)
+    :rtype: int
+    """
     if _showmsg_cb is not None:
         return _showmsg_cb(msg) or 0
     return 0
 
 
 def traceopen(file: str):
+    """
+    Open the trace file.
+
+    :param str file: file path
+    """
     global _trace_fp, _trace_tick  # pylint: disable=global-statement
     try:
-        _trace_fp = open(file, "w", encoding="utf-8")  # pylint: disable=consider-using-with
+        _trace_fp = open(  # pylint: disable=consider-using-with
+            file, "w", encoding="utf-8"
+        )
     except OSError:
         _trace_fp = None
     _trace_tick = tickget()
 
 
 def traceclose():
+    """Close the trace file."""
     global _trace_fp  # pylint: disable=global-statement
     if _trace_fp:
         _trace_fp.close()
@@ -160,6 +388,11 @@ def traceclose():
 
 
 def tracelevel(level: int):
+    """
+    Set the trace level (0: no output).
+
+    :param int level: trace level (0: no output)
+    """
     global _trace_level  # pylint: disable=global-statement
     _trace_level = level
 
@@ -169,30 +402,59 @@ _trace_lock = __import__("threading").Lock()
 
 
 def trace(level: int, msg: str):
+    """
+    Write a message to the trace file.
+
+    :param int level: trace level of the message
+    :param str msg: message text
+    """
     if _trace_fp and level <= _trace_level:
         with _trace_lock:
             _trace_fp.write(f"{level} {msg}")
 
 
 def traceb(level: int, p, n: int):
-    """trace binary buffer (hex dump)"""
+    """
+    Write a buffer to the trace file as hexadecimal text.
+
+    :param int level: trace level
+    :param bytearray p: data buffer
+    :param int n: number of bytes
+    """
     if _trace_fp and level <= _trace_level:
         with _trace_lock:
-            _trace_fp.write("".join("%02X%s" % (p[i], " " if i % 8 == 7 else "")
-                                    for i in range(n)) + "\n")
+            _trace_fp.write(
+                "".join("%02X%s" % (p[i], " " if i % 8 == 7 else "") for i in range(n))
+                + "\n"
+            )
 
 
 def tracet(level: int, msg: str):
-    """trace with time tick (trace.c tracet)"""
+    """
+    Write a message with the tick time to the trace file.
+
+    :param int level: trace level of the message
+    :param str msg: message text
+    """
     if _trace_fp and level <= _trace_level:
         with _trace_lock:
-            _trace_fp.write("%d %9.3f: %s" % (level, ((tickget() - _trace_tick) & 0xFFFFFFFF)
-                                              / 1000.0, msg))
+            _trace_fp.write(
+                "%d %9.3f: %s"
+                % (level, ((tickget() - _trace_tick) & 0xFFFFFFFF) / 1000.0, msg)
+            )
             _trace_fp.flush()
 
 
 # satellites, systems, codes -------------------------------------------------
 def satno(sys: int, prn: int) -> int:
+    """
+    Satellite system and PRN or slot number to satellite number.
+
+    :param int sys: satellite system (SYS_GPS,SYS_GLO,...)
+    :param int prn: satellite PRN or slot number
+    :return: satellite number (0: error)
+    :rtype: int
+    """
     if prn <= 0:
         return 0
     if sys == SYS_GPS:
@@ -222,13 +484,32 @@ def satno(sys: int, prn: int) -> int:
     if sys == SYS_LEO:
         if prn < MINPRNLEO or MAXPRNLEO < prn:
             return 0
-        return (NSATGPS + NSATGLO + NSATGAL + NSATQZS + NSATCMP + NSATIRN
-                + prn - MINPRNLEO + 1)
+        return (
+            NSATGPS
+            + NSATGLO
+            + NSATGAL
+            + NSATQZS
+            + NSATCMP
+            + NSATIRN
+            + prn
+            - MINPRNLEO
+            + 1
+        )
     if sys == SYS_SBS:
         if prn < MINPRNSBS or MAXPRNSBS < prn:
             return 0
-        return (NSATGPS + NSATGLO + NSATGAL + NSATQZS + NSATCMP + NSATIRN + NSATLEO
-                + prn - MINPRNSBS + 1)
+        return (
+            NSATGPS
+            + NSATGLO
+            + NSATGAL
+            + NSATQZS
+            + NSATCMP
+            + NSATIRN
+            + NSATLEO
+            + prn
+            - MINPRNSBS
+            + 1
+        )
     return 0
 
 
@@ -274,20 +555,39 @@ _SATSYS = _build_satsys_table()
 
 
 def satsys(sat: int) -> tuple:
-    """satellite number to (system, prn). prn=0 if invalid"""
+    """
+    Satellite number to satellite system and PRN or slot number.
+
+    :param int sat: satellite number (1-MAXSAT)
+    :return: (satellite system, PRN or slot number (0: invalid))
+    :rtype: tuple
+    """
     if sat <= 0 or MAXSAT < sat:
         return SYS_NONE, 0
     return _SATSYS[sat]
 
 
 def satsys_(sat: int) -> int:
-    """satellite system only"""
+    """
+    Satellite number to satellite system.
+
+    :param int sat: satellite number (1-MAXSAT)
+    :return: satellite system (``SYS_???``)
+    :rtype: int
+    """
     if sat <= 0 or MAXSAT < sat:
         return SYS_NONE
     return _SATSYS[sat][0]
 
 
 def satid2no(id_: str) -> int:
+    """
+    Satellite ID to satellite number.
+
+    :param str id_: satellite ID (nn,Gnn,Rnn,Enn,Jnn,Cnn,Inn or Snn)
+    :return: satellite number (0: error)
+    :rtype: int
+    """
     m = re.match(r"^\s*[+-]?\d+", id_)
     if m:
         prn = int(m.group(0))
@@ -324,6 +624,13 @@ def satid2no(id_: str) -> int:
 
 
 def satno2id(sat: int) -> str:
+    """
+    Satellite number to satellite ID.
+
+    :param int sat: satellite number
+    :return: satellite ID (Gnn, Rnn, Enn, Jnn, Cnn, Inn or nnn, "": error)
+    :rtype: str
+    """
     sys, prn = satsys(sat)
     if sys == SYS_GPS:
         return "G%02d" % (prn - MINPRNGPS + 1)
@@ -343,6 +650,16 @@ def satno2id(sat: int) -> str:
 
 
 def satexclude(sat: int, var: float, svh: int, opt) -> int:
+    """
+    Test excluded satellite.
+
+    :param int sat: satellite number
+    :param float var: variance of ephemeris (m^2)
+    :param int svh: sv health flag
+    :param prcopt_t opt: processing options (None: not used)
+    :return: status (1: excluded, 0: not excluded)
+    :rtype: int
+    """
     sys = satsys_(sat)
     if svh < 0:
         return 1
@@ -366,6 +683,17 @@ def satexclude(sat: int, var: float, svh: int, opt) -> int:
 
 
 def testsnr(base: int, idx: int, el: float, snr: float, mask) -> int:
+    """
+    Test SNR mask.
+
+    :param int base: rover or base-station (0: rover, 1: base station)
+    :param int idx: frequency index (0: L1, 1: L2, 2: L3,...)
+    :param float el: elevation angle (rad)
+    :param float snr: C/N0 (dBHz)
+    :param snrmask_t mask: SNR mask
+    :return: status (1: masked, 0: unmasked)
+    :rtype: int
+    """
     if not mask.ena[base] or idx < 0 or idx >= NFREQ:
         return 0
     a = (el * R2D + 5.0) / 10.0
@@ -381,10 +709,24 @@ def testsnr(base: int, idx: int, el: float, snr: float, mask) -> int:
 
 
 def obs2code(obs: str) -> int:
+    """
+    Obs type string to obs code.
+
+    :param str obs: observation code string ("1C", "1P", "1Y", ...)
+    :return: obs code (``CODE_???``)
+    :rtype: int
+    """
     return _obs2code.get(obs, CODE_NONE)
 
 
 def code2obs(code: int) -> str:
+    """
+    Obs code to obs code string.
+
+    :param int code: obs code (``CODE_???``)
+    :return: obs code string ("1C","1P","1P",...)
+    :rtype: str
+    """
     if code <= CODE_NONE or MAXCODE < code:
         return ""
     return obscodes[code]
@@ -465,6 +807,18 @@ def _code2freq_sys(sys: int, code: int, fcn: int) -> tuple:
 
 
 def code2idx(sys: int, code: int) -> int:
+    """
+    System and obs code to frequency index.
+
+    The index is 0: L1/G1/E1/B1, 1: L2/G2/E5b/B2b, 2: L5/G3/E5a/B2a, 3: L6/E6/B3, 4:
+    E5ab/B1C and 5: B2ab. For SBAS it is 0: L1 and 1: L5, and for NavIC 0: L5, 1: S and
+    2: L1.
+
+    :param int sys: satellite system (``SYS_???``)
+    :param int code: obs code (``CODE_???``)
+    :return: frequency index (-1: error)
+    :rtype: int
+    """
     if sys == SYS_GLO:
         # code2freq_GLO with fcn=0 (G1/G2 with fcn out of range still give idx)
         return _code2freq_sys(sys, code, 0)[0]
@@ -472,11 +826,29 @@ def code2idx(sys: int, code: int) -> int:
 
 
 def code2freq(sys: int, code: int, fcn: int) -> float:
+    """
+    System and obs code to frequency.
+
+    :param int sys: satellite system (``SYS_???``)
+    :param int code: obs code (``CODE_???``)
+    :param int fcn: frequency channel number for GLONASS
+    :return: carrier frequency (Hz) (0.0: error)
+    :rtype: float
+    """
     idx, freq = _code2freq_sys(sys, code, fcn)
     return freq if idx >= 0 else 0.0
 
 
 def sat2freq(sat: int, code: int, nav) -> float:
+    """
+    Satellite and obs code to frequency.
+
+    :param int sat: satellite number
+    :param int code: obs code (``CODE_???``)
+    :param nav_t nav: navigation data
+    :return: carrier frequency (Hz) (0.0: error)
+    :rtype: float
+    """
     fcn = -8
     sys, prn = satsys(sat)
     if sys == SYS_GLO and nav is not None:
@@ -493,18 +865,44 @@ def sat2freq(sat: int, code: int, nav) -> float:
 
 
 def setcodepri(sys: int, idx: int, pri: str):
+    """
+    Set code priority.
+
+    :param int sys: satellite systems (sum of ``SYS_???``)
+    :param int idx: frequency index
+    :param str pri: priority of codes (series of code characters) (higher priority
+        precedes lower)
+    """
     if idx < 0 or idx >= MAXFREQ:
         return
-    for i, s in enumerate((SYS_GPS, SYS_GLO, SYS_GAL, SYS_QZS, SYS_SBS, SYS_CMP, SYS_IRN)):
+    for i, s in enumerate(
+        (SYS_GPS, SYS_GLO, SYS_GAL, SYS_QZS, SYS_SBS, SYS_CMP, SYS_IRN)
+    ):
         if sys & s:
             codepris[i][idx] = pri
 
 
-_SYSIDX = {SYS_GPS: (0, "G"), SYS_GLO: (1, "R"), SYS_GAL: (2, "E"), SYS_QZS: (3, "J"),
-           SYS_SBS: (4, "S"), SYS_CMP: (5, "C"), SYS_IRN: (6, "I")}
+_SYSIDX = {
+    SYS_GPS: (0, "G"),
+    SYS_GLO: (1, "R"),
+    SYS_GAL: (2, "E"),
+    SYS_QZS: (3, "J"),
+    SYS_SBS: (4, "S"),
+    SYS_CMP: (5, "C"),
+    SYS_IRN: (6, "I"),
+}
 
 
 def getcodepri(sys: int, code: int, opt: str) -> int:
+    """
+    Get code priority.
+
+    :param int sys: system (``SYS_???``)
+    :param int code: obs code (``CODE_???``)
+    :param str opt: receiver options (None: no option)
+    :return: priority (15: highest-1: lowest, 0: error)
+    :rtype: int
+    """
     if sys not in _SYSIDX:
         return 0
     i, c = _SYSIDX[sys]
@@ -528,6 +926,15 @@ def getcodepri(sys: int, code: int, opt: str) -> int:
 
 # bit fields -----------------------------------------------------------------
 def getbitu(buff, pos: int, len_: int) -> int:
+    """
+    Extract an unsigned bit field.
+
+    :param bytes buff: byte data
+    :param int pos: bit position from start of data (bits)
+    :param int len_: bit length (up to 32)
+    :return: unsigned value
+    :rtype: int
+    """
     if len_ <= 0:
         return 0
     s = pos >> 3
@@ -537,8 +944,18 @@ def getbitu(buff, pos: int, len_: int) -> int:
 
 
 def decode_word(word: int, data, off: int = 0) -> int:
-    """check parity and decode one RTCM 2 / navigation data word into
-    data[off:off+3] (1: ok, 0: parity error)"""
+    """
+    Check the parity of an RTCM 2 or navigation data word and decode it.
+
+    The 3 decoded bytes are stored in data[off:off+3].
+
+    :param int word: data word (bits 31-30: last 2 bits of the previous word, bits 29-0:
+        current word)
+    :param bytearray data: buffer that receives 3 bytes from off
+    :param int off: offset
+    :return: status (1: ok, 0: parity error)
+    :rtype: int
+    """
     hamming = (0xBB1F3480, 0x5D8F9A40, 0xAEC7CD00, 0x5763E680, 0x6BB1F340, 0x8B7A89C0)
     trace(5, "decodeword: word=%08x\n" % word)
     word &= 0xFFFFFFFF
@@ -555,6 +972,15 @@ def decode_word(word: int, data, off: int = 0) -> int:
 
 
 def getbits(buff, pos: int, len_: int) -> int:
+    """
+    Extract a signed bit field.
+
+    :param bytes buff: data buffer
+    :param int pos: bit position from the start of the data
+    :param int len_: bit length (up to 32)
+    :return: signed value
+    :rtype: int
+    """
     bits = getbitu(buff, pos, len_)
     if len_ <= 0 or 32 <= len_ or not bits & (1 << (len_ - 1)):
         if len_ >= 32 and bits & 0x80000000:
@@ -564,6 +990,14 @@ def getbits(buff, pos: int, len_: int) -> int:
 
 
 def setbitu(buff: bytearray, pos: int, len_: int, data: int):
+    """
+    Set an unsigned bit field.
+
+    :param bytearray buff: byte data
+    :param int pos: bit position from start of data (bits)
+    :param int len_: bit length (up to 32)
+    :param int data: unsigned value
+    """
     if len_ <= 0 or 32 < len_:
         return
     mask = 1 << (len_ - 1)
@@ -576,6 +1010,14 @@ def setbitu(buff: bytearray, pos: int, len_: int, data: int):
 
 
 def setbits(buff: bytearray, pos: int, len_: int, data: int):
+    """
+    Set a signed bit field.
+
+    :param bytearray buff: data buffer
+    :param int pos: bit position from the start of the data
+    :param int len_: bit length (up to 32)
+    :param int data: signed value
+    """
     if data < 0:
         data |= 1 << (len_ - 1)
     else:
@@ -599,6 +1041,14 @@ tbl_CRC24Q = _crc24q_table()
 
 
 def rtk_crc24q(buff, len_: int) -> int:
+    """
+    CRC-24q parity.
+
+    :param bytes buff: data
+    :param int len_: data length (bytes)
+    :return: CRC-24Q parity
+    :rtype: int
+    """
     crc = 0
     tbl = tbl_CRC24Q
     for i in range(len_):
@@ -607,27 +1057,66 @@ def rtk_crc24q(buff, len_: int) -> int:
 
 
 def rtk_crc32(buff, len_: int) -> int:
-    """crc-32 parity (NovAtel OEM, poly 0xEDB88320, init 0, no final xor)"""
-    import zlib  # pylint: disable=import-outside-toplevel
+    """
+    CRC-32 parity (NovAtel OEM, poly 0xEDB88320, init 0, no final xor).
+
+    :param bytearray buff: data
+    :param int len_: data length (bytes)
+    :return: CRC-32 parity
+    :rtype: int
+    """
+    import zlib
+
     return zlib.crc32(bytes(buff[:len_]), 0xFFFFFFFF) ^ 0xFFFFFFFF
 
 
 def rtk_crc16(buff, len_: int) -> int:
-    """crc-16 parity (CCITT poly 0x1021, init 0, binex/nvs)"""
-    import binascii  # pylint: disable=import-outside-toplevel
+    """
+    CRC-16 parity (CCITT poly 0x1021, init 0, binex/nvs).
+
+    :param bytearray buff: data
+    :param int len_: data length (bytes)
+    :return: CRC-16 parity
+    :rtype: int
+    """
+    import binascii
+
     return binascii.crc_hqx(bytes(buff[:len_]), 0)
 
 
 # matrix and vector (column-major flat lists, as in RTKLIB) -------------------
 def mat(n: int, m: int) -> list:
+    """
+    New matrix filled with zeros.
+
+    :param int n: number of items
+    :param int m: number of rows or columns
+    :return: matrix (n x m) as a list
+    :rtype: list
+    """
     return [0.0] * (n * m)
 
 
 def zeros(n: int, m: int) -> list:
+    """
+    Zero matrix.
+
+    :param int n: number of items
+    :param int m: number of rows or columns
+    :return: matrix pointer (if n<=0 or m<=0, return None)
+    :rtype: list
+    """
     return [0.0] * (n * m)
 
 
 def eye(n: int) -> list:
+    """
+    Identity matrix.
+
+    :param int n: number of rows and columns of matrix
+    :return: matrix (n x n) as a list
+    :rtype: list
+    """
     p = [0.0] * (n * n)
     for i in range(n):
         p[i + i * n] = 1.0
@@ -635,14 +1124,39 @@ def eye(n: int) -> list:
 
 
 def dot2(a, b) -> float:
+    """
+    Dot product of 2D vectors.
+
+    :param list a: first operand
+    :param list b: second operand
+    :return: dot product
+    :rtype: float
+    """
     return a[0] * b[0] + a[1] * b[1]
 
 
 def dot3(a, b) -> float:
+    """
+    Dot product of 3D vectors.
+
+    :param list a: first operand
+    :param list b: second operand
+    :return: dot product
+    :rtype: float
+    """
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 
 def dot(a, b, n: int) -> float:
+    """
+    Inner product.
+
+    :param list a: first operand
+    :param list b: second operand
+    :param int n: size of vector a,b
+    :return: inner product
+    :rtype: float
+    """
     c = 0.0
     n -= 1
     while n >= 0:
@@ -652,14 +1166,42 @@ def dot(a, b, n: int) -> float:
 
 
 def norm(a, n: int) -> float:
+    """
+    Euclidean norm.
+
+    :param list a: vector a (n x 1)
+    :param int n: size of vector a
+    :return: norm of the vector
+    :rtype: float
+    """
     return math.sqrt(dot(a, a, n))
 
 
 def cross3(a, b) -> list:
-    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    """
+    Outer product of 3d vectors.
+
+    :param list a: first operand
+    :param bytes b: data buffer
+    :return: a x b
+    :rtype: list
+    """
+    return [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 
 
 def normv3(a, b) -> int:
+    """
+    Normalize a 3D vector.
+
+    :param list a: vector a (3 x 1)
+    :param bytes b: normalized vector (3 x 1), output
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     r = norm(a, 3)
     if r <= 0.0:
         return 0
@@ -675,11 +1217,23 @@ def _npmat(A, r: int, c: int):
 
 
 def matmul(tr: str, n: int, k: int, m: int, A, B, C, mode: int = 0):
-    """C=A*B (mode 0), C+=A*B (1), C-=A*B (-1). A,B,C column-major.
+    """
+    Multiply matrices: ``C=A*B`` (mode 0), ``C+=A*B`` (mode 1) or ``C-=A*B`` (mode -1).
 
-    Sums are accumulated in the same order as the C reference implementation
-    (sequentially over the inner index), so results are bit-identical; large
-    products are vectorised with numpy over the output elements only."""
+    All matrices are column-major. Sums are accumulated in the same order as the C
+    reference implementation (sequentially over the inner index), so results are
+    bit-identical. Large products are vectorized with numpy over the output elements
+    only.
+
+    :param str tr: transpose flags ("N" or "T" for each matrix)
+    :param int n: number of rows of C
+    :param int k: number of columns of C
+    :param int m: inner dimension
+    :param list A: matrix A (column-major)
+    :param list B: matrix B (column-major)
+    :param list C: matrix C (n x k), output
+    :param int mode: 0: set, 1: add, -1: subtract
+    """
     f = (tr[0] != "N") * 2 + (tr[1] != "N")
     if n * k * m >= 512:
         a = _npmat(A, m, n).T if f & 2 else _npmat(A, n, m)
@@ -722,29 +1276,76 @@ def matmul(tr: str, n: int, k: int, m: int, A, B, C, mode: int = 0):
 
 
 def matmulp(tr, n, k, m, A, B, C):
+    """
+    Multiply matrices and add the result: ``C+=A*B``.
+
+    :param str tr: transpose flags ("N" or "T" for each matrix)
+    :param int n: number of rows of C
+    :param int k: number of columns of C
+    :param int m: inner dimension
+    :param list A: matrix A (column-major)
+    :param list B: matrix B (column-major)
+    :param list C: matrix C (column-major), output
+    """
     matmul(tr, n, k, m, A, B, C, 1)
 
 
 def matmulm(tr, n, k, m, A, B, C):
+    """
+    Multiply matrices and subtract the result: ``C-=A*B``.
+
+    :param str tr: transpose flags ("N" or "T" for each matrix)
+    :param int n: number of rows of C
+    :param int k: number of columns of C
+    :param int m: inner dimension
+    :param list A: matrix A (column-major)
+    :param list B: matrix B (column-major)
+    :param list C: matrix C (column-major), output
+    """
     matmul(tr, n, k, m, A, B, C, -1)
 
 
 def matcpy(A, B, n: int, m: int):
+    """
+    Copy matrix.
+
+    :param list A: destination matrix A (n x m), output
+    :param list B: source matrix B (n x m)
+    :param int n: number of items
+    :param int m: number of rows or columns
+    """
     A[: n * m] = B[: n * m]
 
 
 def imat(n: int, m: int) -> list:
+    """
+    New integer matrix.
+
+    :param int n: number of items
+    :param int m: number of rows or columns
+    :return: matrix pointer (if n<=0 or m<=0, return None)
+    :rtype: list
+    """
     return [0] * (n * m)
 
 
 def ludcmp(A, n: int, indx) -> int:
+    """
+    LU decomposition.
+
+    :param list A: matrix A (column-major)
+    :param int n: size of the matrix
+    :param list indx: row permutation of the LU decomposition
+    :return: status (0: ok, -1: singular matrix)
+    :rtype: int
+    """
     vv = [0.0] * n
     imax = 0
     for i in range(n):
         big = 0.0
         for j in range(n):
             tmp = abs(A[i + j * n])
-            if tmp > big:
+            if tmp > big:  # pylint: disable=consider-using-max-builtin
                 big = tmp
         if big > 0.0:
             vv[i] = 1.0 / big
@@ -783,6 +1384,15 @@ def ludcmp(A, n: int, indx) -> int:
 
 
 def lubksb(A, n: int, indx, b, off: int = 0):
+    """
+    LU back-substitution.
+
+    :param list A: matrix A (column-major)
+    :param int n: size of the matrix
+    :param list indx: row permutation of the LU decomposition
+    :param list b: right-hand side vector, replaced by the solution
+    :param int off: offset in b
+    """
     ii = -1
     for i in range(n):
         ip = indx[i]
@@ -802,6 +1412,14 @@ def lubksb(A, n: int, indx, b, off: int = 0):
 
 
 def matinv(A, n: int) -> int:
+    """
+    Inverse of matrix.
+
+    :param list A: matrix (n x n), updated
+    :param int n: size of matrix A
+    :return: status (0: ok,0>:error)
+    :rtype: int
+    """
     indx = [0] * n
     B = list(A[: n * n])
     if ludcmp(B, n, indx):
@@ -815,6 +1433,18 @@ def matinv(A, n: int) -> int:
 
 
 def solve(tr: str, A, Y, n: int, m: int, X) -> int:
+    """
+    Solve linear equation.
+
+    :param str tr: transpose flag ("N": normal, "T": transpose)
+    :param list A: input matrix A (n x n)
+    :param list Y: input matrix Y (n x m)
+    :param int n: number of items
+    :param int m: number of rows or columns
+    :param list X: solution (n x m), output
+    :return: status (0: ok,0>:error)
+    :rtype: int
+    """
     B = list(A[: n * n])
     info = matinv(B, n)
     if not info:
@@ -823,6 +1453,18 @@ def solve(tr: str, A, Y, n: int, m: int, X) -> int:
 
 
 def lsq(A, y, n: int, m: int, x, Q) -> int:
+    """
+    Least square estimation.
+
+    :param list A: transpose of (weighted) design matrix (n x m)
+    :param list y: (weighted) measurements (m x 1)
+    :param int n: number of items
+    :param int m: number of rows or columns
+    :param list x: estimated parameters (n x 1), output
+    :param list Q: estimated parameters covariance matrix (n x n), output
+    :return: status (0: ok,0>:error)
+    :rtype: int
+    """
     if m < n:
         return -1
     Ay = mat(n, 1)
@@ -839,7 +1481,14 @@ _FLT_RE = re.compile(r"\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)")
 
 
 def scan_floats(s: str, n: int) -> list:
-    """C sscanf("%lf %lf ...") of up to n doubles: numbers may be adjacent"""
+    """
+    Read numbers from a string, as the C sscanf() with %lf fields.
+
+    :param str s: text
+    :param int n: maximum number of values
+    :return: numbers read
+    :rtype: list
+    """
     vals = []
     pos = 0
     while len(vals) < n:
@@ -852,18 +1501,35 @@ def scan_floats(s: str, n: int) -> list:
 
 
 def str2num(s: str, i: int, n: int) -> float:
+    """
+    String to number.
+
+    :param str s: string
+    :param int i: index
+    :param int n: number of items
+    :return: converted number (0.0: error)
+    :rtype: float
+    """
     if i < 0 or n > 255 or (i > 0 and len(s) < i):
         return 0.0
-    sub = s[i: i + n].replace("d", "E").replace("D", "E")
+    sub = s[i : i + n].replace("d", "E").replace("D", "E")
     m = _FLT_RE.match(sub)
     return float(m.group(1)) if m else 0.0
 
 
 def str2time(s: str, i: int, n: int):
-    """return gtime_t or None"""
+    """
+    String to time.
+
+    :param str s: string ("... yyyy mm dd hh mm ss ...")
+    :param int i: index
+    :param int n: number of items
+    :return: time, or None on error
+    :rtype: gtime_t or None
+    """
     if i < 0 or len(s) < i or i > 255:
         return None
-    ep = scan_floats(s[i: i + n], 6)
+    ep = scan_floats(s[i : i + n], 6)
     if len(ep) < 6:
         return None
     if ep[0] < 100.0:
@@ -872,18 +1538,79 @@ def str2time(s: str, i: int, n: int):
 
 
 _DOY = (1, 32, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335)
-_MDAY = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31, 31, 28, 31, 30, 31, 30, 31, 31,
-         30, 31, 30, 31, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31, 31, 28, 31, 30,
-         31, 30, 31, 31, 30, 31, 30, 31)
+_MDAY = (
+    31,
+    28,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    28,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    29,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    28,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    30,
+    31,
+    30,
+    31,
+)
 
 
 def epoch2time(ep) -> gtime_t:
+    """
+    Convert calendar day/time to time.
+
+    :param ep: day/time {year,month,day,hour,min,sec}
+    :type ep: list or tuple
+    :return: gtime_t struct
+    :rtype: gtime_t
+    """
     t = gtime_t()
     year, mon, day = int(ep[0]), int(ep[1]), int(ep[2])
     if year < 1970 or 2099 < year or mon < 1 or 12 < mon:
         return t
-    days = ((year - 1970) * 365 + (year - 1969) // 4 + _DOY[mon - 1] + day - 2
-            + (1 if (year % 4 == 0 and mon >= 3) else 0))
+    days = (
+        (year - 1970) * 365
+        + (year - 1969) // 4
+        + _DOY[mon - 1]
+        + day
+        - 2
+        + (1 if (year % 4 == 0 and mon >= 3) else 0)
+    )
     sec = int(math.floor(ep[5]))
     t.time = days * 86400 + int(ep[3]) * 3600 + int(ep[4]) * 60 + sec
     t.sec = ep[5] - sec
@@ -891,6 +1618,13 @@ def epoch2time(ep) -> gtime_t:
 
 
 def time2epoch(t: gtime_t) -> list:
+    """
+    Time to calendar day/time.
+
+    :param gtime_t t: gtime_t struct
+    :return: day/time {year,month,day,hour,min,sec}
+    :rtype: list
+    """
     days = tdiv(t.time, 86400)
     sec = t.time - days * 86400
     day = tmod(days, 1461)
@@ -912,6 +1646,14 @@ def time2epoch(t: gtime_t) -> list:
 
 
 def time2epoch_n(t: gtime_t, n: int) -> list:
+    """
+    Time to calendar day and time, rounded to a number of decimals.
+
+    :param gtime_t t: time
+    :param int n: number of decimals
+    :return: day/time {year,month,day,hour,min,sec}
+    :rtype: list
+    """
     n = max(0, min(12, n))
     if 1.0 - t.sec < 0.5 / math.pow(10.0, n):
         t = gtime_t(t.time + 1, 0.0)
@@ -923,12 +1665,20 @@ _T_GPST0 = None
 
 def _cint(x: float) -> int:
     """C (int) conversion of a double, x86 semantics for NaN/out-of-range"""
-    if x != x or x >= 2147483648.0 or x <= -2147483649.0:
+    if math.isnan(x) or x >= 2147483648.0 or x <= -2147483649.0:
         return -2147483648
     return int(x)
 
 
 def gpst2time(week: int, sec: float) -> gtime_t:
+    """
+    GPS time to time.
+
+    :param int week: week number in GPS time
+    :param float sec: time of week in GPS time (s)
+    :return: gtime_t struct
+    :rtype: gtime_t
+    """
     t = epoch2time(gpst0)
     if sec < -1e9 or 1e9 < sec:
         sec = 0.0
@@ -938,7 +1688,13 @@ def gpst2time(week: int, sec: float) -> gtime_t:
 
 
 def time2gpst(t: gtime_t) -> tuple:
-    """return (tow, week)"""
+    """
+    Time to GPS time.
+
+    :param gtime_t t: gtime_t struct
+    :return: (time of week (s), week number)
+    :rtype: tuple
+    """
     t0 = epoch2time(gpst0)
     sec = t.time - t0.time
     w = tdiv(sec, 86400 * 7)
@@ -946,6 +1702,14 @@ def time2gpst(t: gtime_t) -> tuple:
 
 
 def gst2time(week: int, sec: float) -> gtime_t:
+    """
+    Galileo system time to time.
+
+    :param int week: week number in GST
+    :param float sec: time of week in GST (s)
+    :return: gtime_t struct
+    :rtype: gtime_t
+    """
     t = epoch2time(gst0)
     if sec < -1e9 or 1e9 < sec:
         sec = 0.0
@@ -955,6 +1719,13 @@ def gst2time(week: int, sec: float) -> gtime_t:
 
 
 def time2gst(t: gtime_t) -> tuple:
+    """
+    Time to Galileo system time.
+
+    :param gtime_t t: gtime_t struct
+    :return: (time of week in GST (s), week number)
+    :rtype: tuple
+    """
     t0 = epoch2time(gst0)
     sec = t.time - t0.time
     w = tdiv(sec, 86400 * 7)
@@ -962,6 +1733,14 @@ def time2gst(t: gtime_t) -> tuple:
 
 
 def bdt2time(week: int, sec: float) -> gtime_t:
+    """
+    BeiDou time (BDT) to time.
+
+    :param int week: week number in BDT
+    :param float sec: time of week in BDT (s)
+    :return: gtime_t struct
+    :rtype: gtime_t
+    """
     t = epoch2time(bdt0)
     if sec < -1e9 or 1e9 < sec:
         sec = 0.0
@@ -971,6 +1750,13 @@ def bdt2time(week: int, sec: float) -> gtime_t:
 
 
 def time2bdt(t: gtime_t) -> tuple:
+    """
+    Time to BeiDou time (BDT).
+
+    :param gtime_t t: gtime_t struct
+    :return: (time of week in BDT (s), week number)
+    :rtype: tuple
+    """
     t0 = epoch2time(bdt0)
     sec = t.time - t0.time
     w = tdiv(sec, 86400 * 7)
@@ -978,8 +1764,19 @@ def time2bdt(t: gtime_t) -> tuple:
 
 
 def timeadd(t: gtime_t, sec: float) -> gtime_t:
+    """
+    Add time.
+
+    :param gtime_t t: gtime_t struct
+    :param float sec: time to add (s)
+    :return: gtime_t struct (t+sec)
+    :rtype: gtime_t
+    """
     s = t.sec + sec
-    if s != s or s in (math.inf, -math.inf):  # C: floor(inf/nan), (int) -> INT_MIN
+    if math.isnan(s) or s in (
+        math.inf,
+        -math.inf,
+    ):  # C: floor(inf/nan), (int) -> INT_MIN
         return gtime_t(t.time - 2147483648, s - s)
     tt = math.floor(s)
     if -2147483649 < tt < 2147483648:
@@ -988,6 +1785,14 @@ def timeadd(t: gtime_t, sec: float) -> gtime_t:
 
 
 def timediff(t1: gtime_t, t2: gtime_t) -> float:
+    """
+    Time difference.
+
+    :param gtime_t t1: first time
+    :param gtime_t t2: second time
+    :return: time difference (t1-t2) (s)
+    :rtype: float
+    """
     return float(t1.time - t2.time) + t1.sec - t2.sec
 
 
@@ -995,23 +1800,48 @@ _timeoffset = 0.0
 
 
 def timeget() -> gtime_t:
+    """
+    Get the current time in UTC.
+
+    :return: current time in UTC
+    :rtype: gtime_t
+    """
     now = datetime.now(timezone.utc)
-    ep = [now.year, now.month, now.day, now.hour, now.minute,
-          now.second + now.microsecond * 1e-6]
+    ep = [
+        now.year,
+        now.month,
+        now.day,
+        now.hour,
+        now.minute,
+        now.second + now.microsecond * 1e-6,
+    ]
     return timeadd(epoch2time(ep), _timeoffset)
 
 
 def timeset(t: gtime_t):
+    """
+    Set current time in UTC.
+
+    :param gtime_t t: current time in UTC
+    """
     global _timeoffset  # pylint: disable=global-statement
     _timeoffset += timediff(t, timeget())
 
 
 def timereset():
+    """Reset current time."""
     global _timeoffset  # pylint: disable=global-statement
     _timeoffset = 0.0
 
 
 def gpst2utc(t: gtime_t) -> gtime_t:
+    """
+    GPSTime to UTC.
+
+    :param gtime_t t: time expressed in GPSTime
+    :return: time expressed in UTC
+    :rtype: gtime_t
+    """
     for lp in leaps:
         tu = timeadd(t, lp[6])
         if timediff(tu, epoch2time(lp)) >= 0.0:
@@ -1020,6 +1850,13 @@ def gpst2utc(t: gtime_t) -> gtime_t:
 
 
 def utc2gpst(t: gtime_t) -> gtime_t:
+    """
+    UTC to GPSTime.
+
+    :param gtime_t t: time expressed in UTC
+    :return: time expressed in GPSTime
+    :rtype: gtime_t
+    """
     for lp in leaps:
         if timediff(t, epoch2time(lp)) >= 0.0:
             return timeadd(t, -lp[6])
@@ -1027,14 +1864,36 @@ def utc2gpst(t: gtime_t) -> gtime_t:
 
 
 def gpst2bdt(t: gtime_t) -> gtime_t:
+    """
+    GPSTime to BDT.
+
+    :param gtime_t t: time expressed in GPSTime
+    :return: time expressed in BDT
+    :rtype: gtime_t
+    """
     return timeadd(t, -14.0)
 
 
 def bdt2gpst(t: gtime_t) -> gtime_t:
+    """
+    BDT to GPSTime.
+
+    :param gtime_t t: time expressed in BDT
+    :return: time expressed in GPSTime
+    :rtype: gtime_t
+    """
     return timeadd(t, 14.0)
 
 
 def time2str(t: gtime_t, n: int) -> str:
+    """
+    Time to string.
+
+    :param gtime_t t: time
+    :param int n: number of decimals
+    :return: time string
+    :rtype: str
+    """
     n = max(0, min(12, n))
     if 1.0 - t.sec < 0.5 / math.pow(10.0, n):
         t = gtime_t(t.time + 1, 0.0)
@@ -1042,10 +1901,25 @@ def time2str(t: gtime_t, n: int) -> str:
     w = 2 if n <= 0 else n + 3
     p = 0 if n <= 0 else n
     return "%04.0f/%02.0f/%02.0f %02.0f:%02.0f:%0*.*f" % (
-        ep[0], ep[1], ep[2], ep[3], ep[4], w, p, ep[5])
+        ep[0],
+        ep[1],
+        ep[2],
+        ep[3],
+        ep[4],
+        w,
+        p,
+        ep[5],
+    )
 
 
 def time2doy(t: gtime_t) -> float:
+    """
+    Time to day of year.
+
+    :param gtime_t t: gtime_t struct
+    :return: day of year (days)
+    :rtype: float
+    """
     ep = time2epoch(t)
     ep[1] = ep[2] = 1.0
     ep[3] = ep[4] = ep[5] = 0.0
@@ -1053,18 +1927,38 @@ def time2doy(t: gtime_t) -> float:
 
 
 def adjgpsweek(week: int) -> int:
+    """
+    Adjust GPS week number.
+
+    :param int week: not-adjusted GPS week number (0-1023)
+    :return: adjusted GPS week number
+    :rtype: int
+    """
     _, w = time2gpst(utc2gpst(timeget()))
-    if w < 1560:
-        w = 1560
+    w = max(w, 1560)
     return week + tdiv(w - week + 1, 1024) * 1024
 
 
 def tickget() -> int:
+    """
+    Get tick time.
+
+    :return: current tick in ms
+    :rtype: int
+    """
     return int(_time.monotonic() * 1000) & 0xFFFFFFFF
 
 
 # coordinates ----------------------------------------------------------------
 def ecef2pos(r) -> list:
+    """
+    Transform ECEF to geodetic position.
+
+    :param r: ECEF position {x,y,z} (m)
+    :type r: list or numpy.ndarray
+    :return: geodetic position {lat,lon,h} (rad,m)
+    :rtype: list
+    """
     e2 = FE_WGS84 * (2.0 - FE_WGS84)
     r2 = dot2(r, r)
     v = RE_WGS84
@@ -1075,21 +1969,42 @@ def ecef2pos(r) -> list:
         sinp = z / math.sqrt(r2 + z * z)
         v = RE_WGS84 / math.sqrt(1.0 - e2 * sinp * sinp)
         z = r[2] + v * e2 * sinp
-    lat = math.atan(z / math.sqrt(r2)) if r2 > 1e-12 else (PI / 2.0 if r[2] > 0.0 else -PI / 2.0)
+    lat = (
+        math.atan(z / math.sqrt(r2))
+        if r2 > 1e-12
+        else (PI / 2.0 if r[2] > 0.0 else -PI / 2.0)
+    )
     lon = math.atan2(r[1], r[0]) if r2 > 1e-12 else 0.0
     return [lat, lon, math.sqrt(r2 + z * z) - v]
 
 
 def pos2ecef(pos) -> list:
+    """
+    Transform geodetic to ECEF position.
+
+    :param list pos: geodetic position {lat,lon,h} (rad,m)
+    :return: ECEF position {x,y,z} (m)
+    :rtype: list
+    """
     sinp, cosp = math.sin(pos[0]), math.cos(pos[0])
     sinl, cosl = math.sin(pos[1]), math.cos(pos[1])
     e2 = FE_WGS84 * (2.0 - FE_WGS84)
     v = RE_WGS84 / math.sqrt(1.0 - e2 * sinp * sinp)
-    return [(v + pos[2]) * cosp * cosl, (v + pos[2]) * cosp * sinl,
-            (v * (1.0 - e2) + pos[2]) * sinp]
+    return [
+        (v + pos[2]) * cosp * cosl,
+        (v + pos[2]) * cosp * sinl,
+        (v * (1.0 - e2) + pos[2]) * sinp,
+    ]
 
 
 def xyz2enu(pos) -> list:
+    """
+    ECEF to local coordinate transformation matrix.
+
+    :param list pos: geodetic position {lat,lon} (rad)
+    :return: transformation matrix (3 x 3, column-major)
+    :rtype: list
+    """
     sinp, cosp = math.sin(pos[0]), math.cos(pos[0])
     sinl, cosl = math.sin(pos[1]), math.cos(pos[1])
     E = [0.0] * 9
@@ -1106,6 +2021,14 @@ def xyz2enu(pos) -> list:
 
 
 def ecef2enu(pos, r) -> list:
+    """
+    Transform ECEF vector to local tangential coordinate.
+
+    :param list pos: geodetic position {lat,lon} (rad)
+    :param list r: vector in ECEF {x,y,z}
+    :return: vector in local tangential coordinates {e,n,u}
+    :rtype: list
+    """
     E = xyz2enu(pos)
     e = [0.0] * 3
     matmul("NN", 3, 1, 3, E, r, e)
@@ -1113,6 +2036,14 @@ def ecef2enu(pos, r) -> list:
 
 
 def enu2ecef(pos, e) -> list:
+    """
+    Transform local vector to ECEF coordinate.
+
+    :param list pos: geodetic position {lat,lon} (rad)
+    :param list e: vector in local tangential coordinates {e,n,u}
+    :return: vector in ECEF {x,y,z}
+    :rtype: list
+    """
     E = xyz2enu(pos)
     r = [0.0] * 3
     matmul("TN", 3, 1, 3, E, e, r)
@@ -1120,6 +2051,16 @@ def enu2ecef(pos, e) -> list:
 
 
 def screent(time: gtime_t, ts: gtime_t, te: gtime_t, tint: float) -> int:
+    """
+    Screen by time.
+
+    :param gtime_t time: time
+    :param gtime_t ts: time start (ts.time==0: no screening by ts)
+    :param gtime_t te: time end (te.time==0: no screening by te)
+    :param float tint: time interval (s) (0.0: no screen by tint)
+    :return: 1: on condition, 0: not on condition
+    :rtype: int
+    """
     return int(
         (tint <= 0.0 or math.fmod(time2gpst(time)[0] + DTTOL, tint) <= DTTOL * 2.0)
         and (ts.time == 0 or timediff(time, ts) >= -DTTOL)
@@ -1129,7 +2070,14 @@ def screent(time: gtime_t, ts: gtime_t, te: gtime_t, tint: float) -> int:
 
 # files ----------------------------------------------------------------------
 def expath(path: str, nmax: int = MAXEXFILE) -> list:
-    """expand wild-card in path (sorted)"""
+    """
+    Expand wild-cards in a path.
+
+    :param str path: file path to expand
+    :param int nmax: max number of expanded file paths
+    :return: expanded paths, sorted
+    :rtype: list
+    """
     if "*" not in path and "?" not in path:
         return [path]
     paths = sorted(glob.glob(path))[:nmax]
@@ -1137,6 +2085,11 @@ def expath(path: str, nmax: int = MAXEXFILE) -> list:
 
 
 def createdir(path: str):
+    """
+    Create directory.
+
+    :param str path: file path to be saved
+    """
     d = os.path.dirname(path)
     if d:
         os.makedirs(d, exist_ok=True)
@@ -1149,7 +2102,18 @@ def _repstr(s: str, pat: str, rep: str) -> tuple:
 
 
 def reppath(path: str, time: gtime_t, rov: str, base: str) -> tuple:
-    """replace keywords in path. return (status, rpath)"""
+    """
+    Replace keywords in a path.
+
+    :param str path: file path with keywords (%Y, %m, %d, %h, %H, %M, %S, %t, %n, %W,
+        %D, %ha-%hd, %r and %b)
+    :param gtime_t time: time (GPST) (time.time==0: not replaced)
+    :param str rov: rover ID string ("": not replaced)
+    :param str base: base station ID string ("": not replaced)
+    :return: (status (1: keywords replaced, 0: no valid keyword in the path, -1: no
+        valid time), path)
+    :rtype: tuple
+    """
     rpath = path
     stat = 0
     if "%" not in rpath:
@@ -1186,15 +2150,43 @@ def reppath(path: str, time: gtime_t, rov: str, base: str) -> tuple:
             rpath, s = _repstr(rpath, pat, rep)
             stat |= s
     else:
-        for pat in ("%ha", "%hb", "%hc", "%Y", "%y", "%m", "%d", "%h", "%M", "%S",
-                    "%n", "%W", "%D", "%H", "%t"):
+        for pat in (
+            "%ha",
+            "%hb",
+            "%hc",
+            "%Y",
+            "%y",
+            "%m",
+            "%d",
+            "%h",
+            "%M",
+            "%S",
+            "%n",
+            "%W",
+            "%D",
+            "%H",
+            "%t",
+        ):
             if pat in rpath:
                 return -1, rpath
     return stat, rpath
 
 
-def reppaths(path: str, nmax: int, ts: gtime_t, te: gtime_t, rov: str, base: str) -> list:
-    """replace keywords in path for each time between ts and te. return paths"""
+def reppaths(
+    path: str, nmax: int, ts: gtime_t, te: gtime_t, rov: str, base: str
+) -> list:
+    """
+    Replace keywords in a path for each time between ts and te.
+
+    :param str path: file path (see below)
+    :param int nmax: max number of output file paths
+    :param gtime_t ts: time start (GPST)
+    :param gtime_t te: time end (GPST)
+    :param str rov: rover ID string ("": not replaced)
+    :param str base: base station ID string ("": not replaced)
+    :return: replaced file paths
+    :rtype: list
+    """
     trace(3, "reppaths: path =%s nmax=%d rov=%s base=%s\n" % (path, nmax, rov, base))
     out = []
     if ts.time == 0 or te.time == 0 or timediff(ts, te) > 0.0:
@@ -1218,6 +2210,15 @@ def reppaths(path: str, nmax: int, ts: gtime_t, te: gtime_t, rov: str, base: str
 
 # geometry and models --------------------------------------------------------
 def geodist(rs, rr, e) -> float:
+    """
+    Geometric distance.
+
+    :param list rs: satellite position (ECEF at transmission) (m)
+    :param list rr: receiver position (ECEF at reception) (m)
+    :param list e: line-of-sight vector (ECEF), output
+    :return: geometric distance (m) (0>:error/no satellite position)
+    :rtype: float
+    """
     if norm(rs, 3) < RE_WGS84:
         return -1.0
     for i in range(3):
@@ -1229,6 +2230,16 @@ def geodist(rs, rr, e) -> float:
 
 
 def satazel(pos, e, azel=None) -> float:
+    """
+    Satellite azimuth/elevation angle.
+
+    :param list pos: geodetic position {lat,lon,h} (rad,m)
+    :param list e: unit vector from the receiver to the satellite (ECEF)
+    :param azel: azimuth/elevation {az,el} (rad), output (None: no output)
+    :type azel: list or None
+    :return: elevation angle (rad)
+    :rtype: float
+    """
     az = 0.0
     el = PI / 2.0
     if pos[2] > -RE_WGS84:
@@ -1244,10 +2255,19 @@ def satazel(pos, e, azel=None) -> float:
 
 
 def _sqrt0(x):
-    return 0.0 if (x < 0.0 or x != x) else math.sqrt(x)
+    return 0.0 if (x < 0.0 or math.isnan(x)) else math.sqrt(x)
 
 
 def dops(ns: int, azel, elmin: float) -> list:
+    """
+    Dilution of precision.
+
+    :param int ns: number of satellites
+    :param list azel: azimuth/elevation angles (rad)
+    :param float elmin: elevation cutoff angle (rad)
+    :return: {GDOP, PDOP, HDOP, VDOP}
+    :rtype: list
+    """
     dop = [0.0] * 4
     H = []
     n = 0
@@ -1270,11 +2290,29 @@ def dops(ns: int, azel, elmin: float) -> list:
     return dop
 
 
-_ION_DEFAULT = [0.1118e-07, -0.7451e-08, -0.5961e-07, 0.1192e-06,
-                0.1167e06, -0.2294e06, -0.1311e06, 0.1049e07]
+_ION_DEFAULT = [
+    0.1118e-07,
+    -0.7451e-08,
+    -0.5961e-07,
+    0.1192e-06,
+    0.1167e06,
+    -0.2294e06,
+    -0.1311e06,
+    0.1049e07,
+]
 
 
 def ionmodel(t: gtime_t, ion, pos, azel) -> float:
+    """
+    Ionosphere model.
+
+    :param gtime_t t: time (GPST)
+    :param list ion: iono model parameters {a0,a1,a2,a3,b0,b1,b2,b3}
+    :param list pos: receiver position {lat,lon,h} (rad,m)
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :return: ionospheric delay (L1) (m)
+    :rtype: float
+    """
     if pos[2] < -1e3 or azel[1] <= 0:
         return 0.0
     if norm(ion, 8) <= 0.0:
@@ -1295,22 +2333,60 @@ def ionmodel(t: gtime_t, ion, pos, azel) -> float:
     amp = 0.0 if amp < 0.0 else amp
     per = 72000.0 if per < 72000.0 else per
     x = 2.0 * PI * (tt - 50400.0) / per
-    return CLIGHT * f * (5e-9 + amp * (1.0 + x * x * (-0.5 + x * x / 24.0))
-                         if abs(x) < 1.57 else 5e-9)
+    return (
+        CLIGHT
+        * f
+        * (
+            5e-9 + amp * (1.0 + x * x * (-0.5 + x * x / 24.0))
+            if abs(x) < 1.57
+            else 5e-9
+        )
+    )
 
 
 def ionmapf(pos, azel) -> float:
+    """
+    Ionosphere mapping function.
+
+    :param list pos: receiver position {lat,lon,h} (rad,m)
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :return: ionospheric mapping function
+    :rtype: float
+    """
     if pos[2] >= HION:
         return 1.0
-    return 1.0 / math.cos(math.asin((RE_WGS84 + pos[2]) / (RE_WGS84 + HION)
-                                    * math.sin(PI / 2.0 - azel[1])))
+    return 1.0 / math.cos(
+        math.asin(
+            (RE_WGS84 + pos[2]) / (RE_WGS84 + HION) * math.sin(PI / 2.0 - azel[1])
+        )
+    )
 
 
 def seliflc(optnf: int, sys: int) -> int:
+    """
+    Select iono-free linear combination (L1/L2 or L1/L5).
+
+    :param int optnf: number of frequencies of the options
+    :param int sys: satellite system (``SYS_???``)
+    :return: index of the second frequency (1: L2, 2: L5)
+    :rtype: int
+    """
     return 1 if (optnf == 2 or sys == SYS_GLO) else 2
 
 
-def tropmodel(time: gtime_t, pos, azel, humi: float) -> float:  # pylint: disable=unused-argument
+def tropmodel(  # pylint: disable=unused-argument
+    time: gtime_t, pos, azel, humi: float
+) -> float:
+    """
+    Troposphere model.
+
+    :param gtime_t time: time
+    :param list pos: receiver position {lat,lon,h} (rad,m)
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :param float humi: relative humidity
+    :return: tropospheric delay (m)
+    :rtype: float
+    """
     temp0 = 15.0
     if pos[2] < -100.0 or 1e4 < pos[2] or azel[1] <= 0:
         return 0.0
@@ -1319,13 +2395,35 @@ def tropmodel(time: gtime_t, pos, azel, humi: float) -> float:  # pylint: disabl
     temp = temp0 - 6.5e-3 * hgt + 273.16
     e = 6.108 * humi * math.exp((17.15 * temp - 4684.0) / (temp - 38.45))
     z = PI / 2.0 - azel[1]
-    trph = 0.0022768 * pres / (1.0 - 0.00266 * math.cos(2.0 * pos[0]) - 0.00028 * hgt / 1e3) / math.cos(z)
+    trph = (
+        0.0022768
+        * pres
+        / (1.0 - 0.00266 * math.cos(2.0 * pos[0]) - 0.00028 * hgt / 1e3)
+        / math.cos(z)
+    )
     trpw = 0.002277 * (1255.0 / temp + 0.05) * e / math.cos(z)
     return trph + trpw
 
 
 # kalman filter / smoother --------------------------------------------------
 def filter_(x, P, H, v, R, n: int, m: int, xp, Pp) -> int:
+    """
+    Kalman filter.
+
+    :param list x: states
+    :param numpy.ndarray P: covariance matrix of states (n x n)
+    :param numpy.ndarray H: transpose of design matrix (n x m)
+    :param v: innovations
+    :type v: list or numpy.ndarray
+    :param R: covariance matrix of measurement error (m x m)
+    :type R: list or numpy.ndarray
+    :param int n: number of items
+    :param int m: number of rows or columns
+    :param list xp: states vector after update (n x 1), output
+    :param numpy.ndarray Pp: covariance matrix of states after update (n x n), output
+    :return: status (0: ok,<0: error)
+    :rtype: int
+    """
     F = mat(n, m)
     Q = list(R[: m * m])
     K = mat(n, m)
@@ -1343,8 +2441,23 @@ def filter_(x, P, H, v, R, n: int, m: int, xp, Pp) -> int:
 
 
 def filter(x, P, H, v, R, n: int, m: int) -> int:  # pylint: disable=redefined-builtin
-    """kalman filter state update (x,P updated in place). P may be a list or
-    a numpy array (column-major, n x n)"""
+    """
+    Kalman filter state update.
+
+    x and P are updated in place.
+
+    :param numpy.ndarray x: states, updated
+    :param numpy.ndarray P: covariance matrix (list or numpy array), updated
+    :param numpy.ndarray H: design matrix (transposed, column-major)
+    :param v: innovations
+    :type v: list or numpy.ndarray
+    :param R: measurement error covariance matrix
+    :type R: list or numpy.ndarray
+    :param int n: number of states
+    :param int m: number of measurements
+    :return: status (0: ok, <0: error)
+    :rtype: int
+    """
     ix = [i for i in range(n) if x[i] != 0.0 and P[i + i * n] > 0.0]
     k = len(ix)
     x_ = [x[i] for i in ix]
@@ -1368,6 +2481,19 @@ def filter(x, P, H, v, R, n: int, m: int) -> int:  # pylint: disable=redefined-b
 
 
 def smoother(xf, Qf, xb, Qb, n: int, xs, Qs) -> int:
+    """
+    Smoother.
+
+    :param list xf: forward solutions (n x 1)
+    :param list Qf: forward solutions covariance matrix (n x n)
+    :param list xb: backward solutions (n x 1)
+    :param list Qb: backward solutions covariance matrix (n x n)
+    :param int n: number of solutions
+    :param list xs: smoothed solutions (n x 1), output
+    :param list Qs: smoothed solutions covariance matrix (n x n), output
+    :return: status (0: ok,0>:error)
+    :rtype: int
+    """
     invQf = list(Qf[: n * n])
     invQb = list(Qb[: n * n])
     xx = mat(n, 1)
@@ -1384,6 +2510,16 @@ def smoother(xf, Qf, xb, Qb, n: int, xs, Qs) -> int:
 
 
 def matfprint(A, n: int, m: int, p: int, q: int, fp):
+    """
+    Print matrix.
+
+    :param list A: matrix A (n x m)
+    :param int n: number of items
+    :param int m: number of rows or columns
+    :param int p: total number of characters
+    :param int q: number of characters below the decimal point
+    :param file fp: file object
+    """
     for i in range(n):
         for j in range(m):
             fp.write(" %*.*f" % (p, q, A[i + j * n]))
@@ -1391,7 +2527,14 @@ def matfprint(A, n: int, m: int, p: int, q: int, fp):
 
 
 def setstr(src: str, n: int) -> str:
-    """copy up to n chars (stop at NUL) and strip trailing white space"""
+    """
+    Copy a string without the trailing white space.
+
+    :param str src: source string
+    :param int n: maximum number of characters
+    :return: copied string
+    :rtype: str
+    """
     s = src[:n]
     k = s.find("\0")
     if k >= 0:
@@ -1418,8 +2561,20 @@ def _read_leaps_text(lines) -> list:
 
 
 def _read_leaps_usno(lines) -> list:
-    months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP",
-              "OCT", "NOV", "DEC"]
+    months = [
+        "JAN",
+        "FEB",
+        "MAR",
+        "APR",
+        "MAY",
+        "JUN",
+        "JUL",
+        "AUG",
+        "SEP",
+        "OCT",
+        "NOV",
+        "DEC",
+    ]
     ls = []
     for buff in lines:
         if len(ls) >= MAXLEAPS:
@@ -1436,6 +2591,13 @@ def _read_leaps_usno(lines) -> list:
 
 
 def read_leaps(file: str) -> int:
+    """
+    Read leap seconds table.
+
+    :param str file: leap seconds table file
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     global leaps  # pylint: disable=global-statement
     try:
         with open(file, "r", encoding="latin-1") as fp:
@@ -1450,7 +2612,13 @@ def read_leaps(file: str) -> int:
 
 
 def time2sec(time: gtime_t) -> tuple:
-    """return (sec of day, day start time)"""
+    """
+    Split a time into seconds of the day and the start of the day.
+
+    :param gtime_t time: time
+    :return: (seconds of the day (s), start of the day)
+    :rtype: tuple
+    """
     ep = time2epoch(time)
     sec = ep[3] * 3600.0 + ep[4] * 60.0 + ep[5]
     ep[3] = ep[4] = ep[5] = 0.0
@@ -1458,18 +2626,34 @@ def time2sec(time: gtime_t) -> tuple:
 
 
 def utc2gmst(t: gtime_t, ut1_utc: float) -> float:
+    """
+    UTC to GMST.
+
+    :param gtime_t t: time expressed in UTC
+    :param float ut1_utc: UT1-UTC (s)
+    :return: GMST (rad)
+    :rtype: float
+    """
     ep2000 = [2000, 1, 1, 12, 0, 0]
     tut = timeadd(t, ut1_utc)
     ut, tut0 = time2sec(tut)
     t1 = timediff(tut0, epoch2time(ep2000)) / 86400.0 / 36525.0
     t2 = t1 * t1
     t3 = t2 * t1
-    gmst0 = 24110.54841 + 8640184.812866 * t1 + 0.093104 * t2 - 6.2E-6 * t3
+    gmst0 = 24110.54841 + 8640184.812866 * t1 + 0.093104 * t2 - 6.2e-6 * t3
     gmst = gmst0 + 1.002737909350795 * ut
     return math.fmod(gmst, 86400.0) * PI / 43200.0
 
 
 def deg2dms(deg: float, ndec: int) -> list:
+    """
+    Convert degree to deg-min-sec.
+
+    :param float deg: degree
+    :param int ndec: number of decimals of second
+    :return: angle {deg,min,sec}
+    :rtype: list
+    """
     sign = -1.0 if deg < 0.0 else 1.0
     a = abs(deg)
     unit = math.pow(0.1, ndec)
@@ -1490,11 +2674,26 @@ def deg2dms(deg: float, ndec: int) -> list:
 
 
 def dms2deg(dms) -> float:
+    """
+    Convert deg-min-sec to degree.
+
+    :param list dms: degree-minute-second {deg,min,sec}
+    :return: degree
+    :rtype: float
+    """
     sign = -1.0 if dms[0] < 0.0 else 1.0
     return sign * (abs(dms[0]) + dms[1] / 60.0 + dms[2] / 3600.0)
 
 
 def covenu(pos, P) -> list:
+    """
+    Transform covariance to local tangential coordinate.
+
+    :param list pos: geodetic position {lat,lon} (rad)
+    :param list P: covariance in ECEF (3 x 3)
+    :return: covariance in local tangential coordinates (3 x 3)
+    :rtype: list
+    """
     E = xyz2enu(pos)
     EP = mat(3, 3)
     Q = mat(3, 3)
@@ -1504,6 +2703,14 @@ def covenu(pos, P) -> list:
 
 
 def covecef(pos, Q) -> list:
+    """
+    Transform covariance in local tangential coordinates to ECEF.
+
+    :param list pos: geodetic position {lat,lon} (rad)
+    :param list Q: covariance in local tangential coordinates (3 x 3)
+    :return: covariance in ECEF (3 x 3)
+    :rtype: list
+    """
     E = xyz2enu(pos)
     EQ = mat(3, 3)
     P = mat(3, 3)
@@ -1549,6 +2756,13 @@ _FC = (
 
 
 def ast_args(t: float) -> list:
+    """
+    Astronomical arguments {l,l',F,D,OMG}.
+
+    :param float t: time
+    :return: astronomical arguments (rad)
+    :rtype: list
+    """
     tt = [t, 0.0, 0.0, 0.0]
     for i in range(1, 4):
         tt[i] = tt[i - 1] * t
@@ -1672,6 +2886,14 @@ _NUT = (
 
 
 def nut_iau1980(t: float, f) -> tuple:
+    """
+    IAU 1980 nutation.
+
+    :param float t: time
+    :param int f: astronomical arguments (rad)
+    :return: (nutation in longitude (rad), nutation in obliquity (rad))
+    :rtype: tuple
+    """
     dpsi = deps = 0.0
     for row in _NUT:
         ang = 0.0
@@ -1679,8 +2901,8 @@ def nut_iau1980(t: float, f) -> tuple:
             ang += row[j] * f[j]
         dpsi += (row[6] + row[7] * t) * math.sin(ang)
         deps += (row[8] + row[9] * t) * math.cos(ang)
-    dpsi *= 1E-4 * AS2R
-    deps *= 1E-4 * AS2R
+    dpsi *= 1e-4 * AS2R
+    deps *= 1e-4 * AS2R
     return dpsi, deps
 
 
@@ -1688,7 +2910,14 @@ _eci_cache = {"t": gtime_t(), "U": [0.0] * 9, "gmst": 0.0}
 
 
 def eci2ecef(tutc: gtime_t, erpv) -> tuple:
-    """return (U[9], gmst)"""
+    """
+    ECI to ECEF transformation matrix.
+
+    :param gtime_t tutc: time in UTC
+    :param list erpv: erp values {xp,yp,ut1_utc,lod} (rad,rad,s,s/d)
+    :return: (transformation matrix, GMST (rad))
+    :rtype: tuple
+    """
     c = _eci_cache
     if abs(timediff(tutc, c["t"])) < 0.01:
         return list(c["U"]), c["gmst"]
@@ -1728,6 +2957,15 @@ def eci2ecef(tutc: gtime_t, erpv) -> tuple:
 
 # antenna parameters ----------------------------------------------------------
 def decodef(p: str, n: int, v) -> int:
+    """
+    Decode antenna parameter field.
+
+    :param str p: text
+    :param int n: maximum number of fields
+    :param list v: values, output
+    :return: number of fields read
+    :rtype: int
+    """
     for i in range(n):
         v[i] = 0.0
     i = 0
@@ -1736,7 +2974,7 @@ def decodef(p: str, n: int, v) -> int:
             continue
         if i >= n:
             break
-        v[i] = _atof(tok) * 1E-3
+        v[i] = _atof(tok) * 1e-3
         i += 1
     return i
 
@@ -1747,6 +2985,12 @@ def _atof(s: str) -> float:
 
 
 def addpcv(pcv, pcvs):
+    """
+    Add antenna parameter.
+
+    :param pcv_t pcv: antenna parameters
+    :param pcvs_t pcvs: antenna parameters
+    """
     pcvs.pcv.append(pcv)
     pcvs.n = pcvs.nmax = len(pcvs.pcv)
 
@@ -1759,6 +3003,14 @@ def _fgets_lines(file: str):
 
 
 def readngspcv(file: str, pcvs) -> int:
+    """
+    Read NGS antenna parameter file.
+
+    :param str file: file path
+    :param pcvs_t pcvs: antenna parameters
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     try:
         lines = _fgets_lines(file)
     except OSError:
@@ -1810,6 +3062,14 @@ def readngspcv(file: str, pcvs) -> int:
 
 
 def readantex(file: str, pcvs) -> int:
+    """
+    Read ANTEX file.
+
+    :param str file: file path
+    :param pcvs_t pcvs: antenna parameters
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(3, "readantex: file=%s\n" % file)
     try:
         lines = _fgets_lines(file)
@@ -1882,6 +3142,14 @@ def readantex(file: str, pcvs) -> int:
 
 
 def readpcv(file: str, pcvs) -> int:
+    """
+    Read antenna parameters.
+
+    :param str file: antenna parameter file (ANTEX)
+    :param pcvs_t pcvs: antenna parameters
+    :return: status (1: ok, 0: file open error)
+    :rtype: int
+    """
     trace(3, "readpcv: file=%s\n" % file)
     k = file.rfind(".")
     ext = file[k:] if k >= 0 else ""
@@ -1891,6 +3159,16 @@ def readpcv(file: str, pcvs) -> int:
 
 
 def searchpcv(sat: int, type_: str, time: gtime_t, pcvs):
+    """
+    Search antenna parameter.
+
+    :param int sat: satellite number (0: receiver antenna)
+    :param str type_: antenna type (for a receiver antenna)
+    :param gtime_t time: time to search parameters
+    :param pcvs_t pcvs: antenna parameters
+    :return: antenna parameter (None: no antenna)
+    :rtype: pcv_t or None
+    """
     if sat:
         for pcv in pcvs.pcv[: pcvs.n]:
             if pcv.sat != sat:
@@ -1916,10 +3194,20 @@ def searchpcv(sat: int, type_: str, time: gtime_t, pcvs):
 
 
 def readpos(file: str, rcv: str, pos):
+    """
+    Read station positions.
+
+    :param str file: station position file containing lat(deg) lon(deg) height(m) name
+        in a line
+    :param str rcv: receiver number (1: rover, 2: base)
+    :param list pos: station position {lat,lon,h} (rad/m) (all 0 if search error),
+        output
+    """
     try:
         lines = _fgets_lines(file)
     except OSError:
-        import sys  # pylint: disable=import-outside-toplevel
+        import sys
+
         sys.stderr.write("reference position file open error : %s\n" % file)
         return
     stas = []
@@ -1946,7 +3234,15 @@ def readpos(file: str, rcv: str, pos):
 
 
 def readblq(file: str, sta: str, odisp) -> int:
-    """odisp[2][11][3] (nested lists) updated in place"""
+    """
+    Read ocean tide loading parameters from a BLQ file.
+
+    :param str file: BLQ ocean tide loading parameter file
+    :param str sta: station name
+    :param list odisp: ocean tide loading parameters, output
+    :return: status (1: ok, 0: file open error)
+    :rtype: int
+    """
     v = sta.split()
     if not v:
         return 0
@@ -1984,6 +3280,14 @@ def readblq(file: str, sta: str, odisp) -> int:
 
 
 def readerp(file: str, erp) -> int:
+    """
+    Read earth rotation parameters.
+
+    :param str file: IGS ERP file (IGS ERP ver.2)
+    :param erp_t erp: earth rotation parameters, output
+    :return: number of files read.
+    :rtype: int
+    """
     trace(3, "readerp: file=%s\n" % file)
     nr = 0
     for f in expath(file, MAXEXFILE):
@@ -2009,9 +3313,25 @@ def readerp(file: str, erp) -> int:
             if state == 0:
                 continue
             if state == 1:
-                if any(k_ in buff for k_ in ("MJD", "mjd", "Xpole", "xpole", "Ypole",
-                                              "ypole", "UT1", "ut1", "UTC", "utc",
-                                              "TAI", "tai", "LOD", "lod")):
+                if any(
+                    k_ in buff
+                    for k_ in (
+                        "MJD",
+                        "mjd",
+                        "Xpole",
+                        "xpole",
+                        "Ypole",
+                        "ypole",
+                        "UT1",
+                        "ut1",
+                        "UTC",
+                        "utc",
+                        "TAI",
+                        "tai",
+                        "LOD",
+                        "lod",
+                    )
+                ):
                     taip = 1 if ("TAI" in buff or "tai" in buff) else 0
                     state = 2
                 continue
@@ -2033,16 +3353,16 @@ def readerp(file: str, erp) -> int:
             v += [0.0] * (14 - len(v))
             d = erpd_t()
             d.mjd = v[0]
-            d.xp = v[1] * 1E-6 * AS2R
-            d.yp = v[2] * 1E-6 * AS2R
-            d.ut1_utc = v[3] * 1E-7
+            d.xp = v[1] * 1e-6 * AS2R
+            d.yp = v[2] * 1e-6 * AS2R
+            d.ut1_utc = v[3] * 1e-7
             if taip:
                 ep = [2000, 1, 1, 12, 0, 0]
                 tutc = timeadd(epoch2time(ep), (v[0] - 51544.5) * 86400.0)
                 d.ut1_utc += timediff(utc2gpst(tutc), tutc) + 19
-            d.lod = v[4] * 1E-7
-            d.xpr = v[12] * 1E-6 * AS2R
-            d.ypr = v[13] * 1E-6 * AS2R
+            d.lod = v[4] * 1e-7
+            d.xpr = v[12] * 1e-6 * AS2R
+            d.ypr = v[13] * 1e-6 * AS2R
             erp.data.append(d)
             erp.n = erp.nmax = len(erp.data)
             nerp += 1
@@ -2052,6 +3372,16 @@ def readerp(file: str, erp) -> int:
 
 
 def geterp(erp, time: gtime_t, erpv) -> int:
+    """
+    Get earth rotation parameter values.
+
+    :param erp_t erp: earth rotation parameters
+    :param gtime_t time: time (GPST)
+    :param list erpv: earth rotation parameters {xp,yp,ut1_utc,lod} (rad,rad,s,s/d),
+        output
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     ep = [2000, 1, 1, 12, 0, 0]
     if erp.n <= 0:
         return 0
@@ -2091,9 +3421,6 @@ def geterp(erp, time: gtime_t, erpv) -> int:
 
 
 # sort / unique -----------------------------------------------------------------
-import functools as _functools  # noqa: E402
-
-
 def _galset(code: int) -> int:
     return 1 if code & ((1 << 8) | (1 << 1)) else 0
 
@@ -2111,9 +3438,14 @@ def _cmpeph(q1, q2) -> int:
 
 
 def uniqeph(nav):
+    """
+    Sort and unique ephemeris.
+
+    :param nav_t nav: navigation data
+    """
     if nav.n <= 0:
         return
-    e = sorted(nav.eph[: nav.n], key=_functools.cmp_to_key(_cmpeph))
+    e = sorted(nav.eph[: nav.n], key=functools.cmp_to_key(_cmpeph))
     out = [e[0]]
     for x in e[1:]:
         j = out[-1]
@@ -2127,6 +3459,11 @@ def uniqeph(nav):
 
 
 def uniqgeph(nav):
+    """
+    Sort and unique GLONASS ephemeris.
+
+    :param nav_t nav: navigation data
+    """
     if nav.ng <= 0:
         return
     g = sorted(nav.geph[: nav.ng], key=lambda q: (q.tof.time, q.toe.time, q.sat))
@@ -2140,6 +3477,11 @@ def uniqgeph(nav):
 
 
 def uniqseph(nav):
+    """
+    Sort and unique SBAS ephemeris.
+
+    :param nav_t nav: navigation data
+    """
     if nav.ns <= 0:
         return
     g = sorted(nav.seph[: nav.ns], key=lambda q: (q.tof.time, q.t0.time, q.sat))
@@ -2153,6 +3495,11 @@ def uniqseph(nav):
 
 
 def uniqnav(nav):
+    """
+    Unique ephemeris.
+
+    :param nav_t nav: navigation data
+    """
     trace(3, "uniqnav: neph=%d ngeph=%d nseph=%d\n" % (nav.n, nav.ng, nav.ns))
     uniqeph(nav)
     uniqgeph(nav)
@@ -2169,10 +3516,17 @@ def _cmpobs(q1, q2) -> int:
 
 
 def sortobs(obs) -> int:
+    """
+    Sort and unique observation data.
+
+    :param obs_t obs: observation data
+    :return: number of epochs
+    :rtype: int
+    """
     trace(3, "sortobs: nobs=%d\n" % obs.n)
     if obs.n <= 0:
         return 0
-    d = sorted(obs.data[: obs.n], key=_functools.cmp_to_key(_cmpobs))
+    d = sorted(obs.data[: obs.n], key=functools.cmp_to_key(_cmpobs))
     out = [d[0]]
     for x in d:
         j = out[-1]
@@ -2194,11 +3548,24 @@ def sortobs(obs) -> int:
 
 
 def freeobs(obs):
+    """
+    Free observation data.
+
+    :param obs_t obs: observation data
+    """
     obs.data = []
     obs.n = obs.nmax = 0
 
 
 def freenav(nav, opt: int):
+    """
+    Free navigation data.
+
+    :param nav_t nav: navigation data
+    :param int opt: option (or of followings) (0x01: gps/qzs ephemeris, 0x02: GLONASS
+        ephemeris, 0x04: SBAS ephemeris, 0x08: precise ephemeris, 0x10: precise clock
+        0x20: almanac, 0x40: TEC data)
+    """
     if opt & 0x01:
         nav.eph = []
         nav.n = nav.nmax = 0
@@ -2223,7 +3590,14 @@ def freenav(nav, opt: int):
 
 
 def readnav(file: str, nav) -> int:
-    """read navigation data saved by savenav (eph[MAXSAT], geph[MAXPRNGLO])"""
+    """
+    Read navigation data saved by savenav().
+
+    :param str file: file path
+    :param nav_t nav: navigation data
+    :return: status (1: ok, 0: no file)
+    :rtype: int
+    """
     try:
         lines = _fgets_lines(file)
     except OSError:
@@ -2255,7 +3629,7 @@ def readnav(file: str, nav) -> int:
         try:
             if sys == SYS_GLO:
                 g = geph_t(sat)
-                (g.iode, g.frq, g.svh, g.flags, g.sva, g.age) = [int(x) for x in f[0:6]]
+                g.iode, g.frq, g.svh, g.flags, g.sva, g.age = [int(x) for x in f[0:6]]
                 g.toe.time = int(f[6])
                 g.tof.time = int(f[7])
                 vals = [float(x) for x in f[8:20]]
@@ -2267,9 +3641,29 @@ def readnav(file: str, nav) -> int:
                 e.iode, e.iodc, e.sva, e.svh = [int(x) for x in f[0:4]]
                 e.toe.time, e.toc.time, e.ttr.time = [int(x) for x in f[4:7]]
                 vals = [float(x) for x in f[7:28]]
-                (e.A, e.e, e.i0, e.OMG0, e.omg, e.M0, e.deln, e.OMGd, e.idot, e.crc,
-                 e.crs, e.cuc, e.cus, e.cic, e.cis, e.toes, e.fit, e.f0, e.f1, e.f2,
-                 e.tgd[0]) = vals
+                (
+                    e.A,
+                    e.e,
+                    e.i0,
+                    e.OMG0,
+                    e.omg,
+                    e.M0,
+                    e.deln,
+                    e.OMGd,
+                    e.idot,
+                    e.crc,
+                    e.crs,
+                    e.cuc,
+                    e.cus,
+                    e.cic,
+                    e.cis,
+                    e.toes,
+                    e.fit,
+                    e.f0,
+                    e.f1,
+                    e.f2,
+                    e.tgd[0],
+                ) = vals
                 e.code, e.flag = int(f[28]), int(f[29])
                 nav.eph[sat - 1] = e
         except (ValueError, IndexError):
@@ -2278,8 +3672,16 @@ def readnav(file: str, nav) -> int:
 
 
 def savenav(file: str, nav) -> int:
+    """
+    Save navigation data to a file.
+
+    :param str file: file path
+    :param nav_t nav: navigation data
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     try:
-        fp = open(file, "w", encoding="latin-1")  # pylint: disable=consider-using-with
+        fp = open(file, "w", encoding="latin-1")
     except OSError:
         return 0
     with fp:
@@ -2287,38 +3689,152 @@ def savenav(file: str, nav) -> int:
             e = nav.eph[i]
             if e.ttr.time == 0:
                 continue
-            fp.write(("%s,%d,%d,%d,%d,%d,%d,%d" + ",%.14E" * 21 + ",%d,%d\n") % (
-                satno2id(e.sat), e.iode, e.iodc, e.sva, e.svh, e.toe.time,
-                e.toc.time, e.ttr.time, e.A, e.e, e.i0, e.OMG0, e.omg, e.M0,
-                e.deln, e.OMGd, e.idot, e.crc, e.crs, e.cuc, e.cus, e.cic, e.cis,
-                e.toes, e.fit, e.f0, e.f1, e.f2, e.tgd[0], e.code, e.flag))
+            fp.write(
+                ("%s,%d,%d,%d,%d,%d,%d,%d" + ",%.14E" * 21 + ",%d,%d\n")
+                % (
+                    satno2id(e.sat),
+                    e.iode,
+                    e.iodc,
+                    e.sva,
+                    e.svh,
+                    e.toe.time,
+                    e.toc.time,
+                    e.ttr.time,
+                    e.A,
+                    e.e,
+                    e.i0,
+                    e.OMG0,
+                    e.omg,
+                    e.M0,
+                    e.deln,
+                    e.OMGd,
+                    e.idot,
+                    e.crc,
+                    e.crs,
+                    e.cuc,
+                    e.cus,
+                    e.cic,
+                    e.cis,
+                    e.toes,
+                    e.fit,
+                    e.f0,
+                    e.f1,
+                    e.f2,
+                    e.tgd[0],
+                    e.code,
+                    e.flag,
+                )
+            )
         for i in range(min(MAXPRNGLO, len(nav.geph))):
             g = nav.geph[i]
             if g.tof.time == 0:
                 continue
-            fp.write(("%s,%d,%d,%d,%d,%d,%d,%d,%d" + ",%.14E" * 12 + "\n") % (
-                satno2id(g.sat), g.iode, g.frq, g.svh, g.flags, g.sva, g.age,
-                g.toe.time, g.tof.time, g.pos[0], g.pos[1], g.pos[2], g.vel[0],
-                g.vel[1], g.vel[2], g.acc[0], g.acc[1], g.acc[2], g.taun, g.gamn,
-                g.dtaun))
+            fp.write(
+                ("%s,%d,%d,%d,%d,%d,%d,%d,%d" + ",%.14E" * 12 + "\n")
+                % (
+                    satno2id(g.sat),
+                    g.iode,
+                    g.frq,
+                    g.svh,
+                    g.flags,
+                    g.sva,
+                    g.age,
+                    g.toe.time,
+                    g.tof.time,
+                    g.pos[0],
+                    g.pos[1],
+                    g.pos[2],
+                    g.vel[0],
+                    g.vel[1],
+                    g.vel[2],
+                    g.acc[0],
+                    g.acc[1],
+                    g.acc[2],
+                    g.taun,
+                    g.gamn,
+                    g.dtaun,
+                )
+            )
     return 1
 
 
-def execcmd(cmd: str) -> int:
-    return os.system(cmd)
+def execcmd(args: list, stdin=None, stdout=None) -> int:
+    """
+    Run a program and wait for it to finish.
+
+    Unlike the C execcmd(), the program is started without a shell, so
+    characters in file names are never interpreted as shell syntax.
+
+    :param list args: program name and arguments
+    :param file stdin: file object for the standard input, or None
+    :param file stdout: file object for the standard output, or None
+    :return: exit status of the program (0: ok), -1 if it could not be started
+    :rtype: int
+    """
+    try:
+        return subprocess.run(  # nosec B603
+            args,
+            stdin=stdin,
+            stdout=stdout,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        ).returncode
+    except OSError as err:
+        trace(2, "execcmd: %s error: %s\n" % (args[0], err))
+        return -1
+
+
+def _extract_tar(file: str, dir_: str):
+    """
+    Extract a tar archive, refusing members that would be written outside the
+    target directory (absolute paths, "..", links) or that are special files.
+
+    :param str file: tar file path
+    :param str dir_: directory to extract to
+    :raises tarfile.TarError: if the archive is damaged or has an unsafe member
+    """
+    with tarfile.open(file) as tf:
+        if hasattr(tarfile, "data_filter"):
+            tf.extractall(dir_, filter="data")
+            return
+        # Python versions without extraction filters
+        root = os.path.realpath(dir_)
+        for m in tf.getmembers():
+            path = os.path.realpath(os.path.join(root, m.name))
+            if not (m.isfile() or m.isdir()) or (
+                os.path.commonpath([root, path]) != root
+            ):
+                raise tarfile.TarError("unsafe tar member: %s" % m.name)
+        tf.extractall(dir_)  # nosec B202
 
 
 # ionosphere / troposphere / antenna models ----------------------------------
-def ionppp(pos, azel, re: float, hion: float, posp) -> float:
+def ionppp(  # pylint: disable=redefined-outer-name
+    pos, azel, re: float, hion: float, posp
+) -> float:
+    """
+    Ionospheric pierce point position.
+
+    :param list pos: receiver position {lat,lon,h} (rad,m)
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :param float re: earth radius (km)
+    :param float hion: altitude of ionosphere (km)
+    :param list posp: pierce point position {lat,lon,h} (rad,m), output
+    :return: slant factor, the single-layer mapping function.
+    :rtype: float
+    """
     r = re + pos[2] / 1000.0
     rp = r / (re + hion) * math.cos(azel[1])
     ap = PI / 2.0 - azel[1] - math.asin(rp)
     sinap = math.sin(ap)
     tanap = math.tan(ap)
     cosaz = math.cos(azel[0])
-    posp[0] = math.asin(math.sin(pos[0]) * math.cos(ap) + math.cos(pos[0]) * sinap * cosaz)
-    if ((pos[0] > 70.0 * D2R and tanap * cosaz > math.tan(PI / 2.0 - pos[0])) or
-            (pos[0] < -70.0 * D2R and -tanap * cosaz > math.tan(PI / 2.0 + pos[0]))):
+    posp[0] = math.asin(
+        math.sin(pos[0]) * math.cos(ap) + math.cos(pos[0]) * sinap * cosaz
+    )
+    if (pos[0] > 70.0 * D2R and tanap * cosaz > math.tan(PI / 2.0 - pos[0])) or (
+        pos[0] < -70.0 * D2R and -tanap * cosaz > math.tan(PI / 2.0 + pos[0])
+    ):
         posp[1] = pos[1] + PI - math.asin(sinap * math.sin(azel[0]) / math.cos(posp[0]))
     else:
         posp[1] = pos[1] + math.asin(sinap * math.sin(azel[0]) / math.cos(posp[0]))
@@ -2340,21 +3856,29 @@ def _mapf(el: float, a: float, b: float, c: float) -> float:
 
 
 _NMF_COEF = (
-    (1.2769934E-3, 1.2683230E-3, 1.2465397E-3, 1.2196049E-3, 1.2045996E-3),
-    (2.9153695E-3, 2.9152299E-3, 2.9288445E-3, 2.9022565E-3, 2.9024912E-3),
-    (62.610505E-3, 62.837393E-3, 63.721774E-3, 63.824265E-3, 64.258455E-3),
-    (0.0000000E-0, 1.2709626E-5, 2.6523662E-5, 3.4000452E-5, 4.1202191E-5),
-    (0.0000000E-0, 2.1414979E-5, 3.0160779E-5, 7.2562722E-5, 11.723375E-5),
-    (0.0000000E-0, 9.0128400E-5, 4.3497037E-5, 84.795348E-5, 170.37206E-5),
-    (5.8021897E-4, 5.6794847E-4, 5.8118019E-4, 5.9727542E-4, 6.1641693E-4),
-    (1.4275268E-3, 1.5138625E-3, 1.4572752E-3, 1.5007428E-3, 1.7599082E-3),
-    (4.3472961E-2, 4.6729510E-2, 4.3908931E-2, 4.4626982E-2, 5.4736038E-2),
+    (1.2769934e-3, 1.2683230e-3, 1.2465397e-3, 1.2196049e-3, 1.2045996e-3),
+    (2.9153695e-3, 2.9152299e-3, 2.9288445e-3, 2.9022565e-3, 2.9024912e-3),
+    (62.610505e-3, 62.837393e-3, 63.721774e-3, 63.824265e-3, 64.258455e-3),
+    (0.0000000e-0, 1.2709626e-5, 2.6523662e-5, 3.4000452e-5, 4.1202191e-5),
+    (0.0000000e-0, 2.1414979e-5, 3.0160779e-5, 7.2562722e-5, 11.723375e-5),
+    (0.0000000e-0, 9.0128400e-5, 4.3497037e-5, 84.795348e-5, 170.37206e-5),
+    (5.8021897e-4, 5.6794847e-4, 5.8118019e-4, 5.9727542e-4, 6.1641693e-4),
+    (1.4275268e-3, 1.5138625e-3, 1.4572752e-3, 1.5007428e-3, 1.7599082e-3),
+    (4.3472961e-2, 4.6729510e-2, 4.3908931e-2, 4.4626982e-2, 5.4736038e-2),
 )
-_NMF_AHT = (2.53E-5, 5.49E-3, 1.14E-3)
+_NMF_AHT = (2.53e-5, 5.49e-3, 1.14e-3)
 
 
 def nmf(time: gtime_t, pos, azel) -> tuple:
-    """return (dry mapf, wet mapf)"""
+    """
+    Niell mapping functions.
+
+    :param gtime_t time: time
+    :param list pos: geodetic position {lat,lon,h} (rad,m)
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :return: (dry mapping function, wet mapping function)
+    :rtype: tuple
+    """
     el = azel[1]
     lat = pos[0] * R2D
     hgt = pos[2]
@@ -2368,12 +3892,24 @@ def nmf(time: gtime_t, pos, azel) -> tuple:
     for i in range(3):
         ah[i] = _interpc(_NMF_COEF[i], lat) - _interpc(_NMF_COEF[i + 3], lat) * cosy
         aw[i] = _interpc(_NMF_COEF[i + 6], lat)
-    dm = (1.0 / math.sin(el) - _mapf(el, _NMF_AHT[0], _NMF_AHT[1], _NMF_AHT[2])) * hgt / 1E3
+    dm = (
+        (1.0 / math.sin(el) - _mapf(el, _NMF_AHT[0], _NMF_AHT[1], _NMF_AHT[2]))
+        * hgt
+        / 1e3
+    )
     return _mapf(el, ah[0], ah[1], ah[2]) + dm, _mapf(el, aw[0], aw[1], aw[2])
 
 
 def tropmapf(time: gtime_t, pos, azel) -> tuple:
-    """troposphere mapping function (NMF). return (dry, wet)"""
+    """
+    Tropospheric mapping functions (NMF).
+
+    :param gtime_t time: time
+    :param list pos: receiver position {lat,lon,h} (rad,m)
+    :param list azel: azimuth/elevation angle {az,el} (rad)
+    :return: (dry mapping function, wet mapping function)
+    :rtype: tuple
+    """
     if pos[2] < -1000.0 or pos[2] > 20000.0:
         return 0.0, 0.0
     return nmf(time, pos, azel)
@@ -2390,16 +3926,34 @@ def _interpvar(ang: float, var) -> float:
 
 
 def antmodel(pcv, del_, azel, opt: int, dant):
+    """
+    Receiver antenna model.
+
+    :param pcv_t pcv: antenna phase center parameters
+    :param list del_: antenna delta {e,n,u} (m)
+    :param list azel: azimuth/elevation for receiver {az,el} (rad)
+    :param int opt: option (0: only offset, 1: offset+pcv)
+    :param list dant: range offsets for each frequency (m), output
+    """
     cosel = math.cos(azel[1])
     e = [math.sin(azel[0]) * cosel, math.cos(azel[0]) * cosel, math.sin(azel[1])]
     off = [0.0] * 3
     for i in range(NFREQ):
         for j in range(3):
             off[j] = pcv.off[i][j] + del_[j]
-        dant[i] = -dot3(off, e) + (_interpvar(90.0 - azel[1] * R2D, pcv.var[i]) if opt else 0.0)
+        dant[i] = -dot3(off, e) + (
+            _interpvar(90.0 - azel[1] * R2D, pcv.var[i]) if opt else 0.0
+        )
 
 
 def antmodel_s(pcv, nadir: float, dant):
+    """
+    Satellite antenna model.
+
+    :param pcv_t pcv: antenna phase center parameters
+    :param float nadir: nadir angle for satellite (rad)
+    :param list dant: range offsets for each frequency (m), output
+    """
     for i in range(NFREQ):
         dant[i] = _interpvar(nadir * R2D * 5.0, pcv.var[i])
 
@@ -2413,10 +3967,17 @@ def _sunpos_eci(tutc: gtime_t, erpv) -> list:
     sine = math.sin(eps * D2R)
     cose = math.cos(eps * D2R)
     Ms = 357.5277233 + 35999.05034 * t
-    ls = (280.460 + 36000.770 * t + 1.914666471 * math.sin(Ms * D2R) +
-          0.019994643 * math.sin(2.0 * Ms * D2R))
-    rs = AU * (1.000140612 - 0.016708617 * math.cos(Ms * D2R) -
-               0.000139589 * math.cos(2.0 * Ms * D2R))
+    ls = (
+        280.460
+        + 36000.770 * t
+        + 1.914666471 * math.sin(Ms * D2R)
+        + 0.019994643 * math.sin(2.0 * Ms * D2R)
+    )
+    rs = AU * (
+        1.000140612
+        - 0.016708617 * math.cos(Ms * D2R)
+        - 0.000139589 * math.cos(2.0 * Ms * D2R)
+    )
     sinl = math.sin(ls * D2R)
     cosl = math.cos(ls * D2R)
     return [rs * cosl, rs * cose * sinl, rs * sine * sinl]
@@ -2432,23 +3993,56 @@ def _moonpos_eci(tutc: gtime_t, erpv) -> list:
     cose = math.cos(eps * D2R)
     sin = math.sin
     cos = math.cos
-    lm = (218.32 + 481267.883 * t + 6.29 * sin(f[0]) - 1.27 * sin(f[0] - 2.0 * f[3]) +
-          0.66 * sin(2.0 * f[3]) + 0.21 * sin(2.0 * f[0]) - 0.19 * sin(f[1]) -
-          0.11 * sin(2.0 * f[2]))
-    pm = (5.13 * sin(f[2]) + 0.28 * sin(f[0] + f[2]) - 0.28 * sin(f[2] - f[0]) -
-          0.17 * sin(f[2] - 2.0 * f[3]))
-    rm = RE_WGS84 / sin((0.9508 + 0.0518 * cos(f[0]) + 0.0095 * cos(f[0] - 2.0 * f[3]) +
-                         0.0078 * cos(2.0 * f[3]) + 0.0028 * cos(2.0 * f[0])) * D2R)
+    lm = (
+        218.32
+        + 481267.883 * t
+        + 6.29 * sin(f[0])
+        - 1.27 * sin(f[0] - 2.0 * f[3])
+        + 0.66 * sin(2.0 * f[3])
+        + 0.21 * sin(2.0 * f[0])
+        - 0.19 * sin(f[1])
+        - 0.11 * sin(2.0 * f[2])
+    )
+    pm = (
+        5.13 * sin(f[2])
+        + 0.28 * sin(f[0] + f[2])
+        - 0.28 * sin(f[2] - f[0])
+        - 0.17 * sin(f[2] - 2.0 * f[3])
+    )
+    rm = RE_WGS84 / sin(
+        (
+            0.9508
+            + 0.0518 * cos(f[0])
+            + 0.0095 * cos(f[0] - 2.0 * f[3])
+            + 0.0078 * cos(2.0 * f[3])
+            + 0.0028 * cos(2.0 * f[0])
+        )
+        * D2R
+    )
     sinl = sin(lm * D2R)
     cosl = cos(lm * D2R)
     sinp = sin(pm * D2R)
     cosp = cos(pm * D2R)
-    return [rm * cosp * cosl, rm * (cose * cosp * sinl - sine * sinp),
-            rm * (sine * cosp * sinl + cose * sinp)]
+    return [
+        rm * cosp * cosl,
+        rm * (cose * cosp * sinl - sine * sinp),
+        rm * (sine * cosp * sinl + cose * sinp),
+    ]
 
 
 def sunmoonpos(tutc: gtime_t, erpv, rsun=None, rmoon=None) -> float:
-    """sun/moon position in ECEF (rsun/rmoon filled if given). return gmst"""
+    """
+    Sun and moon position in ECEF.
+
+    :param gtime_t tutc: time (UTC)
+    :param list erpv: earth rotation parameters {xp,yp,ut1_utc,lod} (rad,rad,s,s/d)
+    :param rsun: sun position (ECEF) (m), output (None: no output)
+    :type rsun: list or None
+    :param rmoon: moon position (ECEF) (m), output (None: no output)
+    :type rmoon: list or None
+    :return: GMST (rad)
+    :rtype: float
+    """
     U, gmst = eci2ecef(tutc, erpv)
     if rsun is not None:
         rs = _sunpos_eci(tutc, erpv)
@@ -2460,14 +4054,17 @@ def sunmoonpos(tutc: gtime_t, erpv, rsun=None, rmoon=None) -> float:
 
 
 def rtk_uncompress(file: str) -> tuple:
-    """uncompress file. return (stat, uncfile) stat: -1 error, 0 not
-    compressed, 1 uncompressed (gzip/zip/Z via Python, tar, crx via crx2rnx)"""
-    import gzip  # pylint: disable=import-outside-toplevel
-    import shutil  # pylint: disable=import-outside-toplevel
-    import subprocess  # pylint: disable=import-outside-toplevel
-    import tarfile  # pylint: disable=import-outside-toplevel
-    import zipfile  # pylint: disable=import-outside-toplevel
+    """
+    Uncompress a file.
 
+    gzip, zip and Z files and tar archives are uncompressed in Python. Hatanaka
+    compressed files need the crx2rnx program.
+
+    :param str file: input file
+    :return: (status (-1: error, 0: not compressed, 1: uncompressed), uncompressed file
+        path)
+    :rtype: tuple
+    """
     stat = 0
     tmpfile = file
     k = tmpfile.rfind(".")
@@ -2487,7 +4084,9 @@ def rtk_uncompress(file: str) -> tuple:
                 with gzip.open(tmpfile, "rb") as src, open(uncfile, "wb") as dst:
                     shutil.copyfileobj(src, dst)
             else:
-                if execcmd('gzip -f -d -c "%s" > "%s"' % (tmpfile, uncfile)):
+                with open(uncfile, "wb") as dst:
+                    stat = execcmd(["gzip", "-f", "-d", "-c", "--", tmpfile], None, dst)
+                if stat:
                     raise OSError
         except (OSError, EOFError, zipfile.BadZipFile, IndexError):
             try:
@@ -2502,9 +4101,8 @@ def rtk_uncompress(file: str) -> tuple:
     if ext == ".tar":
         uncfile = tmpfile[:k]
         try:
-            with tarfile.open(tmpfile) as tf:
-                tf.extractall(os.path.dirname(tmpfile) or ".")  # nosec
-        except (OSError, tarfile.TarError):
+            _extract_tar(tmpfile, os.path.dirname(tmpfile) or ".")
+        except (OSError, ValueError, tarfile.TarError):
             if stat:
                 os.remove(tmpfile)
             return -1, ""
@@ -2512,11 +4110,13 @@ def rtk_uncompress(file: str) -> tuple:
             os.remove(tmpfile)
         stat = 1
     elif k >= 0 and ((len(ext) > 3 and ext[3] in "dD") or ext in (".crx", ".CRX")):
-        uncfile = tmpfile[: k + 3] + ("O" if ext[3:4] == "D" else "o") + tmpfile[k + 4:]
+        uncfile = (
+            tmpfile[: k + 3] + ("O" if ext[3:4] == "D" else "o") + tmpfile[k + 4 :]
+        )
         try:
             with open(tmpfile, "rb") as src, open(uncfile, "wb") as dst:
-                r = subprocess.run(["crx2rnx"], stdin=src, stdout=dst, check=False)
-            if r.returncode:
+                ret = execcmd(["crx2rnx"], src, dst)
+            if ret:
                 raise OSError
         except OSError:
             try:
@@ -2533,6 +4133,15 @@ def rtk_uncompress(file: str) -> tuple:
 
 
 def getstapos(file: str, name: str, r) -> int:
+    """
+    Station position from file.
+
+    :param str file: file path
+    :param str name: name
+    :param list r: station position (ECEF) (m), output
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     trace(3, "getstapos: file=%s name=%s\n" % (file, name))
     try:
         lines = _fgets_lines(file)
@@ -2610,8 +4219,17 @@ def getstapos(file: str, name: str, r) -> int:
 
 
 def settspan(ts, te):  # pylint: disable=unused-argument
-    """overridden by applications (progress display)"""
+    """
+    Set the time span for the progress display (replaced by applications).
+
+    :param gtime_t ts: start time (time.time == 0: no limit)
+    :param gtime_t te: end time (time.time == 0: no limit)
+    """
 
 
 def settime(time):  # pylint: disable=unused-argument
-    """overridden by applications (progress display)"""
+    """
+    Set the current time for the progress display (replaced by applications).
+
+    :param gtime_t time: time
+    """

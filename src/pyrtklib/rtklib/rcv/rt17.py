@@ -18,14 +18,18 @@ Copyright (C) 2014, 2016 Daniel A. Cook, 2020 T.Takasu (BSD-2-Clause).
 Python port for PyRTKLIB.
 """
 
-# pylint: disable=invalid-name,too-many-locals,too-many-statements
-# pylint: disable=too-many-branches,too-many-return-statements
-
 import struct
 
 from pyrtklib.rtklib.rcv import fgetc, scan_int
 from pyrtklib.rtklib.rtkcmn import (
-    f32, gpst2time, satno, satno2id, time2gpst, time2str, timeget, tracet,
+    f32,
+    gpst2time,
+    satno,
+    satno2id,
+    time2gpst,
+    time2str,
+    timeget,
+    tracet,
 )
 from pyrtklib.rtklib import rtkcmn as _cmn
 from pyrtklib.rtklib.rtklib_h import *  # pylint: disable=wildcard-import,unused-wildcard-import
@@ -53,41 +57,145 @@ _r4 = struct.Struct(">f").unpack_from
 _r8 = struct.Struct(">d").unpack_from
 
 
-def U1(b, p): return b[p]                 # noqa: E704
-def U2(b, p): return _u2(b, p)[0]         # noqa: E704
-def I2(b, p): return _i2(b, p)[0]         # noqa: E704
-def U4(b, p): return _u4(b, p)[0]         # noqa: E704
-def I4(b, p): return _i4(b, p)[0]         # noqa: E704
-def R4(b, p): return _r4(b, p)[0]         # noqa: E704
-def R8(b, p): return _r8(b, p)[0]         # noqa: E704
+def U1(b, p):
+    """
+    Get an unsigned 8-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
+    return b[p]  # noqa: E704
 
 
-GSOFTable = {1: "Position Time", 2: "Latitude Longitude Height", 3: "ECEF Position",
-             4: "Local Datum LLH Position", 5: "Local Zone ENU Position",
-             6: "ECEF Delta", 7: "Tangent Plane Delta", 8: "Velocity Data",
-             9: "DOP Information", 10: "Clock Information",
-             11: "Position VCV Information", 12: "Position Sigma Information",
-             13: "SV Brief Information", 14: "SV Detailed Information",
-             15: "Receiver Serial Number", 16: "Current Time UTC",
-             26: "Position Time UTC", 27: "Attitude Information",
-             33: "All SV Brief Information", 34: "All SV Detailed Information",
-             35: "Received Base Information", 37: "Battery and Memory Information",
-             40: "L-Band Status Information",
-             41: "Base Position and Quality Indicator"}
-RawdataTable = {0: "Real-time GPS Survey Data, type 17", 1: "Position Record, type 11",
-                2: "Event Mark", 6: "Real-time GNSS Survey Data, type 27",
-                7: "Enhanced Position Record, type 29"}
-RetsvdataTable = {0: "SV Flags", 1: "GPS Ephemeris", 2: "GPS Almanac",
-                  3: "ION / UTC Data", 4: "Disable Satellite, depreciated",
-                  5: "Enable Satellite, depreciated", 7: "Extended GPS Almanac",
-                  8: "GLONASS Almanac", 9: "GLONASS Ephemeris",
-                  11: "Galileo Ephemeris", 12: "Galileo Almanac", 14: "QZSS Ephemeris",
-                  16: "QZSS Almanac", 20: "SV Flags", 21: "BeiDou Ephemeris",
-                  22: "BeiDou Almanac"}
+def U2(b, p):
+    """
+    Get an unsigned 16-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
+    return _u2(b, p)[0]  # noqa: E704
+
+
+def I2(b, p):
+    """
+    Get a signed 16-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
+    return _i2(b, p)[0]  # noqa: E704
+
+
+def U4(b, p):
+    """
+    Get an unsigned 32-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
+    return _u4(b, p)[0]  # noqa: E704
+
+
+def I4(b, p):
+    """
+    Get a signed 32-bit integer from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: int
+    """
+    return _i4(b, p)[0]  # noqa: E704
+
+
+def R4(b, p):
+    """
+    Get a single precision number from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: float
+    """
+    return _r4(b, p)[0]  # noqa: E704
+
+
+def R8(b, p):
+    """
+    Get a double precision number from a buffer.
+
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: value
+    :rtype: float
+    """
+    return _r8(b, p)[0]  # noqa: E704
+
+
+GSOFTable = {
+    1: "Position Time",
+    2: "Latitude Longitude Height",
+    3: "ECEF Position",
+    4: "Local Datum LLH Position",
+    5: "Local Zone ENU Position",
+    6: "ECEF Delta",
+    7: "Tangent Plane Delta",
+    8: "Velocity Data",
+    9: "DOP Information",
+    10: "Clock Information",
+    11: "Position VCV Information",
+    12: "Position Sigma Information",
+    13: "SV Brief Information",
+    14: "SV Detailed Information",
+    15: "Receiver Serial Number",
+    16: "Current Time UTC",
+    26: "Position Time UTC",
+    27: "Attitude Information",
+    33: "All SV Brief Information",
+    34: "All SV Detailed Information",
+    35: "Received Base Information",
+    37: "Battery and Memory Information",
+    40: "L-Band Status Information",
+    41: "Base Position and Quality Indicator",
+}
+RawdataTable = {
+    0: "Real-time GPS Survey Data, type 17",
+    1: "Position Record, type 11",
+    2: "Event Mark",
+    6: "Real-time GNSS Survey Data, type 27",
+    7: "Enhanced Position Record, type 29",
+}
+RetsvdataTable = {
+    0: "SV Flags",
+    1: "GPS Ephemeris",
+    2: "GPS Almanac",
+    3: "ION / UTC Data",
+    4: "Disable Satellite, depreciated",
+    5: "Enable Satellite, depreciated",
+    7: "Extended GPS Almanac",
+    8: "GLONASS Almanac",
+    9: "GLONASS Ephemeris",
+    11: "Galileo Ephemeris",
+    12: "Galileo Almanac",
+    14: "QZSS Ephemeris",
+    16: "QZSS Almanac",
+    20: "SV Flags",
+    21: "BeiDou Ephemeris",
+    22: "BeiDou Almanac",
+}
 
 
 class rt17_t:
-    """RT17 information struct type"""
+    """RT17 information struct type."""
 
     def __init__(self):
         self.MessageBuffer = bytearray(MBUFF_LENGTH)
@@ -104,12 +212,24 @@ class rt17_t:
 
 
 def free_rt17(raw):
+    """
+    Free the RT17 dependent private storage.
+
+    :param raw_t raw: receiver raw data control struct
+    """
     if raw.format != STRFMT_RT17:
         return
     raw.rcv_data = None
 
 
 def init_rt17(raw) -> int:
+    """
+    Initialize the RT17 dependent private storage.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (1: ok, 0: error)
+    :rtype: int
+    """
     if raw.format != STRFMT_RT17:
         return 0
     raw.rcv_data = rt17_t()
@@ -117,7 +237,15 @@ def init_rt17(raw) -> int:
 
 
 def input_rt17(raw, data: int) -> int:
-    """input RT17 raw message from stream (one byte)"""
+    """
+    Input RT17 raw message from stream (one byte).
+
+    :param raw_t raw: receiver raw data control struct
+    :param int data: data byte (0-255)
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     rt17 = raw.rcv_data
     pb = rt17.PacketBuffer
     if rt17.PacketBytes == 0:
@@ -130,8 +258,11 @@ def input_rt17(raw, data: int) -> int:
     if rt17.PacketBytes < rt17.PacketLength:
         return 0
     if pb[rt17.PacketLength - 1] != ETX:
-        tracet(2, "RT17: Prospective packet did not end with an ETX character. "
-                  "Some data lost.\n")
+        tracet(
+            2,
+            "RT17: Prospective packet did not end with an ETX character. "
+            "Some data lost.\n",
+        )
         ClearPacketBuffer(rt17)
         return 0
     if not CheckPacketChecksum(pb):
@@ -155,25 +286,40 @@ def input_rt17(raw, data: int) -> int:
         if rt17.MessageBytes == 0:
             if Page != first:
                 if first:
-                    tracet(2, "RT17: First RAWDATA packet is not page #1. Packet discarded.\n")
+                    tracet(
+                        2,
+                        "RT17: First RAWDATA packet is not page #1. Packet discarded.\n",
+                    )
                 else:
-                    tracet(3, "RT17: First GENOUT packet is not page #0. Packet discarded.\n")
+                    tracet(
+                        3,
+                        "RT17: First GENOUT packet is not page #0. Packet discarded.\n",
+                    )
                 ClearPacketBuffer(rt17)
                 return 0
             rt17.Reply = Reply
         elif Reply != rt17.Reply or Page != ((rt17.Page + 1) & 0xFFFFFFFF):
-            tracet(2, "RT17: %s packet sequence number mismatch or page out of order. "
-                      "%u %s packets discarded.\n" % (name, Page, name))
+            tracet(
+                2,
+                "RT17: %s packet sequence number mismatch or page out of order. "
+                "%u %s packets discarded.\n" % (name, Page, name),
+            )
             ClearMessageBuffer(rt17)
             ClearPacketBuffer(rt17)
             return 0
         if rt17.MessageBytes + rt17.PacketBytes > MBUFF_LENGTH:
-            tracet(2, "RT17: Buffer would overflow. %u %s packets discarded.\n" % (Page, name))
+            tracet(
+                2,
+                "RT17: Buffer would overflow. %u %s packets discarded.\n"
+                % (Page, name),
+            )
             ClearMessageBuffer(rt17)
             ClearPacketBuffer(rt17)
             return 0
         mb = rt17.MessageBuffer
-        mb[rt17.MessageBytes:rt17.MessageBytes + rt17.PacketBytes] = pb[:rt17.PacketBytes]
+        mb[rt17.MessageBytes : rt17.MessageBytes + rt17.PacketBytes] = pb[
+            : rt17.PacketBytes
+        ]
         rt17.MessageBytes += rt17.PacketBytes
         rt17.MessageLength += rt17.PacketLength
         ClearPacketBuffer(rt17)
@@ -189,7 +335,16 @@ def input_rt17(raw, data: int) -> int:
 
 
 def input_rt17f(raw, fp) -> int:
-    """input RT17 raw message from file (fp: rtcm.CFile)"""
+    """
+    Input RT17 raw message from file (fp: rtcm.CFile).
+
+    :param raw_t raw: receiver raw data control struct
+    :param CFile fp: file object
+    :return: status (-2: end of file, -1: error message, 0: no message, 1: observation
+        data, 2: ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC
+        parameters)
+    :rtype: int
+    """
     for _ in range(4096):
         data = fgetc(fp)
         if data < 0:
@@ -201,37 +356,86 @@ def input_rt17f(raw, fp) -> int:
 
 
 def CheckPacketChecksum(pb) -> bool:
+    """
+    Check the packet checksum.
+
+    :param bytearray pb: packet buffer
+    :return: True if the checksum is correct
+    :rtype: bool
+    """
     n = pb[3] + 3
-    return (sum(pb[1:1 + n]) & 0xFF) == pb[1 + n]
+    return (sum(pb[1 : 1 + n]) & 0xFF) == pb[1 + n]
 
 
 def ClearMessageBuffer(rt17):
+    """
+    Clear the raw data stream buffer.
+
+    :param rt17_t rt17: RT17 decoder memory
+    """
     rt17.MessageBuffer[0:4] = bytes(4)
     rt17.MessageLength = rt17.MessageBytes = 0
     rt17.Reply = 0
 
 
 def ClearPacketBuffer(rt17):
+    """
+    Clear the packet buffer.
+
+    :param rt17_t rt17: RT17 decoder memory
+    """
     rt17.PacketBuffer[0:4] = bytes(4)
     rt17.PacketLength = rt17.PacketBytes = 0
 
 
-def DecodeBeidouEphemeris(raw) -> int:
+def DecodeBeidouEphemeris(raw) -> int:  # pylint: disable=unused-argument
+    """
+    Decode a BeiDou ephemeris (not implemented in RTKLIB).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     tracet(3, "DecodeBeidouEphemeris(); not yet implemented.\n")
     return 0
 
 
-def DecodeGalileoEphemeris(raw) -> int:
+def DecodeGalileoEphemeris(raw) -> int:  # pylint: disable=unused-argument
+    """
+    Decode a Galileo ephemeris (not implemented in RTKLIB).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     tracet(3, "DecodeGalileoEphemeris(); not yet implemented.\n")
     return 0
 
 
-def DecodeGLONASSEphemeris(raw) -> int:
+def DecodeGLONASSEphemeris(raw) -> int:  # pylint: disable=unused-argument
+    """
+    Decode a GLONASS ephemeris (not implemented in RTKLIB).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     tracet(3, "DecodeGLONASSEphemeris(); not yet implemented.\n")
     return 0
 
 
-def DecodeQZSSEphemeris(raw) -> int:
+def DecodeQZSSEphemeris(raw) -> int:  # pylint: disable=unused-argument
+    """
+    Decode a QZSS ephemeris (not implemented in RTKLIB).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     tracet(3, "DecodeQZSSEphemeris(); not yet implemented.\n")
     return 0
 
@@ -259,13 +463,24 @@ def _fit(Flags: int, iodc: int) -> float:
 
 
 def DecodeGPSEphemeris(raw) -> int:
+    """
+    Decode a GPS ephemeris.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     rt17 = raw.rcv_data
     p = rt17.PacketBuffer
     eph = eph_t()
     tracet(3, "RT17: DecodeGPSEphemeris(); Length=%d\n" % rt17.PacketLength)
     if rt17.PacketLength < 182:
-        tracet(2, "RT17: RETSVDATA packet length %d < 182 bytes. GPS ephemeris packet "
-                  "discarded.\n" % rt17.PacketLength)
+        tracet(
+            2,
+            "RT17: RETSVDATA packet length %d < 182 bytes. GPS ephemeris packet "
+            "discarded.\n" % rt17.PacketLength,
+        )
         return -1
     prn = U1(p, 5)
     sat = satno(SYS_GPS, prn)
@@ -319,21 +534,36 @@ def DecodeGPSEphemeris(raw) -> int:
     eph.toc = gpst2time(eph.week, toc)
     eph.toe = gpst2time(eph.week, toe)
     eph.ttr = gpst2time(eph.week, tow)
-    tracet(3, "RT17: DecodeGPSEphemeris(); SAT=%d, IODC=%d, IODE=%d, WEEK=%d.\n" % (
-        sat, eph.iodc, eph.iode, eph.week))
+    tracet(
+        3,
+        "RT17: DecodeGPSEphemeris(); SAT=%d, IODC=%d, IODE=%d, WEEK=%d.\n"
+        % (sat, eph.iodc, eph.iode, eph.week),
+    )
     if rt17.Week and rt17.Week != eph.week:
-        tracet(2, "RT17: Currently set or assumed GPS week does not match received "
-                  "ephemeris week.\n")
-        tracet(2, "RT17: Set or assumed GPS week: %d  Received ephemeris week: %d\n" % (
-            rt17.Week, eph.week))
+        tracet(
+            2,
+            "RT17: Currently set or assumed GPS week does not match received "
+            "ephemeris week.\n",
+        )
+        tracet(
+            2,
+            "RT17: Set or assumed GPS week: %d  Received ephemeris week: %d\n"
+            % (rt17.Week, eph.week),
+        )
     if not rt17.Flags & M_WEEK_OPTION:
         if not rt17.Week or (rt17.Flags & M_WEEK_TIME) or eph.week > rt17.Week:
             if not rt17.Week:
-                tracet(2, "RT17: Initial GPS WEEK number unknown; WEEK number %d assumed "
-                          "for now.\n" % eph.week)
+                tracet(
+                    2,
+                    "RT17: Initial GPS WEEK number unknown; WEEK number %d assumed "
+                    "for now.\n" % eph.week,
+                )
             else:
-                tracet(2, "RT17: Changing assumed week number from %d to %d.\n" % (
-                    rt17.Week, eph.week))
+                tracet(
+                    2,
+                    "RT17: Changing assumed week number from %d to %d.\n"
+                    % (rt17.Week, eph.week),
+                )
             rt17.Flags &= ~M_WEEK_TIME & 0xFFFFFFFF
             rt17.Flags |= M_WEEK_EPH
             rt17.Week = eph.week
@@ -347,6 +577,14 @@ def DecodeGPSEphemeris(raw) -> int:
 
 
 def DecodeGSOF(raw) -> int:
+    """
+    Decode a General Serial Output Format (GSOF) message.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     rt17 = raw.rcv_data
     ret = 0
     UnwrapGenout(rt17)
@@ -358,11 +596,20 @@ def DecodeGSOF(raw) -> int:
             break  # (C: reads past the message buffer, undefined)
         RecordType = b[p]
         RecordLength = b[p + 1]
-        tracet(3, "RT17: Trimble packet type=0x40 (GENOUT), GSOF record type=%d (%s), "
-                  "Length=%d.\n" % (RecordType, GSOFTable.get(RecordType, "Unknown"),
-                                    RecordLength))
-        f = {1: DecodeGSOF1, 3: DecodeGSOF3, 15: DecodeGSOF15, 16: DecodeGSOF16,
-             26: DecodeGSOF26, 41: DecodeGSOF41}.get(RecordType)
+        tracet(
+            3,
+            "RT17: Trimble packet type=0x40 (GENOUT), GSOF record type=%d (%s), "
+            "Length=%d.\n"
+            % (RecordType, GSOFTable.get(RecordType, "Unknown"), RecordLength),
+        )
+        f = {
+            1: DecodeGSOF1,
+            3: DecodeGSOF3,
+            15: DecodeGSOF15,
+            16: DecodeGSOF16,
+            26: DecodeGSOF26,
+            41: DecodeGSOF41,
+        }.get(RecordType)
         if f:
             ret = f(raw, b, p)
         else:
@@ -376,19 +623,45 @@ def DecodeGSOF(raw) -> int:
 
 
 def DecodeGSOF1(raw, b, p) -> int:
+    """
+    Decode a Position Time GSOF message.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     if b[p + 1] < 6:
-        tracet(2, "RT17: GSOF Position Time message record length %d < 6 bytes. Record "
-                  "discarded.\n" % b[p + 1])
+        tracet(
+            2,
+            "RT17: GSOF Position Time message record length %d < 6 bytes. Record "
+            "discarded.\n" % b[p + 1],
+        )
     else:
         SetWeek(raw, I2(b, p + 6), I4(b, p + 2) * 0.001)
     return 0
 
 
 def DecodeGSOF3(raw, b, p) -> int:
+    """
+    Decode an ECEF Position GSOF message.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     sta = raw.sta
     if b[p + 1] < 24:
-        tracet(2, "RT17: GSOF ECEF Position record length %d < 24 bytes. Record "
-                  "discarded.\n" % b[p + 1])
+        tracet(
+            2,
+            "RT17: GSOF ECEF Position record length %d < 24 bytes. Record "
+            "discarded.\n" % b[p + 1],
+        )
     else:
         sta.pos[0] = R8(b, p + 2)
         sta.pos[1] = R8(b, p + 10)
@@ -400,49 +673,112 @@ def DecodeGSOF3(raw, b, p) -> int:
 
 
 def DecodeGSOF15(raw, b, p) -> int:
+    """
+    Decode a Receiver Serial Number GSOF message.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     if b[p + 1] < 15:
-        tracet(2, "RT17: GSOF Receiver Serial Number record length %d < 15 bytes. Record "
-                  "discarded.\n" % b[p + 1])
+        tracet(
+            2,
+            "RT17: GSOF Receiver Serial Number record length %d < 15 bytes. Record "
+            "discarded.\n" % b[p + 1],
+        )
     else:
         raw.sta.recsno = "%u" % U4(b, p + 2)
     return 0
 
 
 def DecodeGSOF16(raw, b, p) -> int:
+    """
+    Decode a Current Time GSOF message.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     if b[p + 1] < 9:
-        tracet(2, "RT17: GSOF Current Time message record length %d < 9 bytes. Record "
-                  "discarded.\n" % b[p + 1])
+        tracet(
+            2,
+            "RT17: GSOF Current Time message record length %d < 9 bytes. Record "
+            "discarded.\n" % b[p + 1],
+        )
     elif b[p + 10] & 1:
         SetWeek(raw, I2(b, p + 6), I4(b, p + 2) * 0.001)
     return 0
 
 
 def DecodeGSOF26(raw, b, p) -> int:
+    """
+    Decode a Position Time UTC GSOF message.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     if b[p + 1] < 6:
-        tracet(2, "RT17: GSOF Position Time UTC message record length %d < 6 bytes. "
-                  "Record discarded.\n" % b[p + 1])
+        tracet(
+            2,
+            "RT17: GSOF Position Time UTC message record length %d < 6 bytes. "
+            "Record discarded.\n" % b[p + 1],
+        )
     else:
         SetWeek(raw, I2(b, p + 6), I4(b, p + 2) * 0.001)
     return 0
 
 
 def DecodeGSOF41(raw, b, p) -> int:
+    """
+    Decode a Base Position and Quality Indicator GSOF message.
+
+    :param raw_t raw: receiver raw data control struct
+    :param bytearray b: data buffer
+    :param int p: offset of the field in the buffer
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     if b[p + 1] < 6:
-        tracet(2, "RT17: GSOF Base Position and Quality Indicator message record length "
-                  "%d < 6 bytes. Record discarded.\n" % b[p + 1])
+        tracet(
+            2,
+            "RT17: GSOF Base Position and Quality Indicator message record length "
+            "%d < 6 bytes. Record discarded.\n" % b[p + 1],
+        )
     else:
         SetWeek(raw, I2(b, p + 6), I4(b, p + 2) * 0.001)
     return 0
 
 
 def DecodeIONAndUTCData(raw) -> int:
+    """
+    Decode ion/UTC parameters.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     rt17 = raw.rcv_data
     p = rt17.PacketBuffer
     nav = raw.nav
     tracet(3, "RT17: DecodeIONAndUTCData, Length=%d.\n" % rt17.PacketLength)
     if rt17.PacketLength < 129:
-        tracet(2, "RT17: RETSVDATA packet length %d < 129 bytes. GPS ION / UTC data "
-                  "packet discarded.\n" % rt17.PacketLength)
+        tracet(
+            2,
+            "RT17: RETSVDATA packet length %d < 129 bytes. GPS ION / UTC data "
+            "packet discarded.\n" % rt17.PacketLength,
+        )
         return -1
     week = GetWeek(raw, 0.0)
     for k in range(8):
@@ -456,10 +792,21 @@ def DecodeIONAndUTCData(raw) -> int:
 
 
 def DecodeRawdata(raw) -> int:
+    """
+    Decode a RAWDATA packet sequence.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     rt17 = raw.rcv_data
     RecordType = rt17.MessageBuffer[4]
-    tracet(3, "RT17: Trimble packet type=0x57 (RAWDATA), Recordtype=%d (%s), Length=%d.\n"
-           % (RecordType, RawdataTable.get(RecordType, "Unknown"), rt17.MessageLength))
+    tracet(
+        3,
+        "RT17: Trimble packet type=0x57 (RAWDATA), Recordtype=%d (%s), Length=%d.\n"
+        % (RecordType, RawdataTable.get(RecordType, "Unknown"), rt17.MessageLength),
+    )
     rif = UnwrapRawdata(rt17)
     if RecordType == 0:
         return DecodeType17(raw, rif)
@@ -470,13 +817,29 @@ def DecodeRawdata(raw) -> int:
 
 
 def DecodeRetsvdata(raw) -> int:
+    """
+    Decode an SVDATA packet.
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     rt17 = raw.rcv_data
     Subtype = rt17.PacketBuffer[4]
-    tracet(3, "RT17: Trimble packet type=0x55 (RETSVDATA), Subtype=%d (%s), Length=%d.\n"
-           % (Subtype, RetsvdataTable.get(Subtype, "Unknown"), rt17.PacketLength))
-    f = {1: DecodeGPSEphemeris, 3: DecodeIONAndUTCData, 9: DecodeGLONASSEphemeris,
-         11: DecodeGalileoEphemeris, 14: DecodeQZSSEphemeris,
-         21: DecodeBeidouEphemeris}.get(Subtype)
+    tracet(
+        3,
+        "RT17: Trimble packet type=0x55 (RETSVDATA), Subtype=%d (%s), Length=%d.\n"
+        % (Subtype, RetsvdataTable.get(Subtype, "Unknown"), rt17.PacketLength),
+    )
+    f = {
+        1: DecodeGPSEphemeris,
+        3: DecodeIONAndUTCData,
+        9: DecodeGLONASSEphemeris,
+        11: DecodeGalileoEphemeris,
+        14: DecodeQZSSEphemeris,
+        21: DecodeBeidouEphemeris,
+    }.get(Subtype)
     if f is None:
         tracet(3, "RT17: Packet not processed.\n")
         return 0
@@ -484,22 +847,56 @@ def DecodeRetsvdata(raw) -> int:
 
 
 def traceobs(level: int, obs, n: int):
-    """traceobs() of trace.c"""
-    if not _cmn._trace_fp or level > _cmn._trace_level:  # pylint: disable=protected-access
+    """
+    Trace observation data.
+
+    :param int level: trace level
+    :param list obs: observation records
+    :param int n: number of items
+    """
+    if (  # pylint: disable=protected-access
+        not _cmn._trace_fp or level > _cmn._trace_level
+    ):
         return
     s = ""
     for i in range(n):
         o = obs[i]
-        s += (" (%2d) %s %-3s rcv%d %13.3f %13.3f %13.3f %13.3f %d %d %d %d "
-              "%3.4f %3.3f %3.1f %3.1f\n" % (
-                  i + 1, time2str(o.time, 3), satno2id(o.sat), o.rcv, o.L[0], o.L[1],
-                  o.P[0], o.P[1], o.LLI[0], o.LLI[1], o.code[0], o.code[1],
-                  o.Lstd[0], o.Pstd[0], o.SNR[0], o.SNR[1]))
+        s += (
+            " (%2d) %s %-3s rcv%d %13.3f %13.3f %13.3f %13.3f %d %d %d %d "
+            "%3.4f %3.3f %3.1f %3.1f\n"
+            % (
+                i + 1,
+                time2str(o.time, 3),
+                satno2id(o.sat),
+                o.rcv,
+                o.L[0],
+                o.L[1],
+                o.P[0],
+                o.P[1],
+                o.LLI[0],
+                o.LLI[1],
+                o.code[0],
+                o.code[1],
+                o.Lstd[0],
+                o.Pstd[0],
+                o.SNR[0],
+                o.SNR[1],
+            )
+        )
     with _cmn._trace_lock:  # pylint: disable=protected-access
         _cmn._trace_fp.write(s)  # pylint: disable=protected-access
 
 
 def DecodeType17(raw, rif: int) -> int:
+    """
+    Decode real-time survey data (record type 17).
+
+    :param raw_t raw: receiver raw data control struct
+    :param int rif: record interpretation flags
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     rt17 = raw.rcv_data
     b = rt17.MessageBuffer
     p = 0
@@ -575,9 +972,14 @@ def DecodeType17(raw, rif: int) -> int:
                 p += 4
                 obs.D[1] = f32(R8(b, p))
                 p += 8
-        obs.code[0] = CODE_NONE if obs.P[0] == 0.0 else (CODE_L1P if Flags2 & 1 else CODE_L1C)
-        obs.code[1] = CODE_NONE if obs.P[1] == 0.0 else (
-            CODE_L2W if Flags2 & 4 else CODE_L2P if Flags2 & 2 else CODE_L2C)
+        obs.code[0] = (
+            CODE_NONE if obs.P[0] == 0.0 else (CODE_L1P if Flags2 & 1 else CODE_L1C)
+        )
+        obs.code[1] = (
+            CODE_NONE
+            if obs.P[1] == 0.0
+            else (CODE_L2W if Flags2 & 4 else CODE_L2P if Flags2 & 2 else CODE_L2C)
+        )
         if Flags1 & 2:
             obs.LLI[0] |= 1
         if Flags1 & 4:
@@ -598,21 +1000,43 @@ def DecodeType17(raw, rif: int) -> int:
 
 
 def DecodeType29(raw) -> int:
+    """
+    Decode enhanced position data (record type 29).
+
+    :param raw_t raw: receiver raw data control struct
+    :return: status (-1: error message, 0: no message, 1: observation data, 2:
+        ephemeris, 3: SBAS message, 5: station parameters, 9: ion/UTC parameters)
+    :rtype: int
+    """
     b = raw.rcv_data.MessageBuffer
     if b[0] < 7:
-        tracet(2, "RT17: Enhanced Position record block #1 length %d < 7 bytes. Record "
-                  "discarded.\n" % b[0])
+        tracet(
+            2,
+            "RT17: Enhanced Position record block #1 length %d < 7 bytes. Record "
+            "discarded.\n" % b[0],
+        )
     else:
         SetWeek(raw, I2(b, 1), I4(b, 3) * 0.001)
     return 0
 
 
 def GetWeek(raw, Tow: float) -> int:
+    """
+    Get the GPS week number for a time of week.
+
+    :param raw_t raw: receiver raw data control struct
+    :param float Tow: time of week (ms)
+    :return: GPS week number
+    :rtype: int
+    """
     rt17 = raw.rcv_data
     if rt17.Flags & M_WEEK_OPTION:
         if (Tow and rt17.Tow) and Tow < rt17.Tow:
-            tracet(2, "RT17: GPS WEEK rolled over from %d to %d.\n" % (rt17.Week,
-                                                                    rt17.Week + 1))
+            tracet(
+                2,
+                "RT17: GPS WEEK rolled over from %d to %d.\n"
+                % (rt17.Week, rt17.Week + 1),
+            )
             rt17.Week += 1
         if Tow != 0.0:
             rt17.Tow = Tow
@@ -628,7 +1052,9 @@ def GetWeek(raw, Tow: float) -> int:
             else:
                 rt17.Week = Week
                 rt17.Flags |= M_WEEK_OPTION
-                tracet(2, "RT17: Initial GPS WEEK explicitly set to %d by user.\n" % Week)
+                tracet(
+                    2, "RT17: Initial GPS WEEK explicitly set to %d by user.\n" % Week
+                )
     Week = rt17.Week
     if not Week and not rt17.Flags & (M_WEEK_OPTION | M_WEEK_EPH):
         if raw.time.time == 0 and raw.time.sec == 0.0:
@@ -638,21 +1064,36 @@ def GetWeek(raw, Tow: float) -> int:
             raw.time = gpst2time(Week, Tow)
         rt17.Week = Week
         rt17.Flags |= M_WEEK_TIME
-        tracet(2, "RT17: Initial GPS WEEK number unknown; WEEK number %d assumed for "
-                  "now.\n" % Week)
+        tracet(
+            2,
+            "RT17: Initial GPS WEEK number unknown; WEEK number %d assumed for "
+            "now.\n" % Week,
+        )
     return Week
 
 
 def SetWeek(raw, Week: int, Tow: float):
+    """
+    Set the GPS week number.
+
+    :param raw_t raw: receiver raw data control struct
+    :param int Week: GPS week number
+    :param float Tow: time of week (ms)
+    """
     rt17 = raw.rcv_data
     if not rt17.Flags & M_WEEK_OPTION:
         if rt17.Week:
             if Week != rt17.Week:
                 if Week == rt17.Week + 1:
-                    tracet(2, "RT17: GPS WEEK rolled over from %d to %d.\n" % (rt17.Week,
-                                                                            Week))
+                    tracet(
+                        2,
+                        "RT17: GPS WEEK rolled over from %d to %d.\n"
+                        % (rt17.Week, Week),
+                    )
                 else:
-                    tracet(2, "RT17: GPS WEEK changed from %d to %d.\n" % (rt17.Week, Week))
+                    tracet(
+                        2, "RT17: GPS WEEK changed from %d to %d.\n" % (rt17.Week, Week)
+                    )
         else:
             tracet(2, "RT17: GPS WEEK initially set to %d.\n" % Week)
         rt17.Week = Week
@@ -661,6 +1102,14 @@ def SetWeek(raw, Week: int, Tow: float):
 
 
 def SyncPacket(rt17, data: int) -> bool:
+    """
+    Synchronize the raw data stream to the start of an RT17 packet.
+
+    :param rt17_t rt17: RT17 decoder memory
+    :param int data: data byte (0-255)
+    :return: True if the start of a packet was found
+    :rtype: bool
+    """
     pb = rt17.PacketBuffer
     pb[0] = pb[1]
     pb[1] = pb[2]
@@ -671,6 +1120,11 @@ def SyncPacket(rt17, data: int) -> bool:
 
 
 def UnwrapGenout(rt17):
+    """
+    Reassemble GENOUT packets by removing the packet headers.
+
+    :param rt17_t rt17: RT17 decoder memory
+    """
     b = rt17.MessageBuffer
     pi = po = 0
     total = rt17.MessageLength
@@ -680,7 +1134,7 @@ def UnwrapGenout(rt17):
         outl = b[pi + 3] - 3
         if outl < 0:
             break  # (C: memmove of ~4 GB, crashes)
-        b[po:po + outl] = b[pi + 7:pi + 7 + outl]
+        b[po : po + outl] = b[pi + 7 : pi + 7 + outl]
         pi += inl
         po += outl
         out += outl
@@ -689,6 +1143,13 @@ def UnwrapGenout(rt17):
 
 
 def UnwrapRawdata(rt17) -> int:
+    """
+    Reassemble RAWDATA packets by removing the packet headers.
+
+    :param rt17_t rt17: RT17 decoder memory
+    :return: record interpretation flags
+    :rtype: int
+    """
     b = rt17.MessageBuffer
     pi = po = 0
     total = rt17.MessageLength
@@ -696,13 +1157,16 @@ def UnwrapRawdata(rt17) -> int:
     rif = b[7]
     while total > 0:
         if b[pi + 7] != rif:
-            tracet(2, "RT17: Inconsistent Record Interpretation Flags within a single "
-                      "RAWDATA message.\n")
+            tracet(
+                2,
+                "RT17: Inconsistent Record Interpretation Flags within a single "
+                "RAWDATA message.\n",
+            )
         inl = b[pi + 3] + 6
         outl = b[pi + 3] - 4
         if outl < 0:
             break  # (C: memmove of ~4 GB, crashes)
-        b[po:po + outl] = b[pi + 8:pi + 8 + outl]
+        b[po : po + outl] = b[pi + 8 : pi + 8 + outl]
         pi += inl
         po += outl
         out += outl
