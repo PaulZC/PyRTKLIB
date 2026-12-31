@@ -690,22 +690,25 @@ class RTKGETDialog(ToplevelDialog):
                 self._q.put((1, msg[k + 2 :]))
         return 1 if self._abort else 0
 
+    def _refuse(self, msg: str):
+        """show why a download or test cannot start"""
+        self._msg[2].set(msg)
+        self.set_status_label(msg, ERRCOL)
+
     def _prepare(self, test: bool):
         try:
             ts, te, ti = self._get_time()
         except (ValueError, IndexError):
-            self._msg[2].set("Invalid time (yyyy/mm/dd hh:mm)")
-            return None
+            return self._refuse("Invalid time (yyyy/mm/dd hh:mm)")
+        if timediff(ts, te) > 0.0:
+            return self._refuse("End time is before Start time")
         urls = []
         types = self._selected_types()
-        nurl = (
-            DL.dl_readurls(self._url_file(), types, len(types), urls, MAX_URL_SEL)
-            if types
-            else 0
-        )
-        if timediff(ts, te) > 0.0 or nurl <= 0:
-            self._msg[2].set("No local data" if test else "No download data")
-            return None
+        if not types:
+            return self._refuse("No data type selected in the Data Type list")
+        nurl = DL.dl_readurls(self._url_file(), types, len(types), urls, MAX_URL_SEL)
+        if nurl <= 0:
+            return self._refuse("No local data" if test else "No download data")
         stas = self._selected_stations()
         d = self._localdir.get() if self._localena.get() else ""
         return ts, te, ti, urls, nurl, stas, d
@@ -870,13 +873,15 @@ class RTKGETDialog(ToplevelDialog):
                 cfg = json.load(fp)
         except (OSError, ValueError):
             return
+        if "passwd" in cfg:  # saved by version 0.3.0 and earlier
+            del cfg["passwd"]
+            self._write_config(cfg)
         for key, var in (
             ("startd", self._tstart),
             ("endd", self._tend),
             ("timeint", self._tint),
             ("number", self._number),
             ("login", self._login),
-            ("passwd", self._passwd),
             ("localdir", self._localdir),
             ("datatype", self._dtype),
         ):
@@ -890,6 +895,8 @@ class RTKGETDialog(ToplevelDialog):
         ):
             if key in cfg:
                 var.set(int(cfg[key]))
+        if self._login.get() != "anonymous":
+            self._passwd.set("")  # not saved, has to be entered again
         self._opts.update(
             {k: v for k, v in cfg.get("opts", {}).items() if k in self._opts}
         )
@@ -897,13 +904,13 @@ class RTKGETDialog(ToplevelDialog):
         self._set_stations(cfg.get("stations", []))
 
     def _save_config(self):
+        # the password is left out on purpose: the file is plain text
         cfg = {
             "startd": self._tstart.get(),
             "endd": self._tend.get(),
             "timeint": self._tint.get(),
             "number": self._number.get(),
             "login": self._login.get(),
-            "passwd": self._passwd.get(),
             "unzip": self._unzip.get(),
             "skipexist": self._skip.get(),
             "hidepasswd": self._hidepw.get(),
@@ -914,6 +921,10 @@ class RTKGETDialog(ToplevelDialog):
             "dirhist": list(self._cb_dir["values"]),
             "opts": self._opts,
         }
+        self._write_config(cfg)
+
+    @staticmethod
+    def _write_config(cfg: dict):
         try:
             os.makedirs(CONFIGDIR, exist_ok=True)
             with open(CONFIGFILE, "w", encoding="utf-8") as fp:

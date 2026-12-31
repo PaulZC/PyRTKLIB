@@ -15,6 +15,16 @@ _**Ported by Claude.** All Paul did was point it in the right direction..._
 The documentation is at <https://paulzc.github.io/PyRTKLIB/>. It contains this
 page, the porting status of each C file and a reference of all modules.
 
+## About
+
+PyRTKLIB is a personal project by [@PaulZC](https://github.com/PaulZC). It
+won't be added to PyPI since it contains very little original work, and stands
+squarely on the shoulders of giants. There is also an existing PyPI package
+named [`pyrtklib`](https://pypi.org/project/pyrtklib/); this project should not
+be confused with that one. As described
+[below](#using-the-virtual-environment), it is recommended to install this
+package in a virtual environment to avoid any naming clashes.
+
 ## What is ported
 
 | RTKLIB tool | Python | How it was checked |
@@ -160,7 +170,12 @@ Window settings are saved in `~/.pyrtklib/` (on Windows,
 `C:\Users\<you>\.pyrtklib\`). RTKPOST and RTKNAVI store their processing
 options as normal RTKLIB `.conf` files there (`rtkpost.conf`,
 `rtknavi.conf`). That means `rnx2rtkp -k` and `rtkrcv -o` can use them
-unchanged.
+unchanged. RTKGET does not save the FTP password, so enter it again each time
+the window is opened.
+
+STRSVR and RTKNAVI save their stream settings in `strsvr.json` and
+`rtknavi.json` in the same folder. These include any NTRIP or FTP passwords, as
+plain text. Remove the passwords before you share these files.
 
 ### Diagnostics and logging
 
@@ -378,6 +393,11 @@ python -m pyrtklib rtkrcv -nc -p 2105 -w secret -o rtkrcv.conf   # telnet consol
   * `mode g|s|f`, `mark`, `log file|off`
   * `help`/`?` (with `help path` for the stream path formats), `exit`,
     `shutdown`
+* The telnet console (`-p port`) needs a password, given with `-w`. There is
+  no default password, and `console-passwd` in the `.conf` is not used for the
+  login. `-w ""` turns the password off. The connection is not encrypted and
+  the port is open on all network interfaces, so use it only on a network you
+  trust.
 * Navigation data is kept in `rtkrcv.nav` between runs.
 * On Windows the local console uses the Windows console, and Ctrl-C stops
   a cyclic display. `--daemon` is not supported.

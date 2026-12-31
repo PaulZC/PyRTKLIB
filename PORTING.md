@@ -91,10 +91,14 @@ Program output is not affected by these.
   when `wget` is missing checks the server certificate.
 * A tar archive is refused if it would write outside the output folder.
 * Passwords are not written to the trace file.
+* The remote console of `rtkrcv` (`-p port`) starts only with a password from
+  `-w`. In C, the password is `admin` unless it is changed, and
+  `console-passwd` in the options file replaces the one from `-w`. PyRTKLIB
+  does not use `console-passwd` for the login.
+* RTKGET does not save the FTP password in its settings file.
 
-As in C, the remote console of `rtkrcv` (`-p port`) is unencrypted, listens on
-all network interfaces and has the default password `admin`. Set another one
-with `-w`.
+As in C, the remote console of `rtkrcv` is unencrypted and listens on all
+network interfaces.
 
 ## Applications
 

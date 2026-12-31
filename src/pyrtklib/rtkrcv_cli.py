@@ -7,12 +7,16 @@ See LICENSE.md.
 
 Usage::
 
-    python -m pyrtklib rtkrcv [-s][-nc][-p port][-m port][-d dev][-o file]
-                              [-w pwd][-r level][-t level][-sta sta][--version]
+    python -m pyrtklib rtkrcv [-s][-nc][-p port -w pwd][-m port][-d dev]
+                              [-o file][-r level][-t level][-sta sta][--version]
 
 Differences from C (platform only): --daemon is not supported (run with -nc
 in the background instead); on Windows the local console uses the Windows
 console and SIGUSR2/SIGHUP do not exist.
+
+Difference from C for security: the remote console (-p) needs a password from
+-w. There is no default password, and the option console-passwd is not used
+for the login.
 """
 
 import copy
@@ -149,7 +153,8 @@ class _G:
 
     def __init__(self):
         # default of the C rtkrcv, set another one with option -w
-        self.passwd = "admin"  # nosec B105
+        self.passwd = "admin"  # nosec B105 # option console-passwd, as in C
+        self.conpwd = None  # remote console password (-w), None: not set
         self.timetype = 0
         self.soltype = 0
         self.solflag = 2
@@ -258,11 +263,11 @@ modflgr = [0] * 256
 modflgs = [0] * 256
 
 USAGE = [
-    "usage: rtkrcv [-s][-p port][-d dev][-o file][-w pwd][-r level][-t level][-sta sta]",
+    "usage: rtkrcv [-s][-p port -w pwd][-d dev][-o file][-r level][-t level][-sta sta]",
     "options",
     "  -s         start RTK server on program startup",
     "  -nc        start RTK server on program startup with no console",
-    "  -p port    port number for telnet console",
+    "  -p port    port number for telnet console (needs -w)",
     "  -m port    port number for monitor stream",
     "  -d dev     terminal device for console",
     "  -o file    processing options file",
@@ -430,7 +435,7 @@ def login(vt):
     :rtype: int
     """
     trace(3, "login: type=%d\n" % vt.type)
-    if not G.passwd or not vt.type:
+    if not vt.type or G.conpwd == "":
         return 1
     while not G.intflg & 2:
         if not V.vt_printf(vt, "password: "):
@@ -441,7 +446,7 @@ def login(vt):
             vt.blind = 0
             return 0
         vt.blind = 0
-        if buff == G.passwd:
+        if G.conpwd is not None and buff == G.conpwd:
             break
         V.vt_printf(vt, "\ninvalid password\n")
     return 1
@@ -2107,7 +2112,7 @@ def main(argv=None):
             file = argv[i]
         elif a == "-w" and i + 1 < argc:
             i += 1
-            G.passwd = argv[i]
+            G.conpwd = argv[i]
         elif a == "-r" and i + 1 < argc:
             i += 1
             outstat = _atoi(argv[i])
@@ -2127,6 +2132,9 @@ def main(argv=None):
         else:
             printusage()
         i += 1
+    if port and G.conpwd is None:
+        sys.stderr.write("-p needs a console password: add -w pwd\n")
+        return 1
     if tlevel > 0:
         _, tf = reppath(TRACEFILE, utc2gpst(timeget()), "", "")
         traceopen(tf)

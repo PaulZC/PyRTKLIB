@@ -30,7 +30,7 @@ import os
 import sys
 
 from pyrtklib.rtklib import download as DL
-from pyrtklib.rtklib.rtkcmn import set_showmsg, str2time
+from pyrtklib.rtklib.rtkcmn import set_showmsg, str2time, timediff
 from pyrtklib.rtklib.rtklib_h import (
     DLOPT_FORCE,
     DLOPT_HOLDERR,
@@ -144,14 +144,21 @@ def main(argv=None) -> int:
         for u in urls[:n]:
             print("%-14s %s  %s" % (u.type, u.path, u.dir))
         return 0 if n else 1
-    if not types or ts is None:
-        sys.stderr.write("no data type or start time (-h for help)\n")
+    if not types:
+        sys.stderr.write("no data type (-list shows them, -h for help)\n")
+        return 2
+    if ts is None:
+        sys.stderr.write("no start time (-ts, -h for help)\n")
         return 2
     if te is None:
         te = ts
+    if timediff(ts, te) > 0.0:
+        sys.stderr.write("end time (-te) is before start time (-ts)\n")
+        return 2
     urls = []
     nurl = DL.dl_readurls(urlfile, types, len(types), urls, 4096)
     if nurl <= 0:
+        sys.stderr.write("data type not in the URL list (-list shows them)\n")
         return 1
     if stafile:
         more = []
