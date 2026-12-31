@@ -74,7 +74,14 @@ from pyrtklib.ui.globals import (
     OKCOL,
     READONLY,
 )
-from pyrtklib.ui.procopt_dialog import ProcOptDialog, load_conf, save_conf
+from pyrtklib.ui.procopt_dialog import (
+    ProcOptDialog,
+    base_pos_missing,
+    load_conf,
+    needs_base_pos,
+    pos_unset,
+    save_conf,
+)
 from pyrtklib.ui.rtkplot_data import QCOLOR
 from pyrtklib.ui.stream_widgets import (
     IN_FORMATS,
@@ -337,6 +344,13 @@ class RTKNAVIDialog(ToplevelDialog):
         if strs[0] == STR_NONE:
             self.set_status_label("Select the rover input stream", ERRCOL)
             return
+        if base_pos_missing(prcopt):
+            self.set_status_label(
+                "No base position. Enter it in Options > Positions, or set the base "
+                "postype to rtcm",
+                ERRCOL,
+            )
+            return
         formats = [r.get_fmt() for r in self._inp]
         sopt = [solopt.copy(), solopt.copy()]
         sopt[0].posf = self._out[0].get_fmt()
@@ -434,6 +448,8 @@ class RTKNAVIDialog(ToplevelDialog):
             svr.nsol = 0
             sol = svr.rtk.sol.copy()
             rb = list(svr.rtk.rb[0:3])
+            mode = svr.rtk.opt.mode
+            nobase = needs_base_pos(svr.rtk.opt) and pos_unset(rb)
             errs = svr.rtk.errbuf[: svr.rtk.neb] if svr.rtk.neb > 0 else ""
             svr.rtk.neb = 0
             svr.rtk.errbuf = ""
@@ -474,13 +490,14 @@ class RTKNAVIDialog(ToplevelDialog):
             Qe = covenu(pos, Qr)
             sd = [math.sqrt(max(Qe[k], 0.0)) for k in (0, 4, 8)]
             bl = 0.0
-            if self._svr.rtk.opt.mode > 0 and norm(rb, 3) > 0.0:
+            if mode > 0 and norm(rb, 3) > 0.0:
                 bl = norm([sol.rr[k] - rb[k] for k in range(3)], 3)
+            base = "no base position yet" if nobase else "%10.3f m" % bl
             self._lbl_pos.configure(
                 text=(
                     "Lat %14.9f deg   E std %7.3f m\nLon %14.9f deg   N std %7.3f m\n"
-                    "Hgt %14.4f m     U std %7.3f m\nBaseline %10.3f m"
-                    % (pos[0] * R2D, sd[0], pos[1] * R2D, sd[1], pos[2], sd[2], bl)
+                    "Hgt %14.4f m     U std %7.3f m\nBaseline %s"
+                    % (pos[0] * R2D, sd[0], pos[1] * R2D, sd[1], pos[2], sd[2], base)
                 )
             )
         self._lbl_info.configure(

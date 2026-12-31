@@ -63,7 +63,12 @@ from pyrtklib.ui.globals import (
     INFOCOL,
     OKCOL,
 )
-from pyrtklib.ui.procopt_dialog import ProcOptDialog, load_conf, save_conf
+from pyrtklib.ui.procopt_dialog import (
+    ProcOptDialog,
+    base_pos_missing,
+    load_conf,
+    save_conf,
+)
 from pyrtklib.ui.toplevel_dialog import ToplevelDialog
 
 CONFIGFILE = os.path.join(CONFIGDIR, "rtkpost.json")
@@ -356,6 +361,13 @@ class RTKPOSTDialog(ToplevelDialog):
             base = self._base.get().strip()
             if not base:
                 self.set_status_label("No base station obs file", ERRCOL)
+                return
+            if base_pos_missing(self.opts[0]):
+                self.set_status_label(
+                    "No base position. Enter it in Options > Positions, or set the "
+                    "base postype to rinexhead",
+                    ERRCOL,
+                )
                 return
             infile.append(base)
         infile += [v.get().strip() for v in self._nav if v.get().strip()]

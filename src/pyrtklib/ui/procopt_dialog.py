@@ -11,15 +11,40 @@ The dialog works on configuration text: it is filled from
 copies through str2opt()/getsysopts(), so values behave exactly as when
 loaded from a .conf file by the C tools. Load/Save read and write .conf
 files with loadopts()/saveopts().
+
+One difference: an llh antenna position of 0,0,0 means "not set" here and is
+kept as such. The C conversion turns it into a point near the centre of the
+earth, or on the equator.
 """
 
 # pylint: disable=unnecessary-lambda
 
 import os
-from tkinter import EW, Button, E, Entry, Frame, Label, StringVar, W, filedialog
+from tkinter import (
+    EW,
+    NW,
+    Button,
+    E,
+    Entry,
+    Frame,
+    Label,
+    LabelFrame,
+    StringVar,
+    W,
+    filedialog,
+)
 from tkinter.ttk import Combobox, Notebook
 
 from pyrtklib.rtklib import options as rtkopts
+from pyrtklib.rtklib.rtkcmn import norm, pos2ecef
+from pyrtklib.rtklib.rtklib_h import (
+    PMODE_DGPS,
+    PMODE_FIXED,
+    PMODE_MOVEB,
+    POSOPT_POS_LLH,
+    POSOPT_POS_XYZ,
+    RE_WGS84,
+)
 from pyrtklib.ui.globals import CLICK_CURSOR, ERRCOL, OKCOL, READONLY
 from pyrtklib.ui.toplevel_dialog import ToplevelDialog
 
@@ -32,7 +57,72 @@ PAGES = (
     ("Files", ("file-",)),
     ("Misc", ("misc-",)),
 )
+GROUPS = {"Positions": (("Rover", "ant1-"), ("Base station", "ant2-"))}
 ROWS_PER_COL = 17
+
+
+def pos_unset(rr) -> bool:
+    """
+    Test for an antenna position that is not set.
+
+    :param list rr: antenna position {x,y,z} (ECEF) (m)
+    :return: True if it is zero, or deep inside the earth
+    :rtype: bool
+    """
+    return norm(rr, 3) < RE_WGS84 / 2.0
+
+
+def needs_base_pos(prcopt) -> bool:
+    """
+    Test for a positioning mode that needs the base station position.
+
+    :param prcopt_t prcopt: processing options
+    :return: True if the position is needed
+    :rtype: bool
+    """
+    return PMODE_DGPS <= prcopt.mode <= PMODE_FIXED and prcopt.mode != PMODE_MOVEB
+
+
+def base_pos_missing(prcopt) -> bool:
+    """
+    Test for a base station position that is needed, but not entered.
+
+    :param prcopt_t prcopt: processing options
+    :return: True if the position has to be entered in the options
+    :rtype: bool
+    """
+    return (
+        needs_base_pos(prcopt)
+        and prcopt.refpos in (POSOPT_POS_LLH, POSOPT_POS_XYZ)
+        and pos_unset(prcopt.rb)
+    )
+
+
+def _set_sysopts(prcopt, solopt, filopt):
+    """setsysopts(), with 0,0,0 for llh antenna positions that are not set"""
+    rtkopts.setsysopts(prcopt, solopt, filopt)
+    names = []
+    for ant, postype, rr in (
+        ("ant1", prcopt.rovpos, prcopt.ru),
+        ("ant2", prcopt.refpos, prcopt.rb),
+    ):
+        if postype == POSOPT_POS_LLH and pos_unset(rr):
+            names += [f"{ant}-pos{i}" for i in (1, 2, 3)]
+    for o in rtkopts.sysopts:
+        if o.name in names:
+            rtkopts.str2opt(o, "0")
+
+
+def _get_sysopts() -> tuple:
+    """getsysopts(), with zero for llh antenna positions that are not set"""
+    opts = rtkopts.getsysopts()
+    p = opts[0]
+    for postype, rr in ((p.rovpos, p.ru), (p.refpos, p.rb)):
+        if postype == POSOPT_POS_LLH and (
+            pos_unset(rr) or list(rr[0:3]) == pos2ecef([0.0, 0.0, 0.0])
+        ):
+            rr[0:3] = [0.0, 0.0, 0.0]
+    return opts
 
 
 def opts_to_text(prcopt, solopt, filopt) -> dict:
@@ -45,7 +135,7 @@ def opts_to_text(prcopt, solopt, filopt) -> dict:
     :return: option value texts, by name
     :rtype: dict
     """
-    rtkopts.setsysopts(prcopt, solopt, filopt)
+    _set_sysopts(prcopt, solopt, filopt)
     return {o.name: rtkopts.opt2str(o) for o in rtkopts.sysopts}
 
 
@@ -64,7 +154,7 @@ def text_to_opts(values: dict):
             bad.append(o.name)
     if bad:
         raise ValueError("invalid option value: " + ", ".join(bad))
-    return rtkopts.getsysopts()
+    return _get_sysopts()
 
 
 def load_conf(file: str):
@@ -78,7 +168,7 @@ def load_conf(file: str):
     rtkopts.resetsysopts()
     if not rtkopts.loadopts(file, rtkopts.sysopts):
         return None
-    return rtkopts.getsysopts()
+    return _get_sysopts()
 
 
 def save_conf(file: str, prcopt, solopt, filopt, comment="") -> int:
@@ -93,7 +183,7 @@ def save_conf(file: str, prcopt, solopt, filopt, comment="") -> int:
     :return: status (1: ok, 0: error)
     :rtype: int
     """
-    rtkopts.setsysopts(prcopt, solopt, filopt)
+    _set_sysopts(prcopt, solopt, filopt)
     return rtkopts.saveopts(file, "w", comment, rtkopts.sysopts)
 
 
@@ -123,10 +213,13 @@ class ProcOptDialog(ToplevelDialog):
         for title, prefixes in PAGES:
             page = Frame(nb)
             nb.add(page, text=title)
-            items = [o for o in rtkopts.sysopts if o.name.startswith(prefixes)]
-            for k, o in enumerate(items):
-                col, row = divmod(k, ROWS_PER_COL)
-                self._add_item(page, o, row, col * 3)
+            if title not in GROUPS:
+                self._add_items(page, prefixes)
+                continue
+            for i, (name, prefix) in enumerate(GROUPS[title]):
+                group = LabelFrame(page, text=name)
+                group.grid(column=i, row=0, sticky=NW, padx=6, pady=4)
+                self._add_items(group, prefix)
         frm = Frame(c)
         frm.grid(column=0, row=1, sticky=E, pady=4)
         Button(
@@ -165,6 +258,12 @@ class ProcOptDialog(ToplevelDialog):
             command=lambda: self.on_exit(),
         ).grid(column=3, row=0, padx=4)
         Label(frm, text="Cancel").grid(column=3, row=1)
+
+    def _add_items(self, page, prefixes):
+        items = [o for o in rtkopts.sysopts if o.name.startswith(prefixes)]
+        for k, o in enumerate(items):
+            col, row = divmod(k, ROWS_PER_COL)
+            self._add_item(page, o, row, col * 3)
 
     def _add_item(self, page, o, row, col):
         var = StringVar()

@@ -100,6 +100,14 @@ Program output is not affected by these.
 As in C, the remote console of `rtkrcv` is unencrypted and listens on all
 network interfaces.
 
+## Differences from C in the windows
+
+* In RTKNAVI and RTKPOST, an `llh` antenna position of 0,0,0 means "not set".
+  In C, it is converted to a position near the centre of the earth or on the
+  equator. The command-line tools behave as in C.
+* RTKNAVI and RTKPOST do not start if the positioning mode needs a base station
+  position and none is entered.
+
 ## Applications
 
 | C application | Python | Checked against C |
