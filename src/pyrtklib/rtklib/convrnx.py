@@ -73,6 +73,34 @@ ver4code = [
     ".1.........1.............0......................00000001..............",
 ]
 
+# PyRTKLIB extension: names for the message about dropped signals
+_RNXVERS = (210, 211, 212, 300, 301, 302, 303, 304, 305, 400, 401, 402)
+_SYSNAME = {
+    SYS_GPS: "GPS",
+    SYS_GLO: "GLO",
+    SYS_GAL: "GAL",
+    SYS_QZS: "QZS",
+    SYS_SBS: "SBAS",
+    SYS_CMP: "BDS",
+    SYS_IRN: "NavIC",
+}
+_BANDNAME = {
+    SYS_GPS: {"1": "L1", "2": "L2", "5": "L5"},
+    SYS_GLO: {"1": "G1", "2": "G2", "3": "G3", "4": "G1a", "6": "G2a"},
+    SYS_GAL: {"1": "E1", "5": "E5a", "6": "E6", "7": "E5b", "8": "E5ab"},
+    SYS_QZS: {"1": "L1", "2": "L2", "5": "L5", "6": "L6"},
+    SYS_SBS: {"1": "L1", "5": "L5"},
+    SYS_CMP: {
+        "1": "B1C",
+        "2": "B1I",
+        "5": "B2a",
+        "6": "B3",
+        "7": "B2I/B2b",
+        "8": "B2ab",
+    },
+    SYS_IRN: {"1": "L1", "5": "L5", "9": "S"},
+}
+
 
 class stas_t:
     """Station list entry."""
@@ -473,6 +501,99 @@ def setopt_obstype(codes, types, sys: int, opt):
         i += 1
 
 
+def rnxver_navsys(rnxver: int) -> int:
+    """
+    Satellite systems of a RINEX version.
+
+    :param int rnxver: RINEX version (x100)
+    :return: satellite systems (``SYS_???``)
+    :rtype: int
+    """
+    sys_GRS = SYS_GPS | SYS_GLO | SYS_SBS
+    if rnxver <= 210:
+        return sys_GRS
+    if rnxver <= 211:
+        return sys_GRS | SYS_GAL
+    if rnxver <= 212:
+        return sys_GRS | SYS_GAL | SYS_CMP
+    if rnxver <= 300:
+        return sys_GRS | SYS_GAL
+    if rnxver <= 301:
+        return sys_GRS | SYS_GAL | SYS_CMP
+    if rnxver <= 302:
+        return sys_GRS | SYS_GAL | SYS_CMP | SYS_QZS
+    return SYS_ALL
+
+
+def rnxver_has(rnxver: int, sys: int, code: int) -> bool:
+    """
+    Test for a signal that can be written in a RINEX version.
+
+    :param int rnxver: RINEX version (x100)
+    :param int sys: satellite system (``SYS_???``)
+    :param int code: observation code (``CODE_???``)
+    :return: True if the RINEX version has the signal
+    :rtype: bool
+    """
+    if not sys & rnxver_navsys(rnxver):
+        return False
+    if rnxver <= 210:
+        return code2idx(sys, code) < 2
+    if rnxver <= 299:
+        return True
+    table, base = (ver4code, 400) if rnxver >= 400 else (ver3code, 300)
+    ver = table[navsys.index(sys)][code - 1]
+    return "0" <= ver and ord(ver) <= ord("0") + rnxver - base
+
+
+def dropped_signals(seen, opt) -> list:
+    """
+    Signals that the options ask for but that the RINEX version does not have.
+
+    :param set seen: (satellite system, observation code) of the signals in the input
+    :param rnxopt_t opt: RINEX options, as requested
+    :return: list of (satellite system, observation code)
+    :rtype: list
+    """
+    out = []
+    for sys, code in sorted(seen, key=lambda x: (navsys.index(x[0]), code2obs(x[1]))):
+        idx = code2idx(sys, code)
+        if (
+            idx >= 0
+            and sys & opt.navsys
+            and opt.freqtype & (1 << idx)
+            and opt.mask[navsys.index(sys)][code - 1] != "0"
+            and not rnxver_has(opt.rnxver, sys, code)
+        ):
+            out.append((sys, code))
+    return out
+
+
+def dropped_msg(opt) -> str:
+    """
+    Message about the signals that were left out of the observation file.
+
+    :param rnxopt_t opt: RINEX options, after convrnx
+    :return: message ("": no signals were left out)
+    :rtype: str
+    """
+    if not opt.dropped:
+        return ""
+    names = []
+    for sys, code in opt.dropped:
+        obs = code2obs(code)
+        band = _BANDNAME[sys].get(obs[0], "")
+        if sys == SYS_CMP and obs[0] == "1" and obs[1] not in "DPX":
+            band = "B1A"
+        names.append(f"{_SYSNAME[sys]} {band} ({obs})")
+    msg = f"RINEX {opt.rnxver / 100:.2f} does not have these signals, so they were "
+    msg += "left out: " + ", ".join(names) + "."
+    for ver in _RNXVERS:
+        if ver > opt.rnxver and all(rnxver_has(ver, s, c) for s, c in opt.dropped):
+            return msg + f" To keep them, use RINEX {ver / 100:.2f}."
+    return msg
+
+
 def setopt_phshift(opt):
     """
     Set phase shift in RINEX options (RINEX 3.04 A23).
@@ -691,7 +812,7 @@ def resolve_halfc(s, data, n: int):
             data[i].LLI[j] &= ~(LLI_HALFA | LLI_HALFS)
 
 
-def scan_file(files, nf: int, opt, s, mask) -> int:
+def scan_file(files, nf: int, opt, s, mask, seen=None) -> int:
     """
     Scan input files.
 
@@ -700,6 +821,9 @@ def scan_file(files, nf: int, opt, s, mask) -> int:
     :param rnxopt_t opt: RINEX options
     :param strfile_t s: stream file
     :param list mask: signal mask
+    :param seen: (satellite system, observation code) of the signals in the files,
+        output
+    :type seen: set or None
     :return: status (1: ok, 0: error)
     :rtype: int
     """
@@ -729,6 +853,10 @@ def scan_file(files, nf: int, opt, s, mask) -> int:
                     d = obs.data[i]
                     sys = satsys_(d.sat)
                     if not sys & opt.navsys:
+                        if seen is not None and sys in sysidx:
+                            for j in range(NFREQ + NEXOBS):
+                                if d.code[j] and (d.P[j] != 0.0 or d.L[j] != 0.0):
+                                    seen.add((sys, d.code[j]))
                         continue
                     l = sysidx.get(sys)
                     if l is None:
@@ -782,6 +910,10 @@ def scan_file(files, nf: int, opt, s, mask) -> int:
         trace(2, "aborted in scan\n")
         return 0
     for i in range(RNX_NUMSYS):
+        if seen is not None:
+            for j in range(n[i]):
+                if types[i][j]:
+                    seen.add((navsys[i], codes[i][j]))
         sort_obstype(codes[i], types[i], n[i], i)
         setopt_obstype(codes[i], types[i], i, opt)
     setopt_sta(s, opt)
@@ -1215,7 +1347,7 @@ def showstat(sess: int, ts, te, n) -> int:
     return showmsg(msg)
 
 
-def convrnx_s(sess: int, format_: int, opt, file: str, ofile) -> int:
+def convrnx_s(sess: int, format_: int, opt, file: str, ofile, seen=None) -> int:
     """
     RINEX converter for single-session.
 
@@ -1224,6 +1356,9 @@ def convrnx_s(sess: int, format_: int, opt, file: str, ofile) -> int:
     :param rnxopt_t opt: RINEX options
     :param str file: file path
     :param list ofile: output file paths
+    :param seen: (satellite system, observation code) of the signals in the files,
+        output
+    :type seen: set or None
     :return: status (1: ok, 0: error, -1: aborted)
     :rtype: int
     """
@@ -1253,7 +1388,7 @@ def convrnx_s(sess: int, format_: int, opt, file: str, ofile) -> int:
         s.time = timeadd(opt.ts, -1.0)
     for i in range(MAXPRNGLO):
         s.nav.glo_fcn[i] = opt.glofcn[i]
-    if not scan_file(epath, nf, opt, s, mask):
+    if not scan_file(epath, nf, opt, s, mask, seen):
         free_strfile(s)
         return 0
     setopt_file(format_, epath, nf, mask, opt)
@@ -1337,7 +1472,8 @@ def convrnx(format_: int, opt, file: str, ofile) -> int:
 
     :param int format_: input format (STRFMT_RTCM2, STRFMT_RTCM3, receiver raw format or
         STRFMT_RINEX)
-    :param rnxopt_t opt: RINEX options (tstart and tend are set from the converted data)
+    :param rnxopt_t opt: RINEX options (tstart and tend are set from the converted data,
+        and dropped from the signals that the RINEX version does not have)
     :param str file: input file path (wild-cards are expanded)
     :param list ofile: 9 output paths: obs, nav, gnav, hnav, qnav, lnav, cnav, inav and
         sbas ("": no output)
@@ -1346,26 +1482,16 @@ def convrnx(format_: int, opt, file: str, ofile) -> int:
     """
     t0 = gtime_t()
     opt_ = opt.copy()
-    sys_GRS = SYS_GPS | SYS_GLO | SYS_SBS
+    opt.dropped = []
+    seen = set()
     showmsg("")
-    if opt.rnxver <= 210:
-        opt_.navsys &= sys_GRS
-    elif opt.rnxver <= 211:
-        opt_.navsys &= sys_GRS | SYS_GAL
-    elif opt.rnxver <= 212:
-        opt_.navsys &= sys_GRS | SYS_GAL | SYS_CMP
-    elif opt.rnxver <= 300:
-        opt_.navsys &= sys_GRS | SYS_GAL
-    elif opt.rnxver <= 301:
-        opt_.navsys &= sys_GRS | SYS_GAL | SYS_CMP
-    elif opt.rnxver <= 302:
-        opt_.navsys &= sys_GRS | SYS_GAL | SYS_CMP | SYS_QZS
+    opt_.navsys &= rnxver_navsys(opt.rnxver)
     if opt.rnxver <= 210:
         opt_.freqtype &= 0x3
 
     if opt.ts.time == 0 or opt.te.time == 0 or opt.tunit <= 0.0:
         opt_.tstart = opt_.tend = t0
-        stat = convrnx_s(0, format_, opt_, file, ofile)
+        stat = convrnx_s(0, format_, opt_, file, ofile, seen)
     elif timediff(opt.ts, opt.te) < 0.0:
         tu = opt.tunit if opt.tunit < 86400.0 else 86400.0
         tow, week = time2gpst(opt.ts)
@@ -1384,7 +1510,7 @@ def convrnx(format_: int, opt, file: str, ofile) -> int:
             if timediff(opt_.te, opt.te) > 0.0:
                 opt_.te = opt.te
             opt_.tstart = opt_.tend = t0
-            stat = convrnx_s(i + 1, format_, opt_, file, ofile)
+            stat = convrnx_s(i + 1, format_, opt_, file, ofile, seen)
             if stat < 0:
                 break
             i += 1
@@ -1393,4 +1519,5 @@ def convrnx(format_: int, opt, file: str, ofile) -> int:
         return 0
     opt.tstart = opt_.tstart
     opt.tend = opt_.tend
+    opt.dropped = dropped_signals(seen, opt) if ofile[0] else []
     return stat

@@ -107,6 +107,10 @@ network interfaces.
   equator. The command-line tools behave as in C.
 * RTKNAVI and RTKPOST do not start if the positioning mode needs a base station
   position and none is entered.
+* RTKCONV shows a warning when signals are left out because the RINEX version
+  does not have them. In C, they are left out without a message. `convert` and
+  `convbin` print the same warning to stderr. The output files are the same as
+  in C.
 
 ## Applications
 

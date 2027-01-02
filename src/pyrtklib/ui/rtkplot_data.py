@@ -18,6 +18,7 @@ import math
 
 from pyrtklib.rtklib import rtkcmn
 from pyrtklib.rtklib.rtkcmn import (
+    code2obs,
     covenu,
     dops,
     ecef2enu,
@@ -587,6 +588,38 @@ class ObsData:
                 ns += 1
             d = dops(ns, az, el0)
             out.append((self.obs.data[i].time, ns, d[0], d[1], d[2], d[3]))
+        return out
+
+    def codes(self):
+        """
+        Observation codes in the data, such as "1C" or "5X".
+
+        :return: sorted observation codes
+        :rtype: list
+        """
+        found = set()
+        for d in self.obs.data[: self.obs.n]:
+            found.update(d.code)
+        return sorted(c for c in map(code2obs, found) if c)
+
+    def snr(self, freq):
+        """
+        SNR of one frequency or one signal.
+
+        :param freq: frequency index (0: L1/LC, 1: L2/E5b, ...) or observation code
+            ("1X")
+        :type freq: int or str
+        :return: list of (time, satellite, elevation (rad), SNR (dBHz))
+        :rtype: list
+        """
+        out = []
+        for d, _, el in self.records():
+            if isinstance(freq, str):
+                j = next((k for k, c in enumerate(d.code) if code2obs(c) == freq), -1)
+            else:
+                j = freq
+            if j >= 0 and d.SNR[j] > 0.0:
+                out.append((d.time, d.sat, el, d.SNR[j]))
         return out
 
     def records(self):

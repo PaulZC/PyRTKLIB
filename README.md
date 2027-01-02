@@ -202,6 +202,23 @@ If you open only an obs/nav file, use the observation plots: Sat Vis,
 Skyplot, DOP/NSat, SNR and SNR-EL. Gnd Trk and the other solution plots
 need a solution (`.pos`) file, and they now say so on the canvas.
 
+The Freq list has the six frequencies of the C RTKPLOT, then each signal in
+the observation file by its RINEX code, such as `1X` or `6I`. A frequency can
+hold a different signal for each system. For BeiDou:
+
+| Freq | BeiDou signal |
+|---|---|
+| L1/LC | B1I |
+| L2/E5b | B2I, B2b |
+| L5/E5a | B2a |
+| L6 | B3I |
+| L7 | B1C |
+| L8 | B2ab |
+
+So a log with only B1C, B2a and B3I, such as one from a u-blox ZED-X20P with
+its default signals, has no BeiDou points in the SNR plots for L1/LC and
+L2/E5b.
+
 ## Running the command-line tools
 
 Every console application has three ways to start it. All three take the
@@ -529,6 +546,11 @@ Source to "GitHub Actions", and allow the tags `v*` and any branches other than
   start time is enabled only for RTCM 2, RTCM 3 and RT17. The SBAS log
   output is disabled for RINEX input. Receiver options (for example
   `-EPHALL`) are set in Options.
+* Older RINEX versions do not have all signals. For example, 3.02 and 3.03 do
+  not have BeiDou B1C and B2a. As in C, such signals are left out of the output.
+  PyRTKLIB then shows a warning with their names and the RINEX version that
+  keeps them (RTKCONV window, `convert` and `convbin`). Signals and systems
+  that you switch off yourself give no warning.
 * The RTKCONV window keeps the GLONASS frequency channel numbers found in
   the scan pass (`rnxopt_t.keepfcn`, on by default). That makes it match the
   RTKCONV-EX 2.5.0 executable that produced the reference file. `convbin`

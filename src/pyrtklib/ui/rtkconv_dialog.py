@@ -35,7 +35,7 @@ from tkinter import (
 )
 from tkinter.ttk import Combobox
 
-from pyrtklib.rtklib.convrnx import convrnx
+from pyrtklib.rtklib.convrnx import convrnx, dropped_msg
 from pyrtklib.rtklib.rtkcmn import (
     epoch2time,
     set_showmsg,
@@ -549,6 +549,20 @@ class RTKCONVDialog(ToplevelDialog):
                             f"-> {', '.join(os.path.basename(f) for f in made)}",
                             OKCOL,
                         )
+                        if opt.dropped:
+                            msg = dropped_msg(opt)
+                            nsig = len(opt.dropped)
+                            self.logger.warning(msg)
+                            self.set_status_label(
+                                f"Done, but {nsig} signal{'s' * (nsig > 1)} left out "
+                                f"(not in RINEX {opt.rnxver / 100:.2f})",
+                                ERRCOL,
+                            )
+                            self.after_idle(
+                                lambda: messagebox.showwarning(
+                                    "Signals left out", msg, parent=self
+                                )
+                            )
                     elif stat < 0:
                         self.set_status_label("Conversion aborted", ERRCOL)
                     else:

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyrtklib"
-version = "1.0.0"
+version = "1.1.0"
 description = "Python port of RTKLIB (rtklibexplorer 2.5.1) with a PyGPSClient-style tkinter UI"
 readme = "README.md"
 requires-python = ">=3.10"

@@ -50,13 +50,13 @@ SYSTEMS = (
     ("NavIC", 0x40),
 )
 OBSTYPES = (("C", 0x01), ("L", 0x02), ("D", 0x04), ("S", 0x08))
-FREQS = (
-    ("L1", 0x01),
-    ("L2", 0x02),
-    ("L3", 0x04),
-    ("L4", 0x08),
-    ("L5", 0x10),
-    ("L6", 0x20),
+FREQS = (  # names as in the C RTKCONV
+    ("L1/G1/E1/B1", 0x01),
+    ("L2/G2/E5b/B2b", 0x02),
+    ("L5/G3/E5a/B2a", 0x04),
+    ("L6/E6/B3", 0x08),
+    ("E5ab/B1C", 0x10),
+    ("B2ab", 0x20),
 )
 
 DEFAULT_OPTIONS = {

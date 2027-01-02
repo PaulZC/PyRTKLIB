@@ -46,6 +46,8 @@ from pyrtklib.rtklib.rtkcmn import (
 )
 from pyrtklib.rtklib.rtklib_h import (
     D2R,
+    NEXOBS,
+    NFREQ,
     R2D,
     SYS_CMP,
     SYS_GAL,
@@ -71,7 +73,12 @@ CONFIGFILE = os.path.join(CONFIGDIR, "rtkplot.json")
 SOLPLOTS = ("Gnd Trk", "Position", "Velocity", "Accel", "NSat", "Resid", "Resid-EL")
 OBSPLOTS = ("Sat Vis", "Skyplot", "DOP/NSat", "SNR", "SNR-EL")
 PLOTTYPES = SOLPLOTS + OBSPLOTS
-FREQS = ("L1", "L2", "L5")
+# frequency slots, with the names of the C RTKPLOT. Which slot a signal is in
+# depends on the system (code2idx): BeiDou B1I is in L1/LC, B2I/B2b in L2/E5b,
+# B2a in L5/E5a, B3I in L6 and B1C in L7.
+FREQS = ("L1/LC", "L2/E5b", "L5/E5a", "L6", "L7", "L8")[:NFREQ]
+OLDFREQS = {"L1": "L1/LC", "L2": "L2/E5b", "L5": "L5/E5a"}  # v1.0.0 settings
+NSIG = NFREQ + NEXOBS  # signals per observation record
 SYSCOL = {
     SYS_GPS: "#008000",
     SYS_GLO: "#800080",
@@ -423,7 +430,7 @@ class RTKPLOTDialog(ToplevelDialog):
                 ("Plot", self._ptype, PLOTTYPES, 10),
                 ("Quality", self._qflag, QNAMES, 10),
                 ("Origin", self._origin, ORIGINS, 18),
-                ("Freq", self._freq, FREQS, 4),
+                ("Freq", self._freq, FREQS, 7),
             ),
             2,
         ):
@@ -431,6 +438,8 @@ class RTKPLOTDialog(ToplevelDialog):
             cb.grid(column=col, row=0, padx=3)
             cb.bind("<<ComboboxSelected>>", lambda e: self._on_change())
             Label(tbar, text=lbl).grid(column=col, row=1)
+            if var is self._freq:
+                self._cmb_freq = cb
         Checkbutton(
             tbar, text="Stats", variable=self._showstats, command=lambda: self.redraw()
         ).grid(column=6, row=0, padx=3)
@@ -496,6 +505,7 @@ class RTKPLOTDialog(ToplevelDialog):
             except Exception as err:  # pylint: disable=broad-exception-caught
                 self.logger.exception("error reading obs/nav files")
                 self.obsdata = None
+                self._update_freqs()
                 self.set_status_label(
                     f"Error reading obs/nav: {type(err).__name__}: {err} "
                     "(details in ~/.pyrtklib/pyrtklib.log)",
@@ -503,6 +513,7 @@ class RTKPLOTDialog(ToplevelDialog):
                 )
                 self.redraw()
                 return
+            self._update_freqs()
             d = self.obsdata
             nvis = sum(1 for _, el_ in d.azel if el_ > 0.0)
             self.logger.info(
@@ -527,6 +538,13 @@ class RTKPLOTDialog(ToplevelDialog):
         self._view.clear()
         self._save_config()
         self.redraw()
+
+    def _update_freqs(self):
+        """List the frequencies, then the signals in the observation data."""
+        codes = self.obsdata.codes() if self.obsdata is not None else []
+        self._cmb_freq["values"] = (*FREQS, *codes)
+        if self._freq.get() not in self._cmb_freq["values"]:
+            self._freq.set(FREQS[0])
 
     def _on_open_sol(self):
         paths = filedialog.askopenfilenames(
@@ -809,14 +827,27 @@ class RTKPLOTDialog(ToplevelDialog):
             "",
         )
 
-    def _resid(self, frq):
-        return self.sol.residuals(frq)
+    def _resid(self, w, h):
+        """residuals of the selected frequency, or None after showing why not"""
+        freq = self._freq.get()
+        if freq not in FREQS:
+            self.canvas.create_text(
+                w / 2,
+                h / 2,
+                text=f"no residuals for signal {freq}: choose a frequency "
+                f"({', '.join(FREQS)})",
+            )
+            return None
+        res = self.sol.residuals(FREQS.index(freq) + 1)
+        if not res:
+            self.canvas.create_text(w / 2, h / 2, text="no residuals (.pos.stat, -y 2)")
+            return None
+        return res
 
     def _draw_resid(self, w, h, qflag):
         del qflag
-        res = self._resid(FREQS.index(self._freq.get()) + 1)
-        if not res:
-            self.canvas.create_text(w / 2, h / 2, text="no residuals (.pos.stat, -y 2)")
+        res = self._resid(w, h)
+        if res is None:
             return
         ts = [tsec(r[0]) for r in res]
         xl = self._xlim(ts)
@@ -842,9 +873,8 @@ class RTKPLOTDialog(ToplevelDialog):
 
     def _draw_resid_el(self, w, h, qflag):
         del qflag
-        res = self._resid(FREQS.index(self._freq.get()) + 1)
-        if not res:
-            self.canvas.create_text(w / 2, h / 2, text="no residuals (.pos.stat, -y 2)")
+        res = self._resid(w, h)
+        if res is None:
             return
         panels = self._stacked(w, h, 2)
         els = [r[2] * R2D for r in res]
@@ -908,13 +938,13 @@ class RTKPLOTDialog(ToplevelDialog):
             t = tsec(d.time)
             if not xl[0] <= t <= xl[1]:
                 continue
-            nf = sum(1 for f in range(3) if d.L[f] != 0.0 or d.P[f] != 0.0)
+            nf = sum(1 for f in range(NSIG) if d.L[f] != 0.0 or d.P[f] != 0.0)
             col = syscol(d.sat) if nf >= 2 else "#A0A0A0"
             x, y = p.X(t), p.Y(row[d.sat])
             cv.create_rectangle(
                 x - half, y - hh, x + half, y + hh, fill=col, outline=""
             )
-            if any(d.LLI[f] & 1 for f in range(3)):
+            if any(d.LLI[f] & 1 for f in range(NSIG)):
                 cv.create_line(x, y - hh - 2, x, y + hh + 2, fill="#FF0000")
             del el
         self._legend_sys()
@@ -993,12 +1023,13 @@ class RTKPLOTDialog(ToplevelDialog):
             x = self.canvas.bbox(t)[0] - 6
 
     def _snr_points(self):
-        f = FREQS.index(self._freq.get())
-        out = []
-        for d, _, el in self.obsdata.records():
-            if d.SNR[f] > 0.0:
-                out.append((tsec(d.time), d.sat, el * R2D, d.SNR[f]))
-        return out
+        freq = self._freq.get()
+        return [
+            (tsec(t), sat, el * R2D, snr)
+            for t, sat, el, snr in self.obsdata.snr(
+                FREQS.index(freq) if freq in FREQS else freq
+            )
+        ]
 
     def _draw_snr(self, w, h, qflag):
         del qflag
@@ -1047,6 +1078,8 @@ class RTKPLOTDialog(ToplevelDialog):
         ):
             if key in cfg:
                 var.set(cfg[key])
+        freq = OLDFREQS.get(self._freq.get(), self._freq.get())
+        self._freq.set(freq if freq in FREQS else FREQS[0])
 
     def _save_config(self):
         cfg = {

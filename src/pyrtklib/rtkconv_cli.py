@@ -47,7 +47,7 @@ from pyrtklib.rtklib.rtkcmn import (
     timeget,
     utc2gpst,
 )
-from pyrtklib.rtklib.convrnx import convrnx
+from pyrtklib.rtklib.convrnx import convrnx, dropped_msg
 from pyrtklib.rtklib.rinex import rnxcomment
 
 PRGNAME = "PyRTKCONV"
@@ -310,6 +310,8 @@ def main(argv=None) -> int:
     stat = convrnx(fmt, opt, args.infile, ofile)
     if not args.quiet:
         print()
+    if stat > 0 and opt.dropped:
+        print("warning: " + dropped_msg(opt), file=sys.stderr)
     return 0 if stat > 0 else 1
 
 

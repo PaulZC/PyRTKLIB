@@ -22,7 +22,7 @@ import os
 import sys
 import time as _time
 
-from pyrtklib.rtklib.convrnx import convrnx
+from pyrtklib.rtklib.convrnx import convrnx, dropped_msg
 from pyrtklib.rtklib.rinex import rnxcomment
 from pyrtklib.rtklib.rtkcmn import (
     epoch2time,
@@ -714,6 +714,8 @@ def main(argv=None):
         tracelevel(st["trace"])
     stat = convbin(format_, opt, st["ifile"], st["ofile"], st["dir"])
     traceclose()
+    if stat and opt.dropped:
+        sys.stderr.write("warning: " + dropped_msg(opt) + "\n")
     return 0 if stat else 1
 
 

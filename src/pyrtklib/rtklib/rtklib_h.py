@@ -1347,6 +1347,9 @@ class rnxopt_t:
         # PyRTKLIB extension: keep GLONASS FCNs found in the scan pass for
         # the conversion pass (RTKCONV-EX 2.5.0 behaviour, default on)
         self.keepfcn = 1
+        # PyRTKLIB extension: (system, code) of the signals in the input that
+        # are not in the output, because the RINEX version does not have them
+        self.dropped = []
         self.tstart = gtime_t()
         self.tend = gtime_t()
         self.trtcm = gtime_t()
